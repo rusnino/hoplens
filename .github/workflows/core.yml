@@ -37,3 +37,26 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test -- --nocapture
+
+  netns:
+    name: Traceroute through Linux routers (netns)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Build test binary
+        id: build
+        run: |
+          bin=$(cargo test -q -p hoplens-probe --test netns --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "netns") | .executable')
+          echo "bin=$bin" >> "$GITHUB_OUTPUT"
+      - name: Build topology client → r1 → r2 → server
+        run: sudo ./probe/tests/netns-topology.sh up
+      - name: Run traceroute tests inside the client namespace
+        run: sudo ip netns exec hl-client env HOPLENS_NETNS=1 "${{ steps.build.outputs.bin }}" --test-threads=1 --nocapture

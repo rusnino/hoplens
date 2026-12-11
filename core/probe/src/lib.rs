@@ -3,16 +3,14 @@
 //! Raw sockets (what `ttl`, `mtr` and `traceroute` use) need root or
 //! `CAP_NET_RAW`, which mobile apps never get. Datagram ICMP sockets work
 //! without privileges on:
-//! - iOS / macOS: always. Received packets include the IPv4 header.
+//! - iOS / macOS: always. Received packets include the IPv4 header, and ICMP
+//!   errors (Time Exceeded, Unreachable) are delivered to the socket.
 //! - Android / Linux: when the app's GID is in `net.ipv4.ping_group_range`
-//!   (Android allows it for apps). Received packets have no IP header and the
-//!   kernel rewrites the ICMP identifier.
+//!   (Android allows it for apps). Received packets have no IP header, the
+//!   kernel rewrites the ICMP identifier, and ICMP errors arrive only on the
+//!   socket error queue (see the `errqueue` module).
 //!
-//! Traceroute needs ICMP Time Exceeded from intermediate routers:
-//! - Darwin delivers them to the ping socket directly (handled by [`parse_reply`]).
-//! - Linux/Android deliver them only via the socket error queue
-//!   (`IP_RECVERR` + `recvmsg(MSG_ERRQUEUE)`). That path is the next milestone
-//!   — see docs/probing.md.
+//! See docs/probing.md for details.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
@@ -20,7 +18,11 @@ use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, Socket, Type};
 
+#[cfg(any(target_os = "linux", target_os = "android"))]
+mod errqueue;
+
 const ICMP_ECHO_REPLY: u8 = 0;
+const ICMP_DEST_UNREACHABLE: u8 = 3;
 const ICMP_ECHO_REQUEST: u8 = 8;
 const ICMP_TIME_EXCEEDED: u8 = 11;
 const PAYLOAD: &[u8; 16] = b"hoplens-probe-v1";
@@ -32,8 +34,35 @@ pub enum Outcome {
     EchoReply { from: IpAddr, rtt: Duration },
     /// A router on the path dropped the probe because the TTL expired.
     TimeExceeded { from: IpAddr, rtt: Duration },
+    /// A router or the target reported the destination unreachable.
+    Unreachable {
+        from: IpAddr,
+        code: u8,
+        rtt: Duration,
+    },
     /// Nothing matching arrived before the deadline.
     Timeout,
+}
+
+impl Outcome {
+    /// Address that answered, if any.
+    pub fn from(&self) -> Option<IpAddr> {
+        match self {
+            Outcome::EchoReply { from, .. }
+            | Outcome::TimeExceeded { from, .. }
+            | Outcome::Unreachable { from, .. } => Some(*from),
+            Outcome::Timeout => None,
+        }
+    }
+
+    pub fn rtt(&self) -> Option<Duration> {
+        match self {
+            Outcome::EchoReply { rtt, .. }
+            | Outcome::TimeExceeded { rtt, .. }
+            | Outcome::Unreachable { rtt, .. } => Some(*rtt),
+            Outcome::Timeout => None,
+        }
+    }
 }
 
 /// Kind of ICMP message matched to our probe, without timing information.
@@ -41,6 +70,7 @@ pub enum Outcome {
 pub enum ReplyKind {
     EchoReply,
     TimeExceeded,
+    Unreachable(u8),
 }
 
 /// Send one ICMP Echo Request to `target` and wait for the matching reply.
@@ -53,18 +83,102 @@ pub fn ping_v4(
     ttl: Option<u32>,
     timeout: Duration,
 ) -> io::Result<Outcome> {
+    let sock = open_v4(ttl)?;
+    let packet = build_echo_request(0, seq);
+    let started = Instant::now();
+    sock.send_to(&packet, SocketAddr::V4(SocketAddrV4::new(target, 0)))?;
+    wait_reply(&sock, seq, started, timeout)
+}
+
+fn open_v4(ttl: Option<u32>) -> io::Result<UdpSocket> {
     let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4))?;
     if let Some(ttl) = ttl {
         socket.set_ttl(ttl)?;
     }
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        use std::os::fd::AsRawFd;
+        errqueue::enable(socket.as_raw_fd())?;
+        socket.set_nonblocking(true)?;
+    }
     // A ping socket behaves like a UDP socket at the syscall level,
     // so std's safe send/recv API works on it.
-    let sock: UdpSocket = socket.into();
+    Ok(socket.into())
+}
 
-    let packet = build_echo_request(0, seq);
-    let started = Instant::now();
-    sock.send_to(&packet, SocketAddr::V4(SocketAddrV4::new(target, 0)))?;
+/// Linux / Android: poll for data or a queued ICMP error.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn wait_reply(
+    sock: &UdpSocket,
+    seq: u16,
+    started: Instant,
+    timeout: Duration,
+) -> io::Result<Outcome> {
+    use std::os::fd::AsRawFd;
+    let fd = sock.as_raw_fd();
+    let mut buf = [0u8; 1500];
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            return Ok(Outcome::Timeout);
+        }
+        let ready = errqueue::wait(fd, timeout - elapsed)?;
+        if ready.error {
+            // Drain the error queue; several ICMP errors can be pending.
+            while let Some(err) = errqueue::recv(fd)? {
+                if err.seq != Some(seq) {
+                    continue;
+                }
+                let Some(from) = err.offender else { continue };
+                let rtt = started.elapsed();
+                let from = IpAddr::V4(from);
+                match err.icmp_type {
+                    ICMP_TIME_EXCEEDED => return Ok(Outcome::TimeExceeded { from, rtt }),
+                    ICMP_DEST_UNREACHABLE => {
+                        return Ok(Outcome::Unreachable {
+                            from,
+                            code: err.icmp_code,
+                            rtt,
+                        })
+                    }
+                    _ => continue,
+                }
+            }
+        }
+        if ready.readable {
+            match sock.recv_from(&mut buf) {
+                Ok((n, from)) => {
+                    let rtt = started.elapsed();
+                    if let Some(outcome) = classify(&buf[..n], seq, from.ip(), rtt) {
+                        return Ok(outcome);
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                // With IP_RECVERR the pending ICMP error is also reported as a
+                // socket error (EHOSTUNREACH etc.); the error queue has the details.
+                Err(e) if is_icmp_errno(&e) => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
 
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn is_icmp_errno(e: &io::Error) -> bool {
+    matches!(
+        e.raw_os_error(),
+        Some(libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ECONNREFUSED | libc::EPROTO)
+    )
+}
+
+/// Darwin and others: ICMP errors are delivered to the socket like replies.
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn wait_reply(
+    sock: &UdpSocket,
+    seq: u16,
+    started: Instant,
+    timeout: Duration,
+) -> io::Result<Outcome> {
     let mut buf = [0u8; 1500];
     loop {
         let elapsed = started.elapsed();
@@ -85,22 +199,18 @@ pub fn ping_v4(
             Err(e) => return Err(e),
         };
         let rtt = started.elapsed();
-        match parse_reply(&buf[..n], seq) {
-            Some(ReplyKind::EchoReply) => {
-                return Ok(Outcome::EchoReply {
-                    from: from.ip(),
-                    rtt,
-                })
-            }
-            Some(ReplyKind::TimeExceeded) => {
-                return Ok(Outcome::TimeExceeded {
-                    from: from.ip(),
-                    rtt,
-                })
-            }
-            None => continue, // someone else's packet, keep waiting
+        if let Some(outcome) = classify(&buf[..n], seq, from.ip(), rtt) {
+            return Ok(outcome);
         }
     }
+}
+
+fn classify(buf: &[u8], seq: u16, from: IpAddr, rtt: Duration) -> Option<Outcome> {
+    Some(match parse_reply(buf, seq)? {
+        ReplyKind::EchoReply => Outcome::EchoReply { from, rtt },
+        ReplyKind::TimeExceeded => Outcome::TimeExceeded { from, rtt },
+        ReplyKind::Unreachable(code) => Outcome::Unreachable { from, code, rtt },
+    })
 }
 
 /// Build an ICMPv4 Echo Request with a valid checksum.
@@ -129,13 +239,17 @@ pub fn parse_reply(buf: &[u8], seq: u16) -> Option<ReplyKind> {
         ICMP_ECHO_REPLY => {
             (u16::from_be_bytes([icmp[6], icmp[7]]) == seq).then_some(ReplyKind::EchoReply)
         }
-        ICMP_TIME_EXCEEDED => {
+        t @ (ICMP_TIME_EXCEEDED | ICMP_DEST_UNREACHABLE) => {
             // Payload: original IPv4 header + first 8 bytes of our Echo Request.
             let inner = strip_ipv4_header(&icmp[8..])?;
-            (inner.len() >= 8
+            let ours = inner.len() >= 8
                 && inner[0] == ICMP_ECHO_REQUEST
-                && u16::from_be_bytes([inner[6], inner[7]]) == seq)
-                .then_some(ReplyKind::TimeExceeded)
+                && u16::from_be_bytes([inner[6], inner[7]]) == seq;
+            ours.then_some(if t == ICMP_TIME_EXCEEDED {
+                ReplyKind::TimeExceeded
+            } else {
+                ReplyKind::Unreachable(icmp[1])
+            })
         }
         _ => None,
     }
@@ -167,6 +281,72 @@ pub fn checksum(data: &[u8]) -> u16 {
     !(sum as u16)
 }
 
+/// Traceroute settings.
+#[derive(Debug, Clone)]
+pub struct TraceOptions {
+    pub max_hops: u8,
+    pub probes_per_hop: u8,
+    pub timeout: Duration,
+}
+
+impl Default for TraceOptions {
+    fn default() -> Self {
+        Self {
+            max_hops: 30,
+            probes_per_hop: 3,
+            timeout: Duration::from_secs(1),
+        }
+    }
+}
+
+/// One TTL step of a traceroute.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hop {
+    pub ttl: u8,
+    pub probes: Vec<Outcome>,
+}
+
+impl Hop {
+    /// Distinct addresses that answered at this TTL (more than one = ECMP/load balancing).
+    pub fn responders(&self) -> Vec<IpAddr> {
+        let mut out: Vec<IpAddr> = Vec::new();
+        for a in self.probes.iter().filter_map(Outcome::from) {
+            if !out.contains(&a) {
+                out.push(a);
+            }
+        }
+        out
+    }
+
+    /// The trace is complete once the target answered or reported unreachable.
+    fn is_final(&self) -> bool {
+        self.probes
+            .iter()
+            .any(|p| matches!(p, Outcome::EchoReply { .. } | Outcome::Unreachable { .. }))
+    }
+}
+
+/// Classic ICMP traceroute: Echo Requests with TTL 1, 2, 3, … until the
+/// target answers or `max_hops` is reached. Probes run sequentially.
+pub fn traceroute_v4(target: Ipv4Addr, opts: &TraceOptions) -> io::Result<Vec<Hop>> {
+    let mut hops = Vec::new();
+    let mut seq: u16 = 1;
+    for ttl in 1..=opts.max_hops {
+        let mut probes = Vec::with_capacity(opts.probes_per_hop.into());
+        for _ in 0..opts.probes_per_hop {
+            probes.push(ping_v4(target, seq, Some(ttl.into()), opts.timeout)?);
+            seq = seq.wrapping_add(1);
+        }
+        let hop = Hop { ttl, probes };
+        let done = hop.is_final();
+        hops.push(hop);
+        if done {
+            break;
+        }
+    }
+    Ok(hops)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,6 +357,14 @@ mod tests {
         h[8] = 64;
         h[9] = proto;
         h
+    }
+
+    fn icmp_error(t: u8, code: u8, seq: u16) -> Vec<u8> {
+        let mut p = ipv4_header(1); // outer IP (Darwin layout)
+        p.extend_from_slice(&[t, code, 0, 0, 0, 0, 0, 0]);
+        p.extend(ipv4_header(1)); // original IP header
+        p.extend_from_slice(&build_echo_request(1, seq)[..8]);
+        p
     }
 
     #[test]
@@ -205,12 +393,15 @@ mod tests {
 
     #[test]
     fn parses_time_exceeded_with_embedded_probe() {
-        let mut p = ipv4_header(1); // outer IP (Darwin layout)
-        p.extend_from_slice(&[ICMP_TIME_EXCEEDED, 0, 0, 0, 0, 0, 0, 0]);
-        p.extend(ipv4_header(1)); // original IP header
-        p.extend_from_slice(&build_echo_request(1, 9)[..8]);
+        let p = icmp_error(ICMP_TIME_EXCEEDED, 0, 9);
         assert_eq!(parse_reply(&p, 9), Some(ReplyKind::TimeExceeded));
         assert_eq!(parse_reply(&p, 10), None);
+    }
+
+    #[test]
+    fn parses_unreachable_with_code() {
+        let p = icmp_error(ICMP_DEST_UNREACHABLE, 1, 4);
+        assert_eq!(parse_reply(&p, 4), Some(ReplyKind::Unreachable(1)));
     }
 
     #[test]
@@ -218,6 +409,24 @@ mod tests {
         assert_eq!(parse_reply(&[], 1), None);
         assert_eq!(parse_reply(&[0x45, 0, 0], 1), None);
         assert_eq!(parse_reply(&[3, 3, 0, 0, 0, 0, 0, 1], 1), None);
+    }
+
+    #[test]
+    fn hop_responders_dedup() {
+        let a: IpAddr = "10.0.0.1".parse().unwrap();
+        let b: IpAddr = "10.0.0.2".parse().unwrap();
+        let rtt = Duration::from_millis(1);
+        let hop = Hop {
+            ttl: 1,
+            probes: vec![
+                Outcome::TimeExceeded { from: a, rtt },
+                Outcome::Timeout,
+                Outcome::TimeExceeded { from: b, rtt },
+                Outcome::TimeExceeded { from: a, rtt },
+            ],
+        };
+        assert_eq!(hop.responders(), vec![a, b]);
+        assert!(!hop.is_final());
     }
 
     /// Live check against loopback. Skipped where ping sockets are not
