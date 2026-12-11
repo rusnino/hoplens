@@ -11,6 +11,15 @@ is not affiliated with any of them.
 
 > Status: early scaffold. Nothing is usable yet — see the roadmap.
 
+<p align="center">
+  <img src="docs/screenshots/home-light.png" alt="HopLens home screen, light theme" width="260">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/home-dark.png" alt="HopLens home screen, dark theme" width="260">
+</p>
+
+Screenshots are rendered from the real widgets:
+`cd app && flutter test screenshots --update-goldens`.
+
 ## Architecture
 
 ```

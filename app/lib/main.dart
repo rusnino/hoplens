@@ -3,12 +3,16 @@ import 'package:material_ui/material_ui.dart';
 void main() => runApp(const HopLensApp());
 
 class HopLensApp extends StatelessWidget {
-  const HopLensApp({super.key});
+  const HopLensApp({super.key, this.themeMode = ThemeMode.system});
+
+  final ThemeMode themeMode;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'HopLens',
+      debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
       theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
       darkTheme: ThemeData(
         colorSchemeSeed: Colors.teal,
