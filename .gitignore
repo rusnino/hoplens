@@ -1,0 +1,17 @@
+# Rust
+/core/target/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Secrets — never commit signing material
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.p8
+key.properties
+.env

@@ -1,0 +1,11 @@
+[package]
+name = "hoplens-probe"
+description = "Unprivileged ICMP probing (ping sockets) for HopLens on iOS/Android/Linux/macOS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+socket2 = { version = "0.5", features = ["all"] }
