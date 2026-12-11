@@ -41,4 +41,10 @@ jobs:
           find "$app" -maxdepth 3 -iname '*hoplens_bridge*' -print
           bin=$(find "$app" -path '*hoplens_bridge.framework/hoplens_bridge' -type f | head -1)
           test -n "$bin" || { echo "hoplens_bridge framework not found"; exit 1; }
-          nm -gU "$bin" | grep -c 'frbgen_hoplens' | tee /dev/stderr | awk '$1 > 0 {ok=1} END {exit !ok}'
+          # FRB v2 exports one dispatcher, not a symbol per API function.
+          nm -gU "$bin" | grep -q 'frb_pde_ffi_dispatcher_primary' \
+            || { echo "FRB dispatcher symbol missing"; exit 1; }
+          # The ICMP payload marker proves core/probe itself is linked in.
+          strings "$bin" | grep -q 'hoplens-probe-v1' \
+            || { echo "core/probe code missing"; exit 1; }
+          echo "Rust bridge and core/probe are linked: $(du -h "$bin" | cut -f1)"
