@@ -9,28 +9,34 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: early scaffold. Nothing is usable yet — see the roadmap.
+> Status: early development. Ping is wired end to end (Flutter → Rust core →
+> ICMP) but not yet tested on a physical device; traceroute works in the core
+> and is next in the UI.
 
 <p align="center">
-  <img src="docs/screenshots/home-light.png" alt="HopLens home screen, light theme" width="260">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/home-dark.png" alt="HopLens home screen, dark theme" width="260">
+  <img src="docs/screenshots/home-light.png" alt="HopLens home screen, light theme" width="220">
+  &nbsp;
+  <img src="docs/screenshots/ping-light.png" alt="Ping screen with live statistics and latency chart" width="220">
+  &nbsp;
+  <img src="docs/screenshots/ping-dark.png" alt="Ping screen, dark theme" width="220">
 </p>
 
-Screenshots are rendered from the real widgets:
+Screenshots are rendered from the real widgets with simulated network data:
 `cd app && flutter test screenshots --update-goldens`.
 
 ## Architecture
 
 ```
-app/    Flutter UI (iOS + Android)
-core/   Rust workspace — networking engine shared by both platforms
-  probe/  unprivileged ICMP probing (ping sockets, no root needed)
-  stats/  per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
-docs/   design notes
+app/            Flutter UI (iOS + Android)
+  rust/         bridge crate: thin flutter_rust_bridge API over core/
+  rust_builder/ cargokit — builds the bridge inside Gradle / Xcode
+core/           Rust workspace — networking engine shared by both platforms
+  probe/        unprivileged ICMP ping + traceroute (no root needed)
+  stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
+docs/           design notes
 ```
 
-The Rust core will be bound to Flutter with
+The Rust core is bound to Flutter with
 [flutter_rust_bridge](https://github.com/fzyzcjy/flutter_rust_bridge).
 Mobile apps cannot open raw sockets, so probing uses ICMP datagram sockets —
 see [docs/probing.md](docs/probing.md).
@@ -50,12 +56,16 @@ see [docs/probing.md](docs/probing.md).
 # Rust core
 cd core && cargo test
 
-# App
+# App (needs Rust; cargokit compiles the bridge during the build)
 cd app && flutter pub get && flutter run
+
+# After changing app/rust/src/api/*.rs
+cd app && flutter_rust_bridge_codegen generate
 ```
 
 CI builds Android (APK) and iOS (unsigned) on GitHub-hosted runners for every
-push to `main`.
+push to `main`, and runs traceroute against real Linux routers built from
+network namespaces.
 
 ## License
 

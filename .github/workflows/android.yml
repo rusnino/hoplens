@@ -3,9 +3,9 @@ name: android
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/android.yml"]
+    paths: ["app/**", "core/**", ".github/workflows/android.yml"]
   pull_request:
-    paths: ["app/**", ".github/workflows/android.yml"]
+    paths: ["app/**", "core/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,6 +23,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -30,6 +36,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      # Builds the Rust bridge for every Android ABI via cargokit + NDK.
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:

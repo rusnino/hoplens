@@ -1,11 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
-void main() => runApp(const HopLensApp());
+import 'ping/ping_engine.dart';
+import 'ping/ping_screen.dart';
+import 'src/rust/frb_generated.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await RustLib.init();
+  runApp(const HopLensApp(engine: RustPingEngine()));
+}
 
 class HopLensApp extends StatelessWidget {
-  const HopLensApp({super.key, this.themeMode = ThemeMode.system});
+  const HopLensApp({
+    super.key,
+    required this.engine,
+    this.themeMode = ThemeMode.system,
+    this.home,
+  });
 
+  final PingEngine engine;
   final ThemeMode themeMode;
+
+  /// Overrides the start screen (used for screenshots).
+  final Widget? home;
 
   @override
   Widget build(BuildContext context) {
@@ -19,14 +36,14 @@ class HopLensApp extends StatelessWidget {
         brightness: Brightness.dark,
         useMaterial3: true,
       ),
-      home: const ToolsScreen(),
+      home: home ?? ToolsScreen(engine: engine),
     );
   }
 }
 
 /// A diagnostic tool shown on the home screen.
 class Tool {
-  const Tool(this.title, this.subtitle, this.icon, {this.milestone});
+  const Tool(this.title, this.subtitle, this.icon, {this.milestone, this.open});
 
   final String title;
   final String subtitle;
@@ -34,40 +51,43 @@ class Tool {
 
   /// Release that brings the tool; `null` means it is available now.
   final String? milestone;
+
+  /// Builds the tool's screen; `null` while the tool is not available.
+  final Widget Function(PingEngine engine)? open;
 }
 
-const tools = <Tool>[
+final tools = <Tool>[
   Tool(
     'Ping',
     'Latency and loss to a host',
     Icons.network_ping,
-    milestone: 'v0.1',
+    open: (engine) => PingScreen(engine: engine),
   ),
-  Tool(
+  const Tool(
     'Traceroute',
     'Every hop on the path',
     Icons.alt_route,
     milestone: 'v0.1',
   ),
-  Tool(
+  const Tool(
     'DNS / WHOIS / ASN',
     'Records, owners, prefixes',
     Icons.dns,
     milestone: 'v0.1',
   ),
-  Tool(
+  const Tool(
     'Path monitor',
     'Continuous per-hop latency and loss',
     Icons.timeline,
     milestone: 'v0.2',
   ),
-  Tool(
+  const Tool(
     'Bandwidth',
     'TCP/UDP/QUIC test to an xfr server',
     Icons.speed,
     milestone: 'v0.3',
   ),
-  Tool(
+  const Tool(
     'MTU / ECMP',
     'Path MTU, multipath discovery',
     Icons.call_split,
@@ -76,7 +96,9 @@ const tools = <Tool>[
 ];
 
 class ToolsScreen extends StatelessWidget {
-  const ToolsScreen({super.key});
+  const ToolsScreen({super.key, required this.engine});
+
+  final PingEngine engine;
 
   @override
   Widget build(BuildContext context) {
@@ -87,14 +109,20 @@ class ToolsScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, i) {
           final t = tools[i];
+          final open = t.open;
           return ListTile(
             leading: Icon(t.icon),
             title: Text(t.title),
             subtitle: Text(t.subtitle),
             trailing: t.milestone == null
-                ? null
+                ? const Icon(Icons.chevron_right)
                 : Chip(label: Text(t.milestone!)),
-            enabled: t.milestone == null,
+            enabled: open != null,
+            onTap: open == null
+                ? null
+                : () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute<void>(builder: (_) => open(engine))),
           );
         },
       ),

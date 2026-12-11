@@ -3,9 +3,9 @@ name: ios
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/ios.yml"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml"]
   pull_request:
-    paths: ["app/**", ".github/workflows/ios.yml"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +20,18 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - run: flutter pub get
       - run: flutter test
-      # Unsigned build: proves the iOS toolchain works.
+      # Unsigned build: proves the iOS toolchain and the Rust bridge link.
       # Signing + TestFlight upload come later via fastlane and repo secrets.
       - run: flutter build ios --release --no-codesign

@@ -6,8 +6,13 @@ Mobile network diagnostics app: Flutter UI (`app/`) + Rust networking core (`cor
 
 ```bash
 cd core && cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test
+cd app/rust && cargo clippy -- -D warnings
 cd app && flutter analyze && flutter test
 ```
+
+After changing `app/rust/src/api/*.rs`, regenerate bindings and commit them:
+`cd app && flutter_rust_bridge_codegen generate` (CI fails on drift).
+Screenshots: `cd app && flutter test screenshots --update-goldens`.
 
 Run both before every commit. CI (`.github/workflows/`) runs the same checks
 plus Android APK and unsigned iOS builds on GitHub-hosted runners.
@@ -16,8 +21,10 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
 
 - No raw sockets and nothing that needs root: the code must work inside an
   iOS/Android app sandbox. Read `docs/probing.md` before touching `core/probe`.
-- Keep `core/` free of Flutter/mobile dependencies; bindings go in a separate
-  bridge crate (flutter_rust_bridge, not added yet).
+- Keep `core/` free of Flutter/mobile dependencies. `app/rust` (bridge crate)
+  only adapts types; networking logic belongs in `core/`.
+- UI talks to the network only through `PingEngine` (`app/lib/ping/`), so
+  widget tests and screenshots use `FakePingEngine` without the native lib.
 - Flutter: import `package:material_ui/material_ui.dart`
   (`package:flutter/material.dart` is deprecated since Flutter 3.47).
 - License is MIT OR Apache-2.0. Code taken from `ttl`/`xfr` (same dual license)

@@ -3,9 +3,9 @@ name: core
 on:
   push:
     branches: [main]
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", ".github/workflows/core.yml"]
   pull_request:
-    paths: ["core/**", ".github/workflows/core.yml"]
+    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", ".github/workflows/core.yml"]
   workflow_dispatch:
 
 permissions:
@@ -37,6 +37,32 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test -- --nocapture
+
+  bridge:
+    name: Bridge crate + generated bindings up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Clippy on the bridge crate
+        working-directory: app/rust
+        run: cargo clippy -- -D warnings
+      - name: Regenerate bindings and fail on drift
+        working-directory: app
+        run: |
+          cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+          flutter pub get
+          flutter_rust_bridge_codegen generate
+          git diff --exit-code -- lib/src/rust rust/src
 
   netns:
     name: Traceroute through Linux routers (netns)
