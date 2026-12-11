@@ -35,3 +35,10 @@ jobs:
       # Unsigned build: proves the iOS toolchain and the Rust bridge link.
       # Signing + TestFlight upload come later via fastlane and repo secrets.
       - run: flutter build ios --release --no-codesign
+      - name: Verify the Rust bridge is linked into the app
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          find "$app" -maxdepth 3 -iname '*hoplens_bridge*' -print
+          bin=$(find "$app" -path '*hoplens_bridge.framework/hoplens_bridge' -type f | head -1)
+          test -n "$bin" || { echo "hoplens_bridge framework not found"; exit 1; }
+          nm -gU "$bin" | grep -c 'frbgen_hoplens' | tee /dev/stderr | awk '$1 > 0 {ok=1} END {exit !ok}'
