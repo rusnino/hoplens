@@ -43,7 +43,14 @@ pub fn whois_from(
         } else {
             format!("{host}:{port}")
         };
-        let text = match ask(&host, port, query, timeout) {
+        // The root server only knows TLDs: ask it for "com", the registry
+        // for "example.com". IPs and AS numbers go through unchanged.
+        let asked = if chain.is_empty() {
+            root_query(query)
+        } else {
+            query.to_string()
+        };
+        let text = match ask(&host, port, &asked, timeout) {
             Ok(t) => t,
             // A failing referral still leaves the earlier, less specific answer.
             Err(e) if !chain.is_empty() => {
@@ -65,6 +72,23 @@ pub fn whois_from(
         chain.push(WhoisResponse { server, text });
     }
     Ok(chain)
+}
+
+/// What to ask the root (IANA) server: the TLD for domain names, the query
+/// itself for IP addresses, prefixes and AS numbers.
+pub fn root_query(query: &str) -> String {
+    let q = query.trim().trim_end_matches('.');
+    let is_ip = q
+        .split('/')
+        .next()
+        .is_some_and(|a| a.parse::<std::net::IpAddr>().is_ok());
+    let is_asn = q.len() > 2
+        && q[..2].eq_ignore_ascii_case("as")
+        && q[2..].bytes().all(|b| b.is_ascii_digit());
+    if is_ip || is_asn || !q.contains('.') {
+        return q.to_string();
+    }
+    q.rsplit('.').next().unwrap_or(q).to_string()
 }
 
 fn ask(host: &str, port: u16, query: &str, timeout: Duration) -> Result<String> {
@@ -198,6 +222,17 @@ mod tests {
     fn no_referral() {
         assert_eq!(referral("domain: EXAMPLE.COM\nstatus: ok\n"), None);
         assert_eq!(referral("refer:\n"), None);
+    }
+
+    #[test]
+    fn root_query_uses_tld_for_domains() {
+        assert_eq!(root_query("example.com"), "com");
+        assert_eq!(root_query("www.example.co.uk."), "uk");
+        assert_eq!(root_query("1.1.1.1"), "1.1.1.1");
+        assert_eq!(root_query("1.1.1.0/24"), "1.1.1.0/24");
+        assert_eq!(root_query("2606:4700::1111"), "2606:4700::1111");
+        assert_eq!(root_query("AS13335"), "AS13335");
+        assert_eq!(root_query("com"), "com");
     }
 
     #[test]

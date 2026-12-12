@@ -180,8 +180,9 @@ fn whois_follows_referral() {
         "example.test",
         "Domain Name: EXAMPLE.TEST\r\nStatus: ok\r\n".into(),
     );
+    // The root server is asked for the TLD only, the registry for the domain.
     let iana = spawn_whois(
-        "example.test",
+        "test",
         format!("domain: TEST\nwhois:  127.0.0.1:{registry}\n"),
     );
     let chain = whois_from("127.0.0.1", iana, "example.test", Duration::from_secs(2)).unwrap();
@@ -200,7 +201,7 @@ fn whois_keeps_partial_chain_when_referral_fails() {
         .local_addr()
         .unwrap()
         .port();
-    let iana = spawn_whois("example.test", format!("refer: 127.0.0.1:{closed}\n"));
+    let iana = spawn_whois("test", format!("refer: 127.0.0.1:{closed}\n"));
     let chain = whois_from("127.0.0.1", iana, "example.test", Duration::from_secs(2)).unwrap();
     assert_eq!(chain.len(), 2);
     assert!(chain[1].text.starts_with("% referral failed"));
