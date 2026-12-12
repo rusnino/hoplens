@@ -93,7 +93,7 @@ jobs:
           path: app/dist/*
           retention-days: 30
 
-      - name: GitHub Release (tags, upload-signed only)
+      - name: Attach APK to the GitHub Release (tags, upload-signed only)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,4 +101,10 @@ jobs:
           if [ "$SIGNING" != upload ]; then
             echo "::warning::Tag built with the debug key: not publishing a GitHub Release"; exit 0
           fi
-          gh release create "$GITHUB_REF_NAME" dist/*.apk --generate-notes --title "HopLens $BUILD_NAME"
+          # The release (with notes) is usually created together with the tag;
+          # then only attach the APK.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.apk --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.apk --generate-notes --title "HopLens $BUILD_NAME"
+          fi

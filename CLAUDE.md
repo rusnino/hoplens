@@ -52,7 +52,10 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   bump the patch) in all three places together — `app/pubspec.yaml`
   (`version:`; keep `+1`, CI sets the build number), `core/Cargo.toml`
   (`[workspace.package] version`) and `app/rust/Cargo.toml`. Mark the feature
-  in the README roadmap.
+  in the README roadmap. After CI is green on the bump commit, tag it
+  (`git tag -a vX.Y.Z`) and create a GitHub Release with notes, pre-release
+  until tested on a phone — see `docs/release.md`. Use the REST API
+  (`gh api repos/rusnino/hoplens/releases`), not GraphQL-based `gh release`.
 - Ideas and follow-ups that come up while working (limitations, "later",
   "possible follow-up") go into the README **Backlog** as checklist items,
   with a link to the doc that explains them — not only into `docs/`. When a

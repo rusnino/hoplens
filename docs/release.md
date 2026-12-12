@@ -6,6 +6,18 @@
 (Android `versionCode`, iOS build) is the GitHub Actions run number of the
 `release` workflow, so it only goes up. A `v0.1.1` tag overrides the name.
 
+Every version gets an annotated tag `vX.Y.Z` on the commit that bumps it and
+a GitHub Release with notes (what changed, known limits, compare link).
+Releases stay marked as pre-release until a build has been tested on a
+physical phone. The tag push starts the `release` workflow; when the upload
+key is configured, it attaches the signed APK to that release.
+
+```bash
+git tag -a v0.5.0 -m "HopLens 0.5.0" <commit> && git push origin v0.5.0
+gh api repos/rusnino/hoplens/releases -f tag_name=v0.5.0 \
+  -f name="HopLens 0.5.0" -F prerelease=true -f body="$(cat notes.md)"
+```
+
 ## Android
 
 ### 1. Create the upload key (once, on your machine)
@@ -39,8 +51,8 @@ gh secret set HOPLENS_KEY_PASSWORD -R rusnino/hoplens        # prompts
 
 - Manually: `gh workflow run release -R rusnino/hoplens`, or Actions →
   release → Run workflow.
-- From a tag: `git tag v0.1.0 && git push origin v0.1.0` — also publishes a
-  GitHub Release with the signed APK.
+- From a tag (see Versions above) — with the upload key configured, the signed
+  APK is attached to the tag's GitHub Release.
 
 The run uploads `hoplens-<version>-<build>.aab` (for Play) and `.apk` (for
 direct install). Without the secrets the files end in `-debugsigned`: they
