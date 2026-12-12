@@ -106,6 +106,10 @@ Play review if left undone. UX items come from the
       on phones — [docs/testing.md](docs/testing.md)
 - [ ] Device tests: a bandwidth run against an xfr server on the host (TCP
       and QUIC with a pre-shared key) — [docs/testing.md](docs/testing.md)
+- [ ] Device tests in CI use iOS 26.5, the newest simulator runtime on
+      `macos-latest` in December 2026; move to iOS 27 when the runner image
+      has it (until then iOS 27 is covered on a phone) —
+      [docs/testing.md](docs/testing.md)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 - [ ] CI check that 64-bit native libraries stay 16 KB-aligned (Play
