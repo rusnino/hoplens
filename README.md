@@ -65,6 +65,38 @@ see [docs/lookup.md](docs/lookup.md). Path monitor internals and its JSON export
 | v0.3 | Bandwidth tests against an `xfr` server, mDNS server discovery |
 | v0.4 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
 
+### Backlog
+
+Ideas and follow-ups not yet scheduled into a release. When one is picked
+up, it moves into a release row above.
+
+**Features**
+
+- [ ] Android foreground service, so the path monitor keeps running in the
+      background (iOS does not allow this) — [docs/monitor.md](docs/monitor.md)
+- [ ] "Use system DNS server" option for lookups, for networks that block
+      public resolvers — [docs/lookup.md](docs/lookup.md)
+- [ ] IPv6 ping and traceroute (ICMPv6 datagram sockets) —
+      [docs/probing.md](docs/probing.md)
+- [ ] UDP probes for Paris traceroute where the platform allows
+
+**Platform and tooling**
+
+- [ ] iOS: build the Rust bridge via Swift Package Manager instead of
+      CocoaPods (Flutter warns the CocoaPods path will become an error)
+
+**Release** — steps in [docs/release.md](docs/release.md)
+
+- [ ] Android upload key in GitHub secrets
+- [ ] Test the release build on a physical Android phone and iPhone
+- [ ] Real-device screenshots and a Play feature graphic (1024×500)
+- [ ] Google Play: Play Console account, internal testing, closed test
+      (12 testers × 14 days), automated uploads via a service account
+- [ ] iOS: Apple Developer Program, signing with `fastlane match`, TestFlight
+
+Not planned: TCP SYN traceroute (needs raw sockets, unavailable to mobile
+apps).
+
 ## Building
 
 ```bash

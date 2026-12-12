@@ -41,3 +41,7 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   (`version:`; keep `+1`, CI sets the build number), `core/Cargo.toml`
   (`[workspace.package] version`) and `app/rust/Cargo.toml`. Mark the feature
   in the README roadmap.
+- Ideas and follow-ups that come up while working (limitations, "later",
+  "possible follow-up") go into the README **Backlog** as checklist items,
+  with a link to the doc that explains them — not only into `docs/`. When a
+  backlog item is picked up, move it into a release row of the roadmap.
