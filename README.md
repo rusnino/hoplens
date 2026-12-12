@@ -112,6 +112,12 @@ Play review if left undone. UX items come from the
 - [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /
       TalkBack pass
 - [ ] iOS icon: dark and tinted variants
+- [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
+      Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —
+      [docs/store/encryption.md](docs/store/encryption.md)
+- [ ] CI check that fails when the set of crypto crates in the app changes,
+      so the encryption inventory and the ANSSI declaration stay accurate —
+      [docs/store/encryption.md](docs/store/encryption.md)
 
 **UX (from the review)**
 
