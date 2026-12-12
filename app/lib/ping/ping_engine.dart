@@ -1,6 +1,7 @@
 import '../src/rust/api/probe.dart' as rust;
 
-export '../src/rust/api/probe.dart' show PingSummary, ProbeKind, ProbeResult;
+export '../src/rust/api/probe.dart'
+    show PingSummary, ProbeKind, ProbeResult, TraceHop;
 
 /// Networking backend used by the UI. The real one calls the Rust core;
 /// tests and screenshots use a fake so they run without the native library.
@@ -15,6 +16,15 @@ abstract class PingEngine {
   });
 
   rust.PingSummary summarize(List<double?> rttsMs);
+
+  /// Probe one TTL of a traceroute with [probes] parallel Echo Requests.
+  Future<rust.TraceHop> traceHop(
+    String ip, {
+    required int ttl,
+    required int firstSeq,
+    int probes = 3,
+    Duration timeout = const Duration(seconds: 1),
+  });
 }
 
 class RustPingEngine implements PingEngine {
@@ -39,4 +49,19 @@ class RustPingEngine implements PingEngine {
   @override
   rust.PingSummary summarize(List<double?> rttsMs) =>
       rust.summarize(rttsMs: rttsMs);
+
+  @override
+  Future<rust.TraceHop> traceHop(
+    String ip, {
+    required int ttl,
+    required int firstSeq,
+    int probes = 3,
+    Duration timeout = const Duration(seconds: 1),
+  }) => rust.traceHop(
+    target: ip,
+    ttl: ttl,
+    firstSeq: firstSeq & 0xffff,
+    probes: probes,
+    timeoutMs: timeout.inMilliseconds,
+  );
 }

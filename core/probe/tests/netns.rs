@@ -7,7 +7,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
-use hoplens_probe::{ping_v4, traceroute_v4, Outcome, TraceOptions};
+use hoplens_probe::{ping_v4, probe_hop, traceroute_v4, Outcome, TraceOptions};
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
 const R2: Ipv4Addr = Ipv4Addr::new(10, 99, 2, 2);
@@ -56,6 +56,29 @@ fn traceroute_finds_both_routers_and_target() {
         .probes
         .iter()
         .all(|p| matches!(p, Outcome::EchoReply { .. })));
+}
+
+#[test]
+fn parallel_probes_in_one_hop_are_matched_to_their_own_replies() {
+    if !enabled() {
+        return;
+    }
+    let opts = TraceOptions {
+        max_hops: 8,
+        probes_per_hop: 5,
+        timeout: Duration::from_secs(2),
+    };
+    let hop = probe_hop(SERVER, 2, 1000, &opts).unwrap();
+    assert_eq!(hop.ttl, 2);
+    assert_eq!(hop.probes.len(), 5);
+    assert!(
+        hop.probes
+            .iter()
+            .all(|p| matches!(p, Outcome::TimeExceeded { from, .. } if *from == IpAddr::V4(R2))),
+        "got {:?}",
+        hop.probes
+    );
+    assert_eq!(hop.loss_pct(), 0.0);
 }
 
 #[test]

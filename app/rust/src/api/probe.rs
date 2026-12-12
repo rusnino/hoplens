@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context};
-use hoplens_probe::{ping_v4, Outcome};
+use hoplens_probe::{ping_v4, probe_hop, Outcome, TraceOptions};
 use hoplens_stats::HopStats;
 
 #[flutter_rust_bridge::frb(init)]
@@ -65,6 +65,52 @@ pub fn ping(
     let outcome = ping_v4(ip, seq, ttl, Duration::from_millis(timeout_ms.into()))
         .context("cannot open an ICMP socket")?;
     Ok(to_result(seq, outcome))
+}
+
+/// One TTL step of a traceroute.
+pub struct TraceHop {
+    pub ttl: u8,
+    pub probes: Vec<ProbeResult>,
+    /// Distinct addresses that answered (several = load balancing / ECMP).
+    pub responders: Vec<String>,
+    pub loss_pct: f64,
+    pub avg_ms: Option<f64>,
+    /// The target answered or reported unreachable: the trace is complete.
+    pub is_final: bool,
+}
+
+/// Probe one TTL with `probes` parallel Echo Requests (sequence numbers
+/// `first_seq`, `first_seq + 1`, …). The UI calls this hop by hop, so it can
+/// show progress and stop between hops.
+pub fn trace_hop(
+    target: String,
+    ttl: u8,
+    first_seq: u16,
+    probes: u8,
+    timeout_ms: u32,
+) -> anyhow::Result<TraceHop> {
+    let ip: Ipv4Addr = target
+        .parse()
+        .with_context(|| format!("not an IPv4 address: {target}"))?;
+    let opts = TraceOptions {
+        max_hops: ttl,
+        probes_per_hop: probes,
+        timeout: Duration::from_millis(timeout_ms.into()),
+    };
+    let hop = probe_hop(ip, ttl, first_seq, &opts).context("cannot open an ICMP socket")?;
+    Ok(TraceHop {
+        ttl: hop.ttl,
+        responders: hop.responders().iter().map(ToString::to_string).collect(),
+        loss_pct: hop.loss_pct(),
+        avg_ms: hop.avg_rtt().map(|d| d.as_secs_f64() * 1000.0),
+        is_final: hop.is_final(),
+        probes: hop
+            .probes
+            .into_iter()
+            .enumerate()
+            .map(|(i, o)| to_result(first_seq.wrapping_add(i as u16), o))
+            .collect(),
+    })
 }
 
 fn to_result(seq: u16, o: Outcome) -> ProbeResult {

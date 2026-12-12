@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ping/ping_engine.dart';
 import 'ping/ping_screen.dart';
 import 'src/rust/frb_generated.dart';
+import 'trace/traceroute_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,11 +64,11 @@ final tools = <Tool>[
     Icons.network_ping,
     open: (engine) => PingScreen(engine: engine),
   ),
-  const Tool(
+  Tool(
     'Traceroute',
     'Every hop on the path',
     Icons.alt_route,
-    milestone: 'v0.1',
+    open: (engine) => TracerouteScreen(engine: engine),
   ),
   const Tool(
     'DNS / WHOIS / ASN',

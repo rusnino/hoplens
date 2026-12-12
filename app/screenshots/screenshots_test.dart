@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/ping/ping_screen.dart';
+import 'package:hoplens/trace/traceroute_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test/fake_engine.dart';
@@ -83,6 +84,26 @@ void main() {
           ),
         ),
         'ping-${mode.name}',
+      );
+    });
+
+    testWidgets('traceroute screen (${mode.name})', (tester) async {
+      const ip = '1.1.1.1';
+      await _shoot(
+        tester,
+        HopLensApp(
+          engine: engine,
+          themeMode: mode,
+          home: TracerouteScreen(
+            engine: engine,
+            initialHost: ip,
+            initialHops: [
+              for (var ttl = 1; ttl <= 7; ttl++)
+                FakePingEngine.hop(ip, ttl, firstSeq: ttl * 3 - 2),
+            ],
+          ),
+        ),
+        'traceroute-${mode.name}',
       );
     });
   }

@@ -23,9 +23,12 @@ sequence number only, because Linux rewrites the identifier.
 2. **Done:** Linux/Android error-queue reader (`IP_RECVERR` + `MSG_ERRQUEUE`) and
    `traceroute_v4`. Tested in CI against real Linux routers built from network
    namespaces (`core/probe/tests/netns-topology.sh`).
-3. **Next:** verify traceroute on a physical iPhone and Android phone.
-4. IPv6 (`ICMPV6` datagram sockets).
-5. UDP probes for Paris traceroute (fixed flow ID) where the platform allows.
+3. **Done:** `probe_hop` — probes of one TTL run in parallel (a silent hop
+   costs one timeout, not N); the app drives the TTL loop so it can show hops
+   live and stop between them.
+4. **Next:** verify ping/traceroute on a physical iPhone and Android phone.
+5. IPv6 (`ICMPV6` datagram sockets).
+6. UDP probes for Paris traceroute (fixed flow ID) where the platform allows.
 
 ## Testing traceroute locally (Linux, root)
 

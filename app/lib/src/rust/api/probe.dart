@@ -26,6 +26,23 @@ Future<ProbeResult> ping({
   timeoutMs: timeoutMs,
 );
 
+/// Probe one TTL with `probes` parallel Echo Requests (sequence numbers
+/// `first_seq`, `first_seq + 1`, …). The UI calls this hop by hop, so it can
+/// show progress and stop between hops.
+Future<TraceHop> traceHop({
+  required String target,
+  required int ttl,
+  required int firstSeq,
+  required int probes,
+  required int timeoutMs,
+}) => RustLib.instance.api.crateApiProbeTraceHop(
+  target: target,
+  ttl: ttl,
+  firstSeq: firstSeq,
+  probes: probes,
+  timeoutMs: timeoutMs,
+);
+
 /// Summarize RTTs in milliseconds; `None` entries are lost probes.
 PingSummary summarize({required List<double?> rttsMs}) =>
     RustLib.instance.api.crateApiProbeSummarize(rttsMs: rttsMs);
@@ -122,4 +139,48 @@ class ProbeResult {
           from == other.from &&
           rttMs == other.rttMs &&
           icmpCode == other.icmpCode;
+}
+
+/// One TTL step of a traceroute.
+class TraceHop {
+  final int ttl;
+  final List<ProbeResult> probes;
+
+  /// Distinct addresses that answered (several = load balancing / ECMP).
+  final List<String> responders;
+  final double lossPct;
+  final double? avgMs;
+
+  /// The target answered or reported unreachable: the trace is complete.
+  final bool isFinal;
+
+  const TraceHop({
+    required this.ttl,
+    required this.probes,
+    required this.responders,
+    required this.lossPct,
+    this.avgMs,
+    required this.isFinal,
+  });
+
+  @override
+  int get hashCode =>
+      ttl.hashCode ^
+      probes.hashCode ^
+      responders.hashCode ^
+      lossPct.hashCode ^
+      avgMs.hashCode ^
+      isFinal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TraceHop &&
+          runtimeType == other.runtimeType &&
+          ttl == other.ttl &&
+          probes == other.probes &&
+          responders == other.responders &&
+          lossPct == other.lossPct &&
+          avgMs == other.avgMs &&
+          isFinal == other.isFinal;
 }

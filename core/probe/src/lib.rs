@@ -319,25 +319,64 @@ impl Hop {
     }
 
     /// The trace is complete once the target answered or reported unreachable.
-    fn is_final(&self) -> bool {
+    pub fn is_final(&self) -> bool {
         self.probes
             .iter()
             .any(|p| matches!(p, Outcome::EchoReply { .. } | Outcome::Unreachable { .. }))
     }
+
+    /// Share of probes without any answer, in percent.
+    pub fn loss_pct(&self) -> f64 {
+        if self.probes.is_empty() {
+            return 0.0;
+        }
+        let lost = self.probes.iter().filter(|p| p.rtt().is_none()).count();
+        lost as f64 * 100.0 / self.probes.len() as f64
+    }
+
+    /// Mean round-trip time of the probes that were answered.
+    pub fn avg_rtt(&self) -> Option<Duration> {
+        let rtts: Vec<Duration> = self.probes.iter().filter_map(Outcome::rtt).collect();
+        (!rtts.is_empty()).then(|| rtts.iter().sum::<Duration>() / rtts.len() as u32)
+    }
+}
+
+/// Probe one TTL: `probes_per_hop` Echo Requests sent in parallel, with
+/// sequence numbers `first_seq`, `first_seq + 1`, … (wrapping).
+///
+/// Parallel probes keep a silent hop at one timeout instead of N. Callers
+/// driving a trace hop by hop (e.g. a UI that can stop between hops) use this
+/// directly; [`traceroute_v4`] is the blocking all-in-one variant.
+pub fn probe_hop(
+    target: Ipv4Addr,
+    ttl: u8,
+    first_seq: u16,
+    opts: &TraceOptions,
+) -> io::Result<Hop> {
+    let seqs: Vec<u16> = (0..opts.probes_per_hop)
+        .map(|i| first_seq.wrapping_add(i.into()))
+        .collect();
+    let probes = std::thread::scope(|s| {
+        let handles: Vec<_> = seqs
+            .iter()
+            .map(|&seq| s.spawn(move || ping_v4(target, seq, Some(ttl.into()), opts.timeout)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("probe thread panicked"))
+            .collect::<io::Result<Vec<Outcome>>>()
+    })?;
+    Ok(Hop { ttl, probes })
 }
 
 /// Classic ICMP traceroute: Echo Requests with TTL 1, 2, 3, … until the
-/// target answers or `max_hops` is reached. Probes run sequentially.
+/// target answers or `max_hops` is reached.
 pub fn traceroute_v4(target: Ipv4Addr, opts: &TraceOptions) -> io::Result<Vec<Hop>> {
     let mut hops = Vec::new();
     let mut seq: u16 = 1;
     for ttl in 1..=opts.max_hops {
-        let mut probes = Vec::with_capacity(opts.probes_per_hop.into());
-        for _ in 0..opts.probes_per_hop {
-            probes.push(ping_v4(target, seq, Some(ttl.into()), opts.timeout)?);
-            seq = seq.wrapping_add(1);
-        }
-        let hop = Hop { ttl, probes };
+        let hop = probe_hop(target, ttl, seq, opts)?;
+        seq = seq.wrapping_add(opts.probes_per_hop.into());
         let done = hop.is_final();
         hops.push(hop);
         if done {
@@ -426,6 +465,20 @@ mod tests {
             ],
         };
         assert_eq!(hop.responders(), vec![a, b]);
+        assert!(!hop.is_final());
+        assert!((hop.loss_pct() - 25.0).abs() < 1e-9);
+        assert_eq!(hop.avg_rtt(), Some(rtt));
+    }
+
+    #[test]
+    fn hop_without_answers() {
+        let hop = Hop {
+            ttl: 5,
+            probes: vec![Outcome::Timeout, Outcome::Timeout],
+        };
+        assert!(hop.responders().is_empty());
+        assert_eq!(hop.loss_pct(), 100.0);
+        assert_eq!(hop.avg_rtt(), None);
         assert!(!hop.is_final());
     }
 

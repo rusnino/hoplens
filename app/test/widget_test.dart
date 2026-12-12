@@ -36,4 +36,21 @@ void main() {
     await tester.pump();
     expect(find.text('Start'), findsOneWidget);
   });
+
+  testWidgets('traceroute walks hops until the target answers', (tester) async {
+    await tester.pumpWidget(HopLensApp(engine: FakePingEngine()));
+
+    await tester.tap(find.text('Traceroute'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
+    expect(find.text('192.168.1.1'), findsOneWidget);
+    expect(find.text('no reply'), findsOneWidget);
+    expect(find.text('load-balanced: 2 paths'), findsOneWidget);
+    expect(find.text('33% loss'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+  });
 }

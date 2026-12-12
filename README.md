@@ -9,16 +9,23 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: early development. Ping is wired end to end (Flutter → Rust core →
-> ICMP) but not yet tested on a physical device; traceroute works in the core
-> and is next in the UI.
+> Status: early development. Ping and traceroute work end to end (Flutter →
+> Rust core → ICMP) and are tested against real Linux routers in CI; not yet
+> tried on a physical phone.
 
 <p align="center">
-  <img src="docs/screenshots/home-light.png" alt="HopLens home screen, light theme" width="220">
+  <img src="docs/screenshots/home-light.png" alt="HopLens home screen" width="220">
   &nbsp;
-  <img src="docs/screenshots/ping-light.png" alt="Ping screen with live statistics and latency chart" width="220">
+  <img src="docs/screenshots/ping-light.png" alt="Ping with live statistics and latency chart" width="220">
   &nbsp;
-  <img src="docs/screenshots/ping-dark.png" alt="Ping screen, dark theme" width="220">
+  <img src="docs/screenshots/traceroute-light.png" alt="Traceroute with per-hop latency, loss and load-balanced paths" width="220">
+</p>
+<p align="center">
+  <img src="docs/screenshots/home-dark.png" alt="Home screen, dark theme" width="220">
+  &nbsp;
+  <img src="docs/screenshots/ping-dark.png" alt="Ping, dark theme" width="220">
+  &nbsp;
+  <img src="docs/screenshots/traceroute-dark.png" alt="Traceroute, dark theme" width="220">
 </p>
 
 Screenshots are rendered from the real widgets with simulated network data:
@@ -31,7 +38,7 @@ app/            Flutter UI (iOS + Android)
   rust/         bridge crate: thin flutter_rust_bridge API over core/
   rust_builder/ cargokit — builds the bridge inside Gradle / Xcode
 core/           Rust workspace — networking engine shared by both platforms
-  probe/        unprivileged ICMP ping + traceroute (no root needed)
+  probe/        unprivileged ICMP ping + traceroute, parallel probes per hop
   stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
 docs/           design notes
 ```
@@ -45,7 +52,7 @@ see [docs/probing.md](docs/probing.md).
 
 | Release | Scope |
 |---|---|
-| v0.1 | Ping, one-shot traceroute, DNS, WHOIS/ASN, network info |
+| v0.1 | ✅ Ping, ✅ traceroute, DNS, WHOIS/ASN, network info |
 | v0.2 | Continuous path monitor with per-hop timeline graphs, JSON export |
 | v0.3 | Bandwidth tests against an `xfr` server, mDNS server discovery |
 | v0.4 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
