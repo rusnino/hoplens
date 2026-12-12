@@ -14,7 +14,8 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.4 ✅ | Platform-native UI (Apple HIG on iOS, Material 3 on Android); Overview home with target-first flow (Ping / Trace / Monitor / Info for one host); hop actions; Android predictive back and edge-to-edge |
 | v0.5 ✅ | IPv6 ping, traceroute and path monitor; IPv6-only / NAT64 networks (App Review): NAT64 for IPv4 literals, IPv6 first hop and DNS, plain-language errors |
 | v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8. v0.6.1: Open-source licenses screen (Rust crates via cargo-about, Flutter and Dart packages) |
-| v0.7 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
+| v0.7 ✅ | Path MTU discovery (Don't Fragment probes, the reporting router, black holes, TCP MSS); traceroute **Single path** (Paris) and **All paths** (multipath detection, 95 % MDA stopping rule) — [docs/probing.md](docs/probing.md) |
+| v0.8 | LAN scan (ICMP sweep, TCP connect, reverse names; iOS Local Network) and port scan (rate and port limits, "scan only your own networks" notice) |
 
 ## Backlog
 
@@ -79,7 +80,21 @@ Play review if left undone. UX items come from the
 - [ ] Android foreground service, so the path monitor keeps running in the
       background (iOS does not allow this; FGS type must be justified in Play
       Console) — [docs/monitor.md](docs/monitor.md)
-- [ ] UDP probes for Paris traceroute where the platform allows
+- [ ] UDP flows for Paris traceroute on Android (iOS gives UDP sockets no
+      Time Exceeded; Dublin traceroute's NAT detection needs raw sockets) —
+      [docs/probing.md](docs/probing.md)
+- [ ] All paths: draw the load-balanced "diamonds" as a graph, linking the
+      routers of consecutive hops through shared flows —
+      [docs/probing.md](docs/probing.md)
+- [ ] Path monitor on one Paris flow, so each hop's graph follows one router
+      instead of mixing the routers of an ECMP hop —
+      [docs/monitor.md](docs/monitor.md)
+- [ ] Path MTU: locate a black hole hop by hop (TTL-limited probes with Don't
+      Fragment) and try jumbo sizes on the LAN —
+      [docs/probing.md](docs/probing.md)
+- [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
+      of "Fragmentation Needed" / "Packet Too Big" to them —
+      [docs/probing.md](docs/probing.md)
 
 **Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
 

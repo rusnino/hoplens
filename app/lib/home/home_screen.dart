@@ -5,6 +5,7 @@ import '../about/about_screen.dart';
 import '../bandwidth/bandwidth_screen.dart';
 import '../lookup/lookup_screen.dart';
 import '../monitor/path_monitor_screen.dart';
+import '../mtu/path_mtu_screen.dart';
 import '../net/net_engine.dart';
 import '../netinfo/network_info_screen.dart';
 import '../ping/ping_screen.dart';
@@ -378,10 +379,17 @@ final tools = <Tool>[
   ),
   Tool(
     'Traceroute',
-    'Every hop on the path',
+    'Every hop, on one path or all of them',
     Icons.alt_route,
     CupertinoIcons.arrow_branch,
     open: (engine) => TracerouteScreen(engine: engine),
+  ),
+  Tool(
+    'Path MTU',
+    'Largest packet without fragmentation',
+    Icons.straighten,
+    CupertinoIcons.arrow_left_right,
+    open: (engine) => PathMtuScreen(engine: engine),
   ),
   Tool(
     'DNS / WHOIS / ASN',

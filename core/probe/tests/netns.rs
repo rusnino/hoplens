@@ -248,7 +248,7 @@ const T: Duration = Duration::from_secs(1);
 /// flows are spread over both routers of the load-balanced hop.
 fn paris_keeps_each_flow_on_one_path(target: IpAddr, r2: IpAddr, r2b: IpAddr) {
     let mut seen = Vec::new();
-    for (i, flow) in (0x6100..0x6110).enumerate() {
+    for (i, flow) in (FLOWS + 100..FLOWS + 116).enumerate() {
         let hop = probe_hop_flows(target, 2, 100 + 3 * i as u16, &[flow; 3], T).unwrap();
         let responders = hop.responders();
         assert_eq!(responders.len(), 1, "flow {flow:#x}: {:?}", hop.probes);
@@ -282,36 +282,40 @@ fn paris_flows_stay_on_one_path_v6() {
     );
 }
 
+/// Flow ids in the ephemeral range, as the app uses them.
+const FLOWS: u16 = 40000;
+
 /// Multipath discovery finds both routers of hop 2 and stops by the MDA rule.
 fn multipath_finds_both_routers(target: IpAddr, r1: IpAddr, r2: IpAddr, r2b: IpAddr) {
     let opts = MultipathOptions::default();
-    let first = probe_hop_multipath(target, 1, 1000, 0x7000, &opts).unwrap();
-    assert_eq!(first.len(), 6, "one router: 6 probes");
-    assert!(
-        first.iter().all(|p| p.outcome.from() == Some(r1)),
-        "{first:?}"
-    );
+    let first = probe_hop_multipath(target, 1, 1000, FLOWS, &opts).unwrap();
+    assert_eq!(first.probes.len(), 6, "one router: 6 probes");
+    let routers = first.routers();
+    assert_eq!(routers.len(), 1, "{first:?}");
+    assert_eq!((routers[0].address, routers[0].flows.len()), (r1, 6));
+    assert!(!first.is_final());
 
-    let second = probe_hop_multipath(target, 2, 2000, 0x7000, &opts).unwrap();
-    let mut routers: Vec<IpAddr> = second.iter().filter_map(|p| p.outcome.from()).collect();
+    let second = probe_hop_multipath(target, 2, 2000, FLOWS, &opts).unwrap();
+    let mut routers: Vec<IpAddr> = second.routers().iter().map(|r| r.address).collect();
     routers.sort();
-    routers.dedup();
     let mut both = vec![r2, r2b];
     both.sort();
     assert_eq!(routers, both, "{second:?}");
-    assert_eq!(second.len(), 11, "two routers: 11 probes");
+    assert_eq!(second.probes.len(), 11, "two routers: 11 probes");
+    assert_eq!(second.lost(), 0);
 
     // The same flow ids again take the same paths.
-    let again = probe_hop_multipath(target, 2, 3000, 0x7000, &opts).unwrap();
-    for (a, b) in second.iter().zip(&again) {
+    let again = probe_hop_multipath(target, 2, 3000, FLOWS, &opts).unwrap();
+    for (a, b) in second.probes.iter().zip(&again.probes) {
         assert_eq!(a.flow, b.flow);
         assert_eq!(a.outcome.from(), b.outcome.from(), "flow {:#x}", a.flow);
     }
 
-    let last = probe_hop_multipath(target, 3, 4000, 0x7000, &opts).unwrap();
-    assert!(last
-        .iter()
-        .all(|p| matches!(p.outcome, Outcome::EchoReply { from, .. } if from == target)));
+    let last = probe_hop_multipath(target, 3, 4000, FLOWS, &opts).unwrap();
+    assert!(last.is_final(), "{last:?}");
+    let routers = last.routers();
+    assert_eq!(routers.len(), 1);
+    assert_eq!(routers[0].address, target);
 }
 
 #[test]

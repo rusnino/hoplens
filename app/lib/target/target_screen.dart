@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../lookup/lookup_screen.dart';
 import '../monitor/path_monitor_screen.dart';
+import '../mtu/path_mtu_screen.dart';
 import '../net/net_engine.dart';
 import '../ping/ping_screen.dart';
 import '../trace/traceroute_screen.dart';
@@ -13,6 +14,7 @@ enum TargetTool {
   ping('Ping'),
   trace('Trace'),
   monitor('Monitor'),
+  mtu('MTU'),
   info('Info');
 
   const TargetTool(this.label);
@@ -40,14 +42,14 @@ Future<void> openTarget(
 Future<void> showHopActions(
   BuildContext context, {
   required NetEngine engine,
-  required int ttl,
+  int? ttl,
   required String ip,
   HopInfo? info,
   int paths = 1,
 }) {
   final asn = info?.asn;
   final detail = [
-    'Hop $ttl',
+    if (ttl != null) 'Hop $ttl',
     if (info?.hostname != null) info!.hostname!,
     if (asn != null)
       'AS${asn.asn}${asn.asName == null ? '' : ' ${asn.asName}'}',
@@ -73,6 +75,12 @@ Future<void> showHopActions(
         onPressed: () => open(TargetTool.monitor),
       ),
       SheetAction(
+        label: 'Path MTU to this hop',
+        icon: Icons.straighten,
+        cupertinoIcon: CupertinoIcons.arrow_left_right,
+        onPressed: () => open(TargetTool.mtu),
+      ),
+      SheetAction(
         label: 'ASN and WHOIS',
         icon: Icons.language,
         cupertinoIcon: CupertinoIcons.globe,
@@ -88,7 +96,7 @@ Future<void> showHopActions(
   );
 }
 
-/// One target, several tools: Ping | Trace | Monitor | Info. The host is
+/// One target, several tools: Ping | Trace | Monitor | MTU | Info. The host is
 /// entered once; switching tools keeps each tool's state (a running monitor
 /// keeps running while you look at the trace).
 class TargetScreen extends StatefulWidget {
@@ -163,6 +171,11 @@ class _TargetScreenState extends State<TargetScreen> {
         initialHost: host,
         autoStart: auto,
       ),
+      TargetTool.mtu => PathMtuScreen(
+        engine: e,
+        initialHost: host,
+        autoStart: auto,
+      ),
       TargetTool.info => LookupScreen(
         engine: e,
         initialQuery: host,
@@ -229,6 +242,9 @@ class _TargetScreenState extends State<TargetScreen> {
           title: title,
           actions: [copy.build(context)],
           bottom: TabBar.secondary(
+            // Five fixed tabs: narrower padding keeps "Monitor" whole on a
+            // 360 dp wide phone.
+            labelPadding: const EdgeInsets.symmetric(horizontal: 8),
             onTap: (i) => _select(tools[i]),
             tabs: [for (final t in tools) Tab(text: t.label)],
           ),

@@ -6,6 +6,20 @@ import '../net/net_engine.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
 
+/// What a trace follows through load balancers.
+enum TraceMode {
+  /// Paris traceroute: one flow for the whole trace, so one consistent path.
+  single('Single path'),
+
+  /// Multipath discovery: enough flows per hop to find every router of
+  /// every load-balanced path.
+  all('All paths');
+
+  const TraceMode(this.label);
+
+  final String label;
+}
+
 /// Hop-by-hop ICMP traceroute. Each TTL is probed in parallel by the Rust
 /// core; the loop lives here so the list grows live and Stop works between hops.
 class TracerouteScreen extends StatefulWidget {
@@ -14,6 +28,7 @@ class TracerouteScreen extends StatefulWidget {
     required this.engine,
     this.initialHost = '1.1.1.1',
     this.initialHops,
+    this.initialMode = TraceMode.single,
     this.maxHops = 30,
     this.probesPerHop = 3,
     this.autoStart = false,
@@ -24,6 +39,7 @@ class TracerouteScreen extends StatefulWidget {
 
   /// Pre-filled hops (used for screenshots).
   final List<TraceHop>? initialHops;
+  final TraceMode initialMode;
   final int maxHops;
   final int probesPerHop;
 
@@ -40,7 +56,11 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
+  late TraceMode _mode = widget.initialMode;
   late final List<TraceHop> _hops = [...?widget.initialHops];
+
+  /// Hops of an "all paths" trace.
+  final List<MultipathHop> _paths = [];
   late _Phase _phase = _hops.any((h) => h.isFinal) ? _Phase.done : _Phase.idle;
   String? _target;
   String? _error;
@@ -53,7 +73,9 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   @override
   void initState() {
     super.initState();
-    _hops.forEach(_enrich);
+    for (final hop in _hops) {
+      _enrich(hop.responders);
+    }
     if (widget.autoStart && _hops.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _start();
@@ -61,8 +83,8 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     }
   }
 
-  void _enrich(TraceHop hop) {
-    for (final ip in hop.responders) {
+  void _enrich(Iterable<String> addresses) {
+    for (final ip in addresses) {
       if (!_asked.add(ip)) continue;
       widget.engine.hopInfo(ip).then((info) {
         if (mounted) setState(() => _info[ip] = info);
@@ -77,11 +99,19 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     super.dispose();
   }
 
+  int get _length => _mode == TraceMode.all ? _paths.length : _hops.length;
+
+  bool get _reached => _mode == TraceMode.all
+      ? _paths.isNotEmpty && _paths.last.isFinal
+      : _hops.isNotEmpty && _hops.last.isFinal;
+
   Future<void> _start() async {
     FocusScope.of(context).unfocus();
     final run = ++_run;
+    final mode = _mode;
     setState(() {
       _hops.clear();
+      _paths.clear();
       _error = null;
       _target = null;
       _phase = _Phase.running;
@@ -93,26 +123,46 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
       if (!mounted || run != _run) return;
       setState(() => _target = ip);
 
+      // One flow (single path) or a block of flows (all paths), the same at
+      // every TTL, so each flow keeps to one path through load balancers.
+      final flow = randomFlowBase();
       var seq = 1;
       for (var ttl = 1; ttl <= widget.maxHops; ttl++) {
-        final hop = await widget.engine.traceHop(
-          ip,
-          ttl: ttl,
-          firstSeq: seq,
-          probes: widget.probesPerHop,
-        );
-        seq += widget.probesPerHop;
-        if (!mounted || run != _run) return;
-        setState(() => _hops.add(hop));
-        _enrich(hop);
-        if (hop.isFinal) break;
+        final bool last;
+        if (mode == TraceMode.all) {
+          final hop = await widget.engine.traceHopMultipath(
+            ip,
+            ttl: ttl,
+            firstSeq: seq,
+            flowBase: flow,
+          );
+          seq += hop.sent;
+          if (!mounted || run != _run) return;
+          setState(() => _paths.add(hop));
+          _enrich(hop.routers.map((r) => r.address));
+          last = hop.isFinal;
+        } else {
+          final hop = await widget.engine.traceHop(
+            ip,
+            ttl: ttl,
+            firstSeq: seq,
+            probes: widget.probesPerHop,
+            flow: flow,
+          );
+          seq += widget.probesPerHop;
+          if (!mounted || run != _run) return;
+          setState(() => _hops.add(hop));
+          _enrich(hop.responders);
+          last = hop.isFinal;
+        }
+        if (last) break;
       }
       if (mounted && run == _run) setState(() => _phase = _Phase.done);
     } catch (e) {
       if (!mounted || run != _run) return;
       setState(() {
         _phase = _Phase.failed;
-        _error = _message(e);
+        _error = errorText(e);
       });
     }
   }
@@ -122,25 +172,57 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     setState(() => _phase = _Phase.stopped);
   }
 
-  String _message(Object e) {
-    final s = e.toString();
-    return s.startsWith('AnyhowException(') ? s.substring(16, s.length - 1) : s;
+  /// Switching mode traces again in the new mode, unless nothing ran yet.
+  void _setMode(TraceMode mode) {
+    if (mode == _mode) return;
+    final again = _phase != _Phase.idle;
+    _run++;
+    setState(() {
+      _mode = mode;
+      _hops.clear();
+      _paths.clear();
+      _error = null;
+      _phase = _Phase.idle;
+    });
+    if (again) _start();
+  }
+
+  /// "up to 2 paths" when some hop has several routers.
+  String get _widthNote {
+    var width = 1;
+    for (final h in _paths) {
+      if (h.routers.length > width) width = h.routers.length;
+    }
+    return width > 1 ? ' · up to $width paths' : ' · one path';
   }
 
   String get _status {
     final target = _target ?? widget.initialHost;
-    final reached = _hops.isNotEmpty && _hops.last.isFinal;
+    final all = _mode == TraceMode.all;
+    final n = _length;
+    final hops = '$n ${n == 1 ? 'hop' : 'hops'}';
     return switch (_phase) {
+      _Phase.idle when all =>
+        'Every router of every load-balanced path, hop by hop',
       _Phase.idle => 'Every router on the path to the host, hop by hop',
-      _Phase.running => 'Tracing $target · hop ${_hops.length + 1}',
-      _Phase.done when reached =>
-        '$target reached in ${_hops.length} '
-            '${_hops.length == 1 ? 'hop' : 'hops'}',
+      _Phase.running when all => 'Tracing all paths to $target · hop ${n + 1}',
+      _Phase.running => 'Tracing $target · hop ${n + 1}',
+      _Phase.done when _reached && all => '$target reached in $hops$_widthNote',
+      _Phase.done when _reached => '$target reached in $hops',
       _Phase.done => 'No answer from $target within ${widget.maxHops} hops',
-      _Phase.stopped => 'Stopped after ${_hops.length} hops',
+      _Phase.stopped => 'Stopped after $hops',
       _Phase.failed => 'Trace failed',
     };
   }
+
+  void _actions(int ttl, String ip, {int paths = 1}) => showHopActions(
+    context,
+    engine: widget.engine,
+    ttl: ttl,
+    ip: ip,
+    info: _info[ip],
+    paths: paths,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -158,9 +240,9 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
               stop: true,
             )
           : PrimaryAction(
-              label: _hops.isEmpty ? 'Start' : 'Trace again',
-              icon: _hops.isEmpty ? Icons.play_arrow : Icons.refresh,
-              cupertinoIcon: _hops.isEmpty
+              label: _length == 0 ? 'Start' : 'Trace again',
+              icon: _length == 0 ? Icons.play_arrow : Icons.refresh,
+              cupertinoIcon: _length == 0
                   ? CupertinoIcons.play_fill
                   : CupertinoIcons.arrow_clockwise,
               onPressed: _start,
@@ -175,29 +257,116 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
           ),
           const SizedBox(height: 12),
         ],
+        AdaptiveSegmented<TraceMode>(
+          segments: {for (final m in TraceMode.values) m: m.label},
+          selected: _mode,
+          onChanged: _setMode,
+        ),
+        const SizedBox(height: 8),
         StatusLine(text: _status, busy: running),
         if (_error != null) ErrorNotice(_error!),
-        for (final hop in _hops)
-          _HopTile(
-            hop: hop,
-            info: _info,
-            onTap: hop.responders.isEmpty
-                ? null
-                : () => showHopActions(
-                    context,
-                    engine: widget.engine,
-                    ttl: hop.ttl,
-                    ip: hop.responders.first,
-                    info: _info[hop.responders.first],
-                    paths: hop.responders.length,
-                  ),
-          ),
+        if (_mode == TraceMode.single)
+          for (final hop in _hops)
+            _HopTile(
+              hop: hop,
+              info: _info,
+              onTap: hop.responders.isEmpty
+                  ? null
+                  : () => _actions(
+                      hop.ttl,
+                      hop.responders.first,
+                      paths: hop.responders.length,
+                    ),
+            )
+        else
+          for (final hop in _paths)
+            _PathHopTile(
+              hop: hop,
+              info: _info,
+              onRouter: (ip) =>
+                  _actions(hop.ttl, ip, paths: hop.routers.length),
+            ),
       ],
     );
   }
 }
 
 String _ms(double? v) => v == null ? '*' : v.toStringAsFixed(v < 10 ? 2 : 1);
+
+/// TTL badge at the start of a hop row.
+class _TtlBadge extends StatelessWidget {
+  const _TtlBadge({required this.ttl, required this.isFinal});
+
+  final int ttl;
+  final bool isFinal;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return CircleAvatar(
+      radius: 14,
+      backgroundColor: isFinal
+          ? scheme.primary
+          : scheme.surfaceContainerHighest,
+      child: Text(
+        '$ttl',
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: isFinal ? scheme.onPrimary : scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// Address with its reverse name and origin AS, once known.
+class _Address extends StatelessWidget {
+  const _Address({required this.ip, required this.info});
+
+  final String ip;
+  final HopInfo? info;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(ip, style: theme.textTheme.bodyLarge),
+        if (info?.hostname case final host?)
+          Text(
+            host,
+            style: theme.textTheme.bodySmall,
+            overflow: TextOverflow.ellipsis,
+          ),
+        if (info?.asn case final asn?)
+          Text(
+            ['AS${asn.asn}', if (asn.asName != null) asn.asName!].join(' · '),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.secondary,
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+      ],
+    );
+  }
+}
+
+class _NoReply extends StatelessWidget {
+  const _NoReply();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      'no reply',
+      style: theme.textTheme.bodyLarge?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        fontStyle: FontStyle.italic,
+      ),
+    );
+  }
+}
 
 class _HopTile extends StatelessWidget {
   const _HopTile({required this.hop, required this.info, this.onTap});
@@ -224,54 +393,17 @@ class _HopTile extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 14,
-                backgroundColor: hop.isFinal
-                    ? scheme.primary
-                    : scheme.surfaceContainerHighest,
-                child: Text(
-                  '${hop.ttl}',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: hop.isFinal
-                        ? scheme.onPrimary
-                        : scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
+              _TtlBadge(ttl: hop.ttl, isFinal: hop.isFinal),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (silent)
-                      Text(
-                        'no reply',
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      )
+                      const _NoReply()
                     else
-                      for (final r in hop.responders) ...[
-                        Text(r, style: theme.textTheme.bodyLarge),
-                        if (info[r]?.hostname case final host?)
-                          Text(
-                            host,
-                            style: theme.textTheme.bodySmall,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        if (info[r]?.asn case final asn?)
-                          Text(
-                            [
-                              'AS${asn.asn}',
-                              if (asn.asName != null) asn.asName!,
-                            ].join(' · '),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.secondary,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                      ],
+                      for (final r in hop.responders)
+                        _Address(ip: r, info: info[r]),
                     if (hop.responders.length > 1)
                       Text(
                         'load-balanced: ${hop.responders.length} paths',
@@ -309,6 +441,108 @@ class _HopTile extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One TTL of an "all paths" trace: every router that answered, with the
+/// share of flows that went through it.
+class _PathHopTile extends StatelessWidget {
+  const _PathHopTile({
+    required this.hop,
+    required this.info,
+    required this.onRouter,
+  });
+
+  final MultipathHop hop;
+  final Map<String, HopInfo> info;
+  final ValueChanged<String> onRouter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final figures = const [FontFeature.tabularFigures()];
+    final balanced = hop.routers.length > 1;
+
+    return AdaptiveCard(
+      highlight: hop.isFinal,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _TtlBadge(ttl: hop.ttl, isFinal: hop.isFinal),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (hop.routers.isEmpty) const _NoReply(),
+                  for (final r in hop.routers)
+                    InkWell(
+                      onTap: () => onRouter(r.address),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: _Address(
+                                ip: r.address,
+                                info: info[r.address],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  '${_ms(r.avgMs)} ms',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontFeatures: figures,
+                                  ),
+                                ),
+                                if (balanced)
+                                  Text(
+                                    '${r.flows.length} of ${hop.sent} flows',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                      fontFeatures: figures,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (balanced)
+                    Text(
+                      'load-balanced: ${hop.routers.length} routers',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.tertiary,
+                      ),
+                    ),
+                  Text(
+                    hop.lost == 0
+                        ? '${hop.sent} flows, all answered'
+                        : hop.lost == hop.sent
+                        ? '${hop.sent} flows, none answered'
+                        : '${hop.sent} flows, ${hop.lost} lost',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: hop.lost > 0 && hop.routers.isNotEmpty
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

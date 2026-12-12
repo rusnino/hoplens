@@ -15,6 +15,7 @@
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use crate::{
@@ -98,8 +99,24 @@ pub struct PmtuResult {
     pub probes: Vec<PmtuProbe>,
 }
 
+/// Largest TCP payload per segment (MSS) for a path MTU: minus the IP and
+/// TCP headers (20 + 20 bytes over IPv4, 40 + 20 over IPv6).
+pub fn tcp_mss(mtu: u16, v6: bool) -> u16 {
+    mtu.saturating_sub(if v6 { 60 } else { 40 })
+}
+
 /// Find the largest packet that reaches `target` without fragmentation.
 pub fn path_mtu(target: IpAddr, opts: &PmtuOptions) -> io::Result<PmtuResult> {
+    path_mtu_with(target, opts, |_| ControlFlow::Continue(()))
+}
+
+/// [`path_mtu`], calling `on_probe` after every probe (live progress);
+/// `Break` stops the search early with what is known so far.
+pub fn path_mtu_with(
+    target: IpAddr,
+    opts: &PmtuOptions,
+    mut on_probe: impl FnMut(&PmtuProbe) -> ControlFlow<()>,
+) -> io::Result<PmtuResult> {
     let v6 = target.is_ipv6();
     let sock = open(v6, None)?;
     set_dont_fragment(&sock, v6)?;
@@ -108,7 +125,9 @@ pub fn path_mtu(target: IpAddr, opts: &PmtuOptions) -> io::Result<PmtuResult> {
 
     let mut search = Search::new(opts.max.max(smallest));
     let mut result = PmtuResult::default();
-    let mut seq: u16 = 0x5000;
+    // Darwin delivers every ICMP message to every ICMP socket: a random
+    // start keeps two searches (one stopped, one new) apart.
+    let mut seq: u16 = random_u16();
     let mut size = Some(smallest);
     while let Some(s) = size {
         if result.probes.len() >= usize::from(opts.max_probes) {
@@ -122,10 +141,12 @@ pub fn path_mtu(target: IpAddr, opts: &PmtuOptions) -> io::Result<PmtuResult> {
                 break;
             }
         }
-        result.probes.push(PmtuProbe {
+        let done = PmtuProbe {
             size: s,
             outcome: outcome.clone(),
-        });
+        };
+        let stop = on_probe(&done).is_break();
+        result.probes.push(done);
         match outcome {
             PmtuOutcome::Reply { .. } => search.fits(s),
             PmtuOutcome::TooBig { from, mtu } => {
@@ -143,12 +164,23 @@ pub fn path_mtu(target: IpAddr, opts: &PmtuOptions) -> io::Result<PmtuResult> {
             PmtuOutcome::Timeout => search.silent(s),
             PmtuOutcome::Unreachable { .. } => return Ok(result),
         }
+        if stop {
+            break;
+        }
         size = search.next();
     }
     result.mtu = search.good;
     result.exact = search.exact();
     result.black_hole = search.black_hole && search.good.is_some();
     Ok(result)
+}
+
+fn random_u16() -> u16 {
+    use std::hash::{BuildHasher, Hasher};
+    // Every RandomState has fresh keys, so this hash differs per call.
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u8(0);
+    h.finish() as u16
 }
 
 /// The size search, without sockets: plateaus first, a reported MTU as soon
@@ -347,8 +379,15 @@ fn probe(
     timeout: Duration,
 ) -> io::Result<PmtuOutcome> {
     let packet = build_sized_echo_request(v6, seq, size);
+    let to = SocketAddr::new(target, 0);
     let started = Instant::now();
-    match sock.send_to(&packet, SocketAddr::new(target, 0)) {
+    let mut sent = sock.send_to(&packet, to);
+    // A late error of an earlier probe fails one send; a second failure is
+    // the device's own limit.
+    if sent.as_ref().is_err_and(crate::is_pending_icmp_error) {
+        sent = sock.send_to(&packet, to);
+    }
+    match sent {
         Ok(_) => {}
         Err(e) if is_too_big(&e) => return Ok(PmtuOutcome::LocalTooBig),
         Err(e) => return Err(e),

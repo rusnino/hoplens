@@ -29,7 +29,10 @@ use crate::{
 };
 
 /// A load-balancing flow; probes with the same id take the same path through
-/// per-flow load balancers.
+/// per-flow load balancers. Prefer ids in 32768..=60999 (the usual ephemeral
+/// range): Linux checks binding a ping socket outside it against the security
+/// policy, which may refuse it (the probes then still share one identifier,
+/// just not this one).
 pub type FlowId = u16;
 
 /// Probes needed per hop to see every next-hop router with 95 % confidence,
@@ -142,6 +145,80 @@ pub struct FlowProbe {
     pub outcome: Outcome,
 }
 
+/// One TTL of a multipath trace.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MultipathHop {
+    pub ttl: u8,
+    /// One probe per flow, in the order sent.
+    pub probes: Vec<FlowProbe>,
+}
+
+/// A router (or the target) that answered at a multipath hop.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathRouter {
+    pub address: IpAddr,
+    /// Flows whose probe it answered. A flow seen at two consecutive hops
+    /// links their routers.
+    pub flows: Vec<FlowId>,
+    /// Mean round-trip time of those probes.
+    pub avg_rtt: Duration,
+}
+
+impl MultipathHop {
+    /// Routers that answered, in the order of their first answer.
+    pub fn routers(&self) -> Vec<PathRouter> {
+        let mut out: Vec<(PathRouter, Duration)> = Vec::new();
+        for p in &self.probes {
+            let (Some(address), Some(rtt)) = (p.outcome.from(), p.outcome.rtt()) else {
+                continue;
+            };
+            match out.iter_mut().find(|(r, _)| r.address == address) {
+                Some((r, total)) => {
+                    r.flows.push(p.flow);
+                    *total += rtt;
+                }
+                None => out.push((
+                    PathRouter {
+                        address,
+                        flows: vec![p.flow],
+                        avg_rtt: Duration::ZERO,
+                    },
+                    rtt,
+                )),
+            }
+        }
+        out.into_iter()
+            .map(|(mut r, total)| {
+                r.avg_rtt = total / r.flows.len() as u32;
+                r
+            })
+            .collect()
+    }
+
+    /// Probes without any answer.
+    pub fn lost(&self) -> usize {
+        self.probes
+            .iter()
+            .filter(|p| p.outcome == Outcome::Timeout)
+            .count()
+    }
+
+    /// The trace is complete: some flow reached the target (or an unreachable
+    /// report) and no flow still expired at a router on the way (paths of
+    /// different length need another TTL).
+    pub fn is_final(&self) -> bool {
+        let mut done = false;
+        for p in &self.probes {
+            match p.outcome {
+                Outcome::TimeExceeded { .. } => return false,
+                Outcome::EchoReply { .. } | Outcome::Unreachable { .. } => done = true,
+                Outcome::Timeout => {}
+            }
+        }
+        done
+    }
+}
+
 /// Probe one TTL with flows `flow_base`, `flow_base + 1`, … until the MDA
 /// stopping rule is met for the routers seen (or `max_flows`). Using the same
 /// flow ids at every TTL keeps each flow on one path, so consecutive hops can
@@ -152,14 +229,14 @@ pub fn probe_hop_multipath(
     first_seq: u16,
     flow_base: FlowId,
     opts: &MultipathOptions,
-) -> io::Result<Vec<FlowProbe>> {
+) -> io::Result<MultipathHop> {
     let mut out: Vec<FlowProbe> = Vec::new();
     loop {
         let seen = distinct_responders(&out);
         let needed = mda_probes_needed(seen).min(opts.max_flows.max(1));
         let sent = out.len() as u16;
         if sent >= needed {
-            return Ok(out);
+            return Ok(MultipathHop { ttl, probes: out });
         }
         let n = (needed - sent).min(opts.batch.max(1));
         let flows: Vec<FlowId> = (sent..sent + n)
@@ -201,17 +278,15 @@ fn probe_flow(
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         // The kernel uses the bound "port" as ICMP identifier. If another
-        // ping socket holds it, probe with an ephemeral one instead.
+        // ping socket holds it (or the security policy refuses the bind),
+        // the socket gets an ephemeral identifier on the first send: the
+        // probes of this flow still share it.
         let any = if v6 {
             IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)
         } else {
             IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)
         };
-        match socket.bind(&SocketAddr::new(any, flow).into()) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::AddrInUse => {}
-            Err(e) => return Err(e),
-        }
+        let _ = socket.bind(&SocketAddr::new(any, flow).into());
     }
     let sock: UdpSocket = socket.into();
     let started = Instant::now();
@@ -222,29 +297,17 @@ fn probe_flow(
     wait_all(&sock, v6, seqs, started, timeout)
 }
 
-/// Linux / Android report an ICMP error that arrived for an earlier probe of
-/// the socket (it stays in the error queue for `wait_all`) on the next send,
-/// which then fails without sending: send again.
+/// Send one probe; a send that only reported an earlier probe's ICMP error
+/// is repeated.
 fn send(sock: &UdpSocket, packet: &[u8], to: SocketAddr) -> io::Result<()> {
     let mut retries = 0;
     loop {
         match sock.send_to(packet, to) {
             Ok(_) => return Ok(()),
-            Err(e) if pending_icmp_error(&e) && retries < 8 => retries += 1,
+            Err(e) if crate::is_pending_icmp_error(&e) && retries < 8 => retries += 1,
             Err(e) => return Err(e),
         }
     }
-}
-
-#[cfg(any(target_os = "linux", target_os = "android"))]
-fn pending_icmp_error(e: &io::Error) -> bool {
-    crate::is_icmp_errno(e)
-}
-
-/// Darwin delivers ICMP errors as messages, never as send errors.
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-fn pending_icmp_error(_: &io::Error) -> bool {
-    false
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -401,6 +464,92 @@ mod tests {
         assert_eq!(p[0], ICMP6_ECHO_REQUEST);
         assert_eq!(u16::from_be_bytes([p[6], p[7]]), 4321);
         assert_eq!(&p[8..8 + PAYLOAD.len()], PAYLOAD, "marker kept");
+    }
+
+    fn probe(flow: FlowId, outcome: Outcome) -> FlowProbe {
+        FlowProbe {
+            flow,
+            seq: flow,
+            outcome,
+        }
+    }
+
+    fn ms(v: u64) -> Duration {
+        Duration::from_millis(v)
+    }
+
+    #[test]
+    fn routers_count_flows_in_order_of_first_answer() {
+        let a: IpAddr = "10.0.0.1".parse().unwrap();
+        let b: IpAddr = "10.0.0.2".parse().unwrap();
+        let hop = MultipathHop {
+            ttl: 2,
+            probes: vec![
+                probe(
+                    1,
+                    Outcome::TimeExceeded {
+                        from: b,
+                        rtt: ms(4),
+                    },
+                ),
+                probe(
+                    2,
+                    Outcome::TimeExceeded {
+                        from: a,
+                        rtt: ms(2),
+                    },
+                ),
+                probe(3, Outcome::Timeout),
+                probe(
+                    4,
+                    Outcome::TimeExceeded {
+                        from: b,
+                        rtt: ms(6),
+                    },
+                ),
+            ],
+        };
+        let routers = hop.routers();
+        assert_eq!(routers.len(), 2);
+        assert_eq!((routers[0].address, &routers[0].flows), (b, &vec![1, 4]));
+        assert_eq!(routers[0].avg_rtt, ms(5));
+        assert_eq!((routers[1].address, &routers[1].flows), (a, &vec![2]));
+        assert_eq!(hop.lost(), 1);
+        assert!(!hop.is_final());
+    }
+
+    #[test]
+    fn final_only_when_no_flow_expires_on_the_way() {
+        let t: IpAddr = "192.0.2.9".parse().unwrap();
+        let r: IpAddr = "10.0.0.1".parse().unwrap();
+        let reply = Outcome::EchoReply {
+            from: t,
+            rtt: ms(9),
+        };
+        let longer = MultipathHop {
+            ttl: 5,
+            probes: vec![
+                probe(1, reply.clone()),
+                probe(
+                    2,
+                    Outcome::TimeExceeded {
+                        from: r,
+                        rtt: ms(8),
+                    },
+                ),
+            ],
+        };
+        assert!(!longer.is_final(), "one path is a hop longer");
+        let done = MultipathHop {
+            ttl: 6,
+            probes: vec![probe(1, reply.clone()), probe(2, Outcome::Timeout)],
+        };
+        assert!(done.is_final());
+        let silent = MultipathHop {
+            ttl: 7,
+            probes: vec![probe(1, Outcome::Timeout)],
+        };
+        assert!(!silent.is_final());
     }
 
     #[test]

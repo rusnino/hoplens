@@ -107,6 +107,22 @@ void main() {
   final shots = <String, (Widget? home, Future<void> Function(WidgetTester)?)>{
     'overview': (null, null),
     'target-trace': (null, openTarget),
+    'trace-all-paths': (
+      null,
+      (tester) async {
+        await openTarget(tester);
+        await tester.tap(find.text('All paths'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    'target-mtu': (
+      null,
+      (tester) async {
+        await openTarget(tester);
+        await tester.tap(find.text('MTU'));
+        await tester.pumpAndSettle();
+      },
+    ),
     'hop-actions': (
       null,
       (tester) async {

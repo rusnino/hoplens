@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../src/rust/api/app.dart' as app;
 import '../src/rust/api/bandwidth.dart' as bw;
 import '../src/rust/api/lookup.dart' as lookup;
@@ -13,7 +15,17 @@ export '../src/rust/api/monitor.dart'
     show MonitorEvent, MonitorHop, MonitorSnapshot;
 export '../src/rust/api/netinfo.dart' show IfAddress, NetInterface, PublicIp;
 export '../src/rust/api/probe.dart'
-    show PingSummary, ProbeKind, ProbeResult, TraceHop;
+    show
+        MtuEvent,
+        MtuProbe,
+        MtuProbeKind,
+        MultipathHop,
+        PathMtu,
+        PathRouter,
+        PingSummary,
+        ProbeKind,
+        ProbeResult,
+        TraceHop;
 
 /// Networking backend used by the UI. The real one calls the Rust core;
 /// tests and screenshots use a fake so they run without the native library.
@@ -32,11 +44,33 @@ abstract class NetEngine {
   probe.PingSummary summarize(List<double?> rttsMs);
 
   /// Probe one TTL of a traceroute with [probes] parallel Echo Requests.
+  /// With [flow] (Paris traceroute) they all belong to that load-balancing
+  /// flow, so the same flow at every TTL keeps the trace on one path.
   Future<probe.TraceHop> traceHop(
     String ip, {
     required int ttl,
     required int firstSeq,
     int probes = 3,
+    Duration timeout = const Duration(seconds: 1),
+    int? flow,
+  });
+
+  /// One TTL of an "all paths" trace: one probe per flow from [flowBase]
+  /// until every router of the hop is found with 95 % confidence. Use the
+  /// same [flowBase] at every TTL; it uses `sent` sequence numbers.
+  Future<probe.MultipathHop> traceHopMultipath(
+    String ip, {
+    required int ttl,
+    required int firstSeq,
+    required int flowBase,
+    Duration timeout = const Duration(seconds: 1),
+  });
+
+  /// Path MTU discovery: one event per probe, the last one with the result.
+  /// Cancelling the subscription stops the search.
+  Stream<probe.MtuEvent> pathMtu(
+    String ip, {
+    int max = 1500,
     Duration timeout = const Duration(seconds: 1),
   });
 
@@ -166,13 +200,37 @@ class RustNetEngine implements NetEngine {
     required int firstSeq,
     int probes = 3,
     Duration timeout = const Duration(seconds: 1),
+    int? flow,
   }) => probe.traceHop(
     target: ip,
     ttl: ttl,
     firstSeq: firstSeq & 0xffff,
     probes: probes,
     timeoutMs: timeout.inMilliseconds,
+    flow: flow,
   );
+
+  @override
+  Future<probe.MultipathHop> traceHopMultipath(
+    String ip, {
+    required int ttl,
+    required int firstSeq,
+    required int flowBase,
+    Duration timeout = const Duration(seconds: 1),
+  }) => probe.traceHopMultipath(
+    target: ip,
+    ttl: ttl,
+    firstSeq: firstSeq & 0xffff,
+    flowBase: flowBase & 0xffff,
+    timeoutMs: timeout.inMilliseconds,
+  );
+
+  @override
+  Stream<probe.MtuEvent> pathMtu(
+    String ip, {
+    int max = 1500,
+    Duration timeout = const Duration(seconds: 1),
+  }) => probe.pathMtu(target: ip, max: max, timeoutMs: timeout.inMilliseconds);
 
   @override
   String get appVersion => app.appVersion();
@@ -239,7 +297,12 @@ class RustNetEngine implements NetEngine {
   );
 }
 
-/// Text of an error thrown across the bridge, without the wrapper.
+/// First of [count] consecutive load-balancing flow ids for a new trace,
+/// random so that runs differ, inside the usual ephemeral range
+/// (32768–60999), where Android lets the app bind ping sockets to them.
+int randomFlowBase({int count = 32, Random? random}) =>
+    32768 + (random ?? Random()).nextInt(60999 - 32768 - count + 2);
+
 /// The router on the first hop: a TTL 1 probe toward a public address, over
 /// IPv4 first and IPv6 when the network has no IPv4 (IPv6-only / NAT64).
 Future<probe.TraceHop> probeFirstHop(
@@ -253,6 +316,7 @@ Future<probe.TraceHop> probeFirstHop(
   }
 }
 
+/// Text of an error thrown across the bridge, without the wrapper.
 String errorText(Object e) {
   final s = e.toString();
   return s.startsWith('AnyhowException(') ? s.substring(16, s.length - 1) : s;

@@ -31,11 +31,11 @@ mod target;
 
 pub use flow::{
     build_flow_echo_request, mda_probes_needed, probe_hop_flows, probe_hop_multipath, FlowId,
-    FlowProbe, MultipathOptions,
+    FlowProbe, MultipathHop, MultipathOptions, PathRouter,
 };
 pub use pmtu::{
-    build_sized_echo_request, parse_too_big, path_mtu, PmtuOptions, PmtuOutcome, PmtuProbe,
-    PmtuResult,
+    build_sized_echo_request, parse_too_big, path_mtu, path_mtu_with, tcp_mss, PmtuOptions,
+    PmtuOutcome, PmtuProbe, PmtuResult,
 };
 pub use target::{is_local_network, nat64_prefix_from, resolve, synthesize_nat64};
 
@@ -222,6 +222,20 @@ pub(crate) fn is_icmp_errno(e: &io::Error) -> bool {
         e.raw_os_error(),
         Some(libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ECONNREFUSED | libc::EPROTO)
     )
+}
+
+/// Linux / Android also report an ICMP error that arrived for an earlier
+/// probe of the socket as the error of the next send, once; that send sends
+/// nothing (the details stay in the error queue), so it is retried.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub(crate) fn is_pending_icmp_error(e: &io::Error) -> bool {
+    is_icmp_errno(e) || e.raw_os_error() == Some(libc::EMSGSIZE)
+}
+
+/// Darwin delivers ICMP errors as messages, never as send errors.
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+pub(crate) fn is_pending_icmp_error(_: &io::Error) -> bool {
+    false
 }
 
 /// Darwin and others: ICMP errors are delivered to the socket like replies.

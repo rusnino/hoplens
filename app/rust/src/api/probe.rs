@@ -3,11 +3,17 @@
 
 use std::io;
 use std::net::IpAddr;
+use std::ops::ControlFlow;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context};
-use hoplens_probe::{probe_hop, Outcome, TraceOptions};
+use hoplens_probe::{
+    probe_hop, probe_hop_flows, probe_hop_multipath, MultipathOptions, Outcome, PmtuOptions,
+    PmtuOutcome, PmtuProbe, TraceOptions,
+};
 use hoplens_stats::HopStats;
+
+use crate::frb_generated::StreamSink;
 
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
@@ -120,20 +126,35 @@ pub struct TraceHop {
 /// Probe one TTL with `probes` parallel Echo Requests (sequence numbers
 /// `first_seq`, `first_seq + 1`, …). The UI calls this hop by hop, so it can
 /// show progress and stop between hops.
+///
+/// With `flow` (Paris traceroute) every probe belongs to that flow, so
+/// per-flow load balancers send them all one way, and the same flow at every
+/// TTL keeps the whole trace on one path. Without it each probe is its own
+/// flow.
 pub fn trace_hop(
     target: String,
     ttl: u8,
     first_seq: u16,
     probes: u8,
     timeout_ms: u32,
+    flow: Option<u16>,
 ) -> anyhow::Result<TraceHop> {
     let ip = parse_target(&target)?;
-    let opts = TraceOptions {
-        max_hops: ttl,
-        probes_per_hop: probes,
-        timeout: Duration::from_millis(timeout_ms.into()),
-    };
-    let hop = probe_hop(ip, ttl, first_seq, &opts).map_err(|e| probe_error(ip, e))?;
+    let timeout = Duration::from_millis(timeout_ms.into());
+    let hop = match flow {
+        Some(f) => probe_hop_flows(ip, ttl, first_seq, &vec![f; probes.into()], timeout),
+        None => probe_hop(
+            ip,
+            ttl,
+            first_seq,
+            &TraceOptions {
+                max_hops: ttl,
+                probes_per_hop: probes,
+                timeout,
+            },
+        ),
+    }
+    .map_err(|e| probe_error(ip, e))?;
     Ok(TraceHop {
         ttl: hop.ttl,
         responders: hop.responders().iter().map(ToString::to_string).collect(),
@@ -147,6 +168,187 @@ pub fn trace_hop(
             .map(|(i, o)| to_result(first_seq.wrapping_add(i as u16), o))
             .collect(),
     })
+}
+
+/// A router (or the target) seen at one TTL of a multipath trace.
+pub struct PathRouter {
+    pub address: String,
+    /// Flows that reached it. The same flow ids are used at every TTL, so a
+    /// flow seen at two consecutive hops links their routers.
+    pub flows: Vec<u16>,
+    pub avg_ms: f64,
+    /// The target itself rather than a router on the way.
+    pub is_target: bool,
+}
+
+/// One TTL of a multipath ("all paths") trace.
+pub struct MultipathHop {
+    pub ttl: u8,
+    /// In the order of their first answer; several = load balancing.
+    pub routers: Vec<PathRouter>,
+    /// Probes sent (one per flow) and those without any answer.
+    pub sent: u32,
+    pub lost: u32,
+    /// Every flow that answered reached the target: the trace is complete.
+    pub is_final: bool,
+}
+
+/// Probe one TTL with one probe per flow (`flow_base`, `flow_base + 1`, …)
+/// until every router of the hop is found with 95 % confidence (Multipath
+/// Detection Algorithm, at most 32 flows). Pass the same `flow_base` at every
+/// TTL; sequence numbers are `first_seq`, `first_seq + 1`, … (`sent` of them).
+pub fn trace_hop_multipath(
+    target: String,
+    ttl: u8,
+    first_seq: u16,
+    flow_base: u16,
+    timeout_ms: u32,
+) -> anyhow::Result<MultipathHop> {
+    let ip = parse_target(&target)?;
+    let opts = MultipathOptions {
+        timeout: Duration::from_millis(timeout_ms.into()),
+        ..MultipathOptions::default()
+    };
+    let hop = probe_hop_multipath(ip, ttl, first_seq, flow_base, &opts)
+        .map_err(|e| probe_error(ip, e))?;
+    Ok(MultipathHop {
+        ttl: hop.ttl,
+        routers: hop
+            .routers()
+            .into_iter()
+            .map(|r| PathRouter {
+                address: r.address.to_string(),
+                is_target: r.address == ip,
+                flows: r.flows,
+                avg_ms: r.avg_rtt.as_secs_f64() * 1000.0,
+            })
+            .collect(),
+        sent: hop.probes.len() as u32,
+        lost: hop.lost() as u32,
+        is_final: hop.is_final(),
+    })
+}
+
+/// What happened to one packet size of a path MTU search.
+pub enum MtuProbeKind {
+    /// The target answered: this size passes the whole path.
+    Reply,
+    /// A router reported "Fragmentation Needed" / "Packet Too Big".
+    TooBig,
+    /// The device's own link refused the size.
+    LocalTooBig,
+    /// No answer, on every try.
+    Timeout,
+    /// Another ICMP error ended the search.
+    Unreachable,
+}
+
+pub struct MtuProbe {
+    /// Packet size in bytes, IP header included.
+    pub size: u16,
+    pub kind: MtuProbeKind,
+    /// The router that reported (`TooBig`, `Unreachable`).
+    pub from: Option<String>,
+    /// MTU of the next link, as reported by `from`.
+    pub reported_mtu: Option<u16>,
+    pub rtt_ms: Option<f64>,
+}
+
+pub struct PathMtu {
+    /// Largest packet (bytes, IP header included) that reaches the target
+    /// unfragmented; `None` when the target does not answer pings.
+    pub mtu: Option<u16>,
+    /// One byte more is known not to pass (or `mtu` is the largest size
+    /// tried).
+    pub exact: bool,
+    /// Largest TCP segment payload (MSS) at this MTU.
+    pub tcp_mss: Option<u16>,
+    /// The router that reported a smaller MTU, and that MTU.
+    pub reported_by: Option<String>,
+    pub reported_mtu: Option<u16>,
+    /// Larger packets vanished without any ICMP report.
+    pub black_hole: bool,
+    /// The device's own link set the limit.
+    pub local_limit: bool,
+    pub probes: Vec<MtuProbe>,
+}
+
+/// A path MTU search in progress: one event per probe, the last one with
+/// the result.
+pub struct MtuEvent {
+    pub probe: Option<MtuProbe>,
+    pub result: Option<PathMtu>,
+}
+
+/// Path MTU discovery toward `target`: Echo Requests with Don't Fragment
+/// set, up to `max` bytes. Stops early when the Dart side stops listening.
+pub fn path_mtu(
+    target: String,
+    max: u16,
+    timeout_ms: u32,
+    events: StreamSink<MtuEvent>,
+) -> anyhow::Result<()> {
+    let ip = parse_target(&target)?;
+    let opts = PmtuOptions {
+        max,
+        timeout: Duration::from_millis(timeout_ms.into()),
+        ..PmtuOptions::default()
+    };
+    let r = hoplens_probe::path_mtu_with(ip, &opts, |p| {
+        let event = MtuEvent {
+            probe: Some(to_mtu_probe(p)),
+            result: None,
+        };
+        match events.add(event) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(()),
+        }
+    })
+    .map_err(|e| probe_error(ip, e))?;
+    let result = PathMtu {
+        mtu: r.mtu,
+        exact: r.exact,
+        tcp_mss: r.mtu.map(|m| hoplens_probe::tcp_mss(m, ip.is_ipv6())),
+        reported_by: r.reported_by.map(|a| a.to_string()),
+        reported_mtu: r.reported_mtu,
+        black_hole: r.black_hole,
+        local_limit: r.local_limit,
+        probes: r.probes.iter().map(to_mtu_probe).collect(),
+    };
+    let _ = events.add(MtuEvent {
+        probe: None,
+        result: Some(result),
+    });
+    Ok(())
+}
+
+fn to_mtu_probe(p: &PmtuProbe) -> MtuProbe {
+    let (kind, from, reported_mtu, rtt_ms) = match &p.outcome {
+        PmtuOutcome::Reply { rtt } => (
+            MtuProbeKind::Reply,
+            None,
+            None,
+            Some(rtt.as_secs_f64() * 1000.0),
+        ),
+        PmtuOutcome::TooBig { from, mtu } => {
+            (MtuProbeKind::TooBig, Some(from.to_string()), *mtu, None)
+        }
+        PmtuOutcome::LocalTooBig => (MtuProbeKind::LocalTooBig, None, None, None),
+        PmtuOutcome::Timeout => (MtuProbeKind::Timeout, None, None, None),
+        PmtuOutcome::Unreachable { from, .. } => (
+            MtuProbeKind::Unreachable,
+            Some(from.to_string()),
+            None,
+            None,
+        ),
+    };
+    MtuProbe {
+        size: p.size,
+        kind,
+        from,
+        reported_mtu,
+        rtt_ms,
+    }
 }
 
 fn to_result(seq: u16, o: Outcome) -> ProbeResult {

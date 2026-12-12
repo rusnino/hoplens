@@ -76,6 +76,44 @@ void main() {
       expect(hop.responders, contains('127.0.0.1'));
     });
 
+    test('Paris traceroute: one flow, bound to its id', () async {
+      final flow = randomFlowBase();
+      final hop = await _engine.traceHop(
+        '127.0.0.1',
+        ttl: 1,
+        firstSeq: 20,
+        flow: flow,
+      );
+      expect(hop.isFinal, isTrue);
+      expect(hop.probes.map((p) => p.kind), everyElement(ProbeKind.echoReply));
+    });
+
+    for (final ip in ['127.0.0.1', '::1']) {
+      test('all-paths trace to $ip: one router, six flows', () async {
+        final hop = await _engine.traceHopMultipath(
+          ip,
+          ttl: 1,
+          firstSeq: 100,
+          flowBase: randomFlowBase(),
+        );
+        expect(hop.isFinal, isTrue);
+        expect(hop.sent, 6);
+        expect(hop.lost, 0);
+        expect(hop.routers.single.isTarget, isTrue);
+        expect(hop.routers.single.flows, hasLength(6));
+      });
+
+      test('path MTU to $ip with Don\'t Fragment set', () async {
+        final events = await _engine.pathMtu(ip).toList();
+        final result = events.last.result!;
+        // Loopback is larger than Ethernet: the largest size tried passes.
+        expect(result.mtu, 1500);
+        expect(result.exact, isTrue);
+        expect(result.blackHole, isFalse);
+        expect(events.where((e) => e.probe != null), hasLength(2));
+      });
+    }
+
     test('DNS lookup over the network', () async {
       final result = await _engine.dnsQuery('example.com', 'A');
       expect(result.records, isNotEmpty);
@@ -92,5 +130,16 @@ void main() {
       ),
     );
     await _pumpUntil(tester, find.text('127.0.0.1 reached in 1 hop'));
+
+    // All paths: the same target through the multipath engine.
+    await tester.tap(find.text('All paths'));
+    await _pumpUntil(
+      tester,
+      find.text('127.0.0.1 reached in 1 hop · one path'),
+    );
+
+    // Path MTU of loopback, through the MTU tab.
+    await tester.tap(find.text('MTU'));
+    await _pumpUntil(tester, find.text('1500 bytes'));
   });
 }

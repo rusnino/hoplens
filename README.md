@@ -2,17 +2,19 @@
 
 # HopLens
 
-Open-source network diagnostics for iOS and Android — ping, traceroute,
-continuous per-hop path monitoring, DNS/WHOIS/ASN lookups and bandwidth tests
-in one app.
+Open-source network diagnostics for iOS and Android — ping, traceroute
+(one path or every load-balanced path), path MTU discovery, continuous
+per-hop path monitoring, DNS/WHOIS/ASN lookups and bandwidth tests in one
+app.
 
 Inspired by the feature sets of mobile network toolkits, PingPlotter-style
 path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.6.1. Ping, traceroute (with reverse DNS and ASN per hop),
-> continuous path monitoring, bandwidth tests against your own xfr server,
+> Status: v0.7.0. Ping, traceroute (Paris single path or all ECMP paths,
+> with reverse DNS and ASN per hop), path MTU discovery, continuous path
+> monitoring, bandwidth tests against your own xfr server,
 > DNS / WHOIS / ASN lookups and network info work end to end (Flutter → Rust
 > core → network) over IPv4 and IPv6, tested in CI against real Linux routers, a real xfr server
 > and the live internet; not yet tried on a physical phone. The UI follows
@@ -21,9 +23,9 @@ is not affiliated with any of them.
 <p align="center">
   <img src="docs/screenshots/ios/overview-light.png" alt="iOS: Overview with this network and quick checks" width="200">
   &nbsp;
-  <img src="docs/screenshots/ios/target-trace-light.png" alt="iOS: target screen, traceroute with reverse DNS, ASN and load-balanced paths" width="200">
+  <img src="docs/screenshots/ios/trace-all-paths-light.png" alt="iOS: traceroute, all paths: both routers of a load-balanced hop with their share of flows" width="200">
   &nbsp;
-  <img src="docs/screenshots/ios/hop-actions-light.png" alt="iOS: action sheet for a hop" width="200">
+  <img src="docs/screenshots/ios/target-mtu-light.png" alt="iOS: path MTU 1492 bytes reported by the PPPoE router" width="200">
   &nbsp;
   <img src="docs/screenshots/ios/monitor-dark.png" alt="iOS: path monitor, dark theme" width="200">
 </p>
@@ -32,7 +34,7 @@ is not affiliated with any of them.
   &nbsp;
   <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="200">
   &nbsp;
-  <img src="docs/screenshots/android/hop-actions-dark.png" alt="Android: bottom sheet with hop actions, dark theme" width="200">
+  <img src="docs/screenshots/android/target-mtu-dark.png" alt="Android: path MTU with the sizes tried, dark theme" width="200">
   &nbsp;
   <img src="docs/screenshots/android/bandwidth-light.png" alt="Android: bandwidth test against an xfr server" width="200">
 </p>
@@ -52,7 +54,7 @@ app/            Flutter UI (iOS + Android)
   rust/         bridge crate: thin flutter_rust_bridge API over core/
   rust_builder/ cargokit — builds the bridge inside Gradle / Xcode
 core/           Rust workspace — networking engine shared by both platforms
-  probe/        unprivileged ICMP ping + traceroute, parallel probes per hop
+  probe/        unprivileged ICMP ping, traceroute (Paris, multipath), path MTU
   stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
   lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS, public IP over DNS
   netinfo/      local interfaces (getifaddrs) and address scopes
@@ -72,7 +74,7 @@ and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 
 ## Roadmap
 
-Next: **v0.7** — Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan.
+Next: **v0.8** — LAN scan and port scan.
 Shipped releases, the backlog and the dependency policy:
 [ROADMAP.md](ROADMAP.md).
 

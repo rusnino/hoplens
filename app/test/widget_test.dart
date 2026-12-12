@@ -74,7 +74,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.6.1'), findsOneWidget);
+    expect(find.text('Version 0.7.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -245,7 +245,13 @@ void main() {
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
 
-    for (final t in ['Ping', 'Traceroute', 'Path monitor', 'Bandwidth']) {
+    for (final t in [
+      'Ping',
+      'Traceroute',
+      'Path MTU',
+      'Path monitor',
+      'Bandwidth',
+    ]) {
       expect(find.text(t), findsOneWidget);
     }
   }, variant: both);
@@ -260,7 +266,7 @@ void main() {
 
     // Trace starts on open; the subtitle shows the resolved address.
     expect(find.text('example.com'), findsOneWidget);
-    expect(find.text('93.184.215.14'), findsOneWidget);
+    expect(find.text('93.184.215.14'), findsWidgets);
     expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
 
     // Info: the address is a name, so DNS records come first.
@@ -286,6 +292,22 @@ void main() {
     expect(find.text('Stop'), findsOneWidget);
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
+  }, variant: both);
+
+  testWidgets('target: the MTU tab tests the path to the target', (
+    tester,
+  ) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.enterText(field, 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MTU'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Path MTU to 93.184.215.14 · 3 sizes tested'),
+      findsOneWidget,
+    );
+    expect(find.text('Typical of PPPoE (DSL, fibre)'), findsOneWidget);
   }, variant: both);
 
   testWidgets('router row offers hop actions', (tester) async {
@@ -345,12 +367,125 @@ void main() {
     expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
     expect(find.text('192.168.1.1'), findsOneWidget);
     expect(find.text('no reply'), findsOneWidget);
-    expect(find.text('load-balanced: 2 paths'), findsOneWidget);
+    // Paris traceroute: one flow, so one router of the load-balanced pair.
+    expect(find.text('198.51.100.17'), findsOneWidget);
+    expect(find.text('198.51.100.21'), findsNothing);
     expect(find.text('33% loss'), findsOneWidget);
     expect(find.text('Trace again'), findsOneWidget);
     // Hops are enriched with reverse DNS and origin AS.
     expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
-    expect(find.text('AS64500 · EXAMPLE-TRANSIT'), findsNWidgets(2));
+    expect(find.text('AS64500 · EXAMPLE-TRANSIT'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('traceroute: all paths finds every router of a hop', (
+    tester,
+  ) async {
+    await openTool(tester, 'Traceroute');
+    await tester.enterText(field, 'example.com');
+
+    // Nothing ran yet, so switching mode does not start a trace.
+    await tester.tap(find.text('All paths'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Every router of every load-balanced path, hop by hop'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('93.184.215.14 reached in 7 hops · up to 2 paths'),
+      findsOneWidget,
+    );
+    expect(find.text('198.51.100.17'), findsOneWidget);
+    expect(find.text('198.51.100.21'), findsOneWidget);
+    expect(find.text('6 of 11 flows'), findsOneWidget);
+    expect(find.text('5 of 11 flows'), findsOneWidget);
+    expect(find.text('load-balanced: 2 routers'), findsOneWidget);
+    expect(find.text('6 flows, none answered'), findsOneWidget);
+    expect(find.text('6 flows, 2 lost'), findsOneWidget);
+
+    // A router of the load-balanced hop has the usual hop actions.
+    await tester.tap(find.text('198.51.100.21'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(RegExp(r'^Hop 4 · .* · 2 paths$')),
+      findsOneWidget,
+    );
+    expect(find.text('Path MTU to this hop'), findsOneWidget);
+    if (apple) {
+      await tester.tap(find.text('Cancel'));
+    } else {
+      await tester.tapAt(const Offset(20, 20));
+    }
+    await tester.pumpAndSettle();
+
+    // Back to a single path: traces again, one router per hop.
+    await tester.tap(find.text('Single path'));
+    await tester.pumpAndSettle();
+    expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
+    expect(find.text('198.51.100.21'), findsNothing);
+  }, variant: both);
+
+  testWidgets('path MTU: the PPPoE router reports 1492', (tester) async {
+    await openTool(tester, 'Path MTU');
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Path MTU to 93.184.215.14 · 3 sizes tested'),
+      findsOneWidget,
+    );
+    expect(find.text('1492 bytes'), findsNWidgets(2)); // result + probe row
+    expect(find.text('Typical of PPPoE (DSL, fibre)'), findsOneWidget);
+    expect(find.text('1452 bytes'), findsOneWidget); // TCP MSS
+    expect(find.text('Too big · 192.168.1.1 reports MTU 1492'), findsOneWidget);
+    expect(find.text('Test again'), findsOneWidget);
+
+    // The reporting router has the hop actions.
+    await tester.tap(find.text('192.168.1.1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ping this hop'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('path MTU: a black hole is found by timeouts', (tester) async {
+    await openTool(
+      tester,
+      'Path MTU',
+      engine: FakeNetEngine()..mtuBlackHole = true,
+    );
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1428 bytes'), findsWidgets);
+    expect(
+      find.text('Black hole: larger packets vanish silently'),
+      findsOneWidget,
+    );
+    // The log below shows the sizes that vanished.
+    await tester.dragUntilVisible(
+      find.text('1440 bytes'),
+      find.byType(Scrollable).first,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No answer'), findsWidgets);
+  }, variant: both);
+
+  testWidgets('path MTU: a plain error on an IPv6-only network', (
+    tester,
+  ) async {
+    await openTool(tester, 'Path MTU', engine: FakeNetEngine()..noIpv4 = true);
+    await tester.enterText(field, '192.0.2.1');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    // The IPv4 literal goes through NAT64, so the test still runs.
+    expect(
+      find.text('Path MTU to 64:ff9b::c000:201 · 3 sizes tested'),
+      findsOneWidget,
+    );
+    expect(find.text('1432 bytes'), findsOneWidget); // TCP MSS over IPv6
   }, variant: both);
 
   Future<void> lookup(WidgetTester tester, String query) async {

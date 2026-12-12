@@ -74,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -2130116032;
+  int get rustContentHash => -1100900663;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -138,6 +138,12 @@ abstract class RustLibApi extends BaseApi {
 
   Future<List<NetInterface>> crateApiNetinfoLocalInterfaces();
 
+  Stream<MtuEvent> crateApiProbePathMtu({
+    required String target,
+    required int max,
+    required int timeoutMs,
+  });
+
   Future<ProbeResult> crateApiProbePing({
     required String target,
     required int seq,
@@ -156,6 +162,15 @@ abstract class RustLibApi extends BaseApi {
     required int ttl,
     required int firstSeq,
     required int probes,
+    required int timeoutMs,
+    int? flow,
+  });
+
+  Future<MultipathHop> crateApiProbeTraceHopMultipath({
+    required String target,
+    required int ttl,
+    required int firstSeq,
+    required int flowBase,
     required int timeoutMs,
   });
 
@@ -633,6 +648,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "local_interfaces", argNames: []);
 
   @override
+  Stream<MtuEvent> crateApiProbePathMtu({
+    required String target,
+    required int max,
+    required int timeoutMs,
+  }) {
+    final events = RustStreamSink<MtuEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(target, serializer);
+            sse_encode_u_16(max, serializer);
+            sse_encode_u_32(timeoutMs, serializer);
+            sse_encode_StreamSink_mtu_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 15,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiProbePathMtuConstMeta,
+          argValues: [target, max, timeoutMs, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiProbePathMtuConstMeta => const TaskConstMeta(
+    debugName: "path_mtu",
+    argNames: ["target", "max", "timeoutMs", "events"],
+  );
+
+  @override
   Future<ProbeResult> crateApiProbePing({
     required String target,
     required int seq,
@@ -650,7 +706,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -680,7 +736,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -708,7 +764,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -733,7 +789,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_opt_box_autoadd_f_64(rttsMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ping_summary,
@@ -756,6 +812,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required int firstSeq,
     required int probes,
     required int timeoutMs,
+    int? flow,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -766,10 +823,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_16(firstSeq, serializer);
           sse_encode_u_8(probes, serializer);
           sse_encode_u_32(timeoutMs, serializer);
+          sse_encode_opt_box_autoadd_u_16(flow, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 20,
             port: port_,
           );
         },
@@ -778,7 +836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiProbeTraceHopConstMeta,
-        argValues: [target, ttl, firstSeq, probes, timeoutMs],
+        argValues: [target, ttl, firstSeq, probes, timeoutMs, flow],
         apiImpl: this,
       ),
     );
@@ -786,8 +844,49 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiProbeTraceHopConstMeta => const TaskConstMeta(
     debugName: "trace_hop",
-    argNames: ["target", "ttl", "firstSeq", "probes", "timeoutMs"],
+    argNames: ["target", "ttl", "firstSeq", "probes", "timeoutMs", "flow"],
   );
+
+  @override
+  Future<MultipathHop> crateApiProbeTraceHopMultipath({
+    required String target,
+    required int ttl,
+    required int firstSeq,
+    required int flowBase,
+    required int timeoutMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(target, serializer);
+          sse_encode_u_8(ttl, serializer);
+          sse_encode_u_16(firstSeq, serializer);
+          sse_encode_u_16(flowBase, serializer);
+          sse_encode_u_32(timeoutMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_multipath_hop,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiProbeTraceHopMultipathConstMeta,
+        argValues: [target, ttl, firstSeq, flowBase, timeoutMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProbeTraceHopMultipathConstMeta =>
+      const TaskConstMeta(
+        debugName: "trace_hop_multipath",
+        argNames: ["target", "ttl", "firstSeq", "flowBase", "timeoutMs"],
+      );
 
   @override
   Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query}) {
@@ -799,7 +898,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 22,
             port: port_,
           );
         },
@@ -909,6 +1008,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<MtuEvent> dco_decode_StreamSink_mtu_event_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
@@ -958,6 +1063,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double dco_decode_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  MtuProbe dco_decode_box_autoadd_mtu_probe(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_mtu_probe(raw);
+  }
+
+  @protected
+  PathMtu dco_decode_box_autoadd_path_mtu(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_path_mtu(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -1137,6 +1260,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MtuProbe> dco_decode_list_mtu_probe(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_mtu_probe).toList();
+  }
+
+  @protected
   List<NetInterface> dco_decode_list_net_interface(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_net_interface).toList();
@@ -1146,6 +1275,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<double?> dco_decode_list_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_opt_box_autoadd_f_64).toList();
+  }
+
+  @protected
+  List<PathRouter> dco_decode_list_path_router(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_path_router).toList();
+  }
+
+  @protected
+  Uint16List dco_decode_list_prim_u_16_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint16List;
   }
 
   @protected
@@ -1222,6 +1363,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MtuEvent dco_decode_mtu_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MtuEvent(
+      probe: dco_decode_opt_box_autoadd_mtu_probe(arr[0]),
+      result: dco_decode_opt_box_autoadd_path_mtu(arr[1]),
+    );
+  }
+
+  @protected
+  MtuProbe dco_decode_mtu_probe(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return MtuProbe(
+      size: dco_decode_u_16(arr[0]),
+      kind: dco_decode_mtu_probe_kind(arr[1]),
+      from: dco_decode_opt_String(arr[2]),
+      reportedMtu: dco_decode_opt_box_autoadd_u_16(arr[3]),
+      rttMs: dco_decode_opt_box_autoadd_f_64(arr[4]),
+    );
+  }
+
+  @protected
+  MtuProbeKind dco_decode_mtu_probe_kind(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return MtuProbeKind.values[raw as int];
+  }
+
+  @protected
+  MultipathHop dco_decode_multipath_hop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return MultipathHop(
+      ttl: dco_decode_u_8(arr[0]),
+      routers: dco_decode_list_path_router(arr[1]),
+      sent: dco_decode_u_32(arr[2]),
+      lost: dco_decode_u_32(arr[3]),
+      isFinal: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   NetInterface dco_decode_net_interface(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1266,6 +1455,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MtuProbe? dco_decode_opt_box_autoadd_mtu_probe(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_mtu_probe(raw);
+  }
+
+  @protected
+  PathMtu? dco_decode_opt_box_autoadd_path_mtu(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_path_mtu(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_16(raw);
+  }
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
@@ -1281,6 +1488,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_8(raw);
+  }
+
+  @protected
+  PathMtu dco_decode_path_mtu(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return PathMtu(
+      mtu: dco_decode_opt_box_autoadd_u_16(arr[0]),
+      exact: dco_decode_bool(arr[1]),
+      tcpMss: dco_decode_opt_box_autoadd_u_16(arr[2]),
+      reportedBy: dco_decode_opt_String(arr[3]),
+      reportedMtu: dco_decode_opt_box_autoadd_u_16(arr[4]),
+      blackHole: dco_decode_bool(arr[5]),
+      localLimit: dco_decode_bool(arr[6]),
+      probes: dco_decode_list_mtu_probe(arr[7]),
+    );
+  }
+
+  @protected
+  PathRouter dco_decode_path_router(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return PathRouter(
+      address: dco_decode_String(arr[0]),
+      flows: dco_decode_list_prim_u_16_strict(arr[1]),
+      avgMs: dco_decode_f_64(arr[2]),
+      isTarget: dco_decode_bool(arr[3]),
+    );
   }
 
   @protected
@@ -1499,6 +1738,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<MtuEvent> sse_decode_StreamSink_mtu_event_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -1552,6 +1799,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_f_64(deserializer));
+  }
+
+  @protected
+  MtuProbe sse_decode_box_autoadd_mtu_probe(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_mtu_probe(deserializer));
+  }
+
+  @protected
+  PathMtu sse_decode_box_autoadd_path_mtu(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_path_mtu(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_16(deserializer));
   }
 
   @protected
@@ -1772,6 +2037,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MtuProbe> sse_decode_list_mtu_probe(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MtuProbe>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_mtu_probe(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<NetInterface> sse_decode_list_net_interface(
     SseDeserializer deserializer,
   ) {
@@ -1797,6 +2074,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_opt_box_autoadd_f_64(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  List<PathRouter> sse_decode_list_path_router(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <PathRouter>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_path_router(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint16List(len_);
   }
 
   @protected
@@ -1894,6 +2190,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MtuEvent sse_decode_mtu_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_probe = sse_decode_opt_box_autoadd_mtu_probe(deserializer);
+    var var_result = sse_decode_opt_box_autoadd_path_mtu(deserializer);
+    return MtuEvent(probe: var_probe, result: var_result);
+  }
+
+  @protected
+  MtuProbe sse_decode_mtu_probe(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_size = sse_decode_u_16(deserializer);
+    var var_kind = sse_decode_mtu_probe_kind(deserializer);
+    var var_from = sse_decode_opt_String(deserializer);
+    var var_reportedMtu = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_rttMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    return MtuProbe(
+      size: var_size,
+      kind: var_kind,
+      from: var_from,
+      reportedMtu: var_reportedMtu,
+      rttMs: var_rttMs,
+    );
+  }
+
+  @protected
+  MtuProbeKind sse_decode_mtu_probe_kind(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return MtuProbeKind.values[inner];
+  }
+
+  @protected
+  MultipathHop sse_decode_multipath_hop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ttl = sse_decode_u_8(deserializer);
+    var var_routers = sse_decode_list_path_router(deserializer);
+    var var_sent = sse_decode_u_32(deserializer);
+    var var_lost = sse_decode_u_32(deserializer);
+    var var_isFinal = sse_decode_bool(deserializer);
+    return MultipathHop(
+      ttl: var_ttl,
+      routers: var_routers,
+      sent: var_sent,
+      lost: var_lost,
+      isFinal: var_isFinal,
+    );
+  }
+
+  @protected
   NetInterface sse_decode_net_interface(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -1970,6 +2315,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MtuProbe? sse_decode_opt_box_autoadd_mtu_probe(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_mtu_probe(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PathMtu? sse_decode_opt_box_autoadd_path_mtu(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_path_mtu(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_16(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2000,6 +2378,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  PathMtu sse_decode_path_mtu(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_mtu = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_exact = sse_decode_bool(deserializer);
+    var var_tcpMss = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_reportedBy = sse_decode_opt_String(deserializer);
+    var var_reportedMtu = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_blackHole = sse_decode_bool(deserializer);
+    var var_localLimit = sse_decode_bool(deserializer);
+    var var_probes = sse_decode_list_mtu_probe(deserializer);
+    return PathMtu(
+      mtu: var_mtu,
+      exact: var_exact,
+      tcpMss: var_tcpMss,
+      reportedBy: var_reportedBy,
+      reportedMtu: var_reportedMtu,
+      blackHole: var_blackHole,
+      localLimit: var_localLimit,
+      probes: var_probes,
+    );
+  }
+
+  @protected
+  PathRouter sse_decode_path_router(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_address = sse_decode_String(deserializer);
+    var var_flows = sse_decode_list_prim_u_16_strict(deserializer);
+    var var_avgMs = sse_decode_f_64(deserializer);
+    var var_isTarget = sse_decode_bool(deserializer);
+    return PathRouter(
+      address: var_address,
+      flows: var_flows,
+      avgMs: var_avgMs,
+      isTarget: var_isTarget,
+    );
   }
 
   @protected
@@ -2239,6 +2655,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_mtu_event_Sse(
+    RustStreamSink<MtuEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_mtu_event,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
@@ -2292,6 +2725,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_f_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_mtu_probe(
+    MtuProbe self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_mtu_probe(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_path_mtu(PathMtu self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_path_mtu(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self, serializer);
   }
 
   @protected
@@ -2463,6 +2917,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_mtu_probe(
+    List<MtuProbe> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_mtu_probe(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_net_interface(
     List<NetInterface> self,
     SseSerializer serializer,
@@ -2484,6 +2950,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_opt_box_autoadd_f_64(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_list_path_router(
+    List<PathRouter> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_path_router(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_prim_u_16_strict(
+    Uint16List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint16List(self);
   }
 
   @protected
@@ -2568,6 +3056,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_mtu_event(MtuEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_mtu_probe(self.probe, serializer);
+    sse_encode_opt_box_autoadd_path_mtu(self.result, serializer);
+  }
+
+  @protected
+  void sse_encode_mtu_probe(MtuProbe self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self.size, serializer);
+    sse_encode_mtu_probe_kind(self.kind, serializer);
+    sse_encode_opt_String(self.from, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.reportedMtu, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.rttMs, serializer);
+  }
+
+  @protected
+  void sse_encode_mtu_probe_kind(MtuProbeKind self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_multipath_hop(MultipathHop self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self.ttl, serializer);
+    sse_encode_list_path_router(self.routers, serializer);
+    sse_encode_u_32(self.sent, serializer);
+    sse_encode_u_32(self.lost, serializer);
+    sse_encode_bool(self.isFinal, serializer);
+  }
+
+  @protected
   void sse_encode_net_interface(NetInterface self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
@@ -2636,6 +3157,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_mtu_probe(
+    MtuProbe? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_mtu_probe(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_path_mtu(
+    PathMtu? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_path_mtu(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_16(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2663,6 +3220,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_box_autoadd_u_8(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_path_mtu(PathMtu self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_u_16(self.mtu, serializer);
+    sse_encode_bool(self.exact, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.tcpMss, serializer);
+    sse_encode_opt_String(self.reportedBy, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.reportedMtu, serializer);
+    sse_encode_bool(self.blackHole, serializer);
+    sse_encode_bool(self.localLimit, serializer);
+    sse_encode_list_mtu_probe(self.probes, serializer);
+  }
+
+  @protected
+  void sse_encode_path_router(PathRouter self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.address, serializer);
+    sse_encode_list_prim_u_16_strict(self.flows, serializer);
+    sse_encode_f_64(self.avgMs, serializer);
+    sse_encode_bool(self.isTarget, serializer);
   }
 
   @protected

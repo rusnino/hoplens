@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `probe_error`, `to_result`
+// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `probe_error`, `to_mtu_probe`, `to_result`
 
 /// Resolve a host name or IP literal to the address to probe: the system
 /// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
@@ -32,23 +32,274 @@ Future<ProbeResult> ping({
 /// Probe one TTL with `probes` parallel Echo Requests (sequence numbers
 /// `first_seq`, `first_seq + 1`, …). The UI calls this hop by hop, so it can
 /// show progress and stop between hops.
+///
+/// With `flow` (Paris traceroute) every probe belongs to that flow, so
+/// per-flow load balancers send them all one way, and the same flow at every
+/// TTL keeps the whole trace on one path. Without it each probe is its own
+/// flow.
 Future<TraceHop> traceHop({
   required String target,
   required int ttl,
   required int firstSeq,
   required int probes,
   required int timeoutMs,
+  int? flow,
 }) => RustLib.instance.api.crateApiProbeTraceHop(
   target: target,
   ttl: ttl,
   firstSeq: firstSeq,
   probes: probes,
   timeoutMs: timeoutMs,
+  flow: flow,
+);
+
+/// Probe one TTL with one probe per flow (`flow_base`, `flow_base + 1`, …)
+/// until every router of the hop is found with 95 % confidence (Multipath
+/// Detection Algorithm, at most 32 flows). Pass the same `flow_base` at every
+/// TTL; sequence numbers are `first_seq`, `first_seq + 1`, … (`sent` of them).
+Future<MultipathHop> traceHopMultipath({
+  required String target,
+  required int ttl,
+  required int firstSeq,
+  required int flowBase,
+  required int timeoutMs,
+}) => RustLib.instance.api.crateApiProbeTraceHopMultipath(
+  target: target,
+  ttl: ttl,
+  firstSeq: firstSeq,
+  flowBase: flowBase,
+  timeoutMs: timeoutMs,
+);
+
+/// Path MTU discovery toward `target`: Echo Requests with Don't Fragment
+/// set, up to `max` bytes. Stops early when the Dart side stops listening.
+Stream<MtuEvent> pathMtu({
+  required String target,
+  required int max,
+  required int timeoutMs,
+}) => RustLib.instance.api.crateApiProbePathMtu(
+  target: target,
+  max: max,
+  timeoutMs: timeoutMs,
 );
 
 /// Summarize RTTs in milliseconds; `None` entries are lost probes.
 PingSummary summarize({required List<double?> rttsMs}) =>
     RustLib.instance.api.crateApiProbeSummarize(rttsMs: rttsMs);
+
+/// A path MTU search in progress: one event per probe, the last one with
+/// the result.
+class MtuEvent {
+  final MtuProbe? probe;
+  final PathMtu? result;
+
+  const MtuEvent({this.probe, this.result});
+
+  @override
+  int get hashCode => probe.hashCode ^ result.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MtuEvent &&
+          runtimeType == other.runtimeType &&
+          probe == other.probe &&
+          result == other.result;
+}
+
+class MtuProbe {
+  /// Packet size in bytes, IP header included.
+  final int size;
+  final MtuProbeKind kind;
+
+  /// The router that reported (`TooBig`, `Unreachable`).
+  final String? from;
+
+  /// MTU of the next link, as reported by `from`.
+  final int? reportedMtu;
+  final double? rttMs;
+
+  const MtuProbe({
+    required this.size,
+    required this.kind,
+    this.from,
+    this.reportedMtu,
+    this.rttMs,
+  });
+
+  @override
+  int get hashCode =>
+      size.hashCode ^
+      kind.hashCode ^
+      from.hashCode ^
+      reportedMtu.hashCode ^
+      rttMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MtuProbe &&
+          runtimeType == other.runtimeType &&
+          size == other.size &&
+          kind == other.kind &&
+          from == other.from &&
+          reportedMtu == other.reportedMtu &&
+          rttMs == other.rttMs;
+}
+
+/// What happened to one packet size of a path MTU search.
+enum MtuProbeKind {
+  /// The target answered: this size passes the whole path.
+  reply,
+
+  /// A router reported "Fragmentation Needed" / "Packet Too Big".
+  tooBig,
+
+  /// The device's own link refused the size.
+  localTooBig,
+
+  /// No answer, on every try.
+  timeout,
+
+  /// Another ICMP error ended the search.
+  unreachable,
+}
+
+/// One TTL of a multipath ("all paths") trace.
+class MultipathHop {
+  final int ttl;
+
+  /// In the order of their first answer; several = load balancing.
+  final List<PathRouter> routers;
+
+  /// Probes sent (one per flow) and those without any answer.
+  final int sent;
+  final int lost;
+
+  /// Every flow that answered reached the target: the trace is complete.
+  final bool isFinal;
+
+  const MultipathHop({
+    required this.ttl,
+    required this.routers,
+    required this.sent,
+    required this.lost,
+    required this.isFinal,
+  });
+
+  @override
+  int get hashCode =>
+      ttl.hashCode ^
+      routers.hashCode ^
+      sent.hashCode ^
+      lost.hashCode ^
+      isFinal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MultipathHop &&
+          runtimeType == other.runtimeType &&
+          ttl == other.ttl &&
+          routers == other.routers &&
+          sent == other.sent &&
+          lost == other.lost &&
+          isFinal == other.isFinal;
+}
+
+class PathMtu {
+  /// Largest packet (bytes, IP header included) that reaches the target
+  /// unfragmented; `None` when the target does not answer pings.
+  final int? mtu;
+
+  /// One byte more is known not to pass (or `mtu` is the largest size
+  /// tried).
+  final bool exact;
+
+  /// Largest TCP segment payload (MSS) at this MTU.
+  final int? tcpMss;
+
+  /// The router that reported a smaller MTU, and that MTU.
+  final String? reportedBy;
+  final int? reportedMtu;
+
+  /// Larger packets vanished without any ICMP report.
+  final bool blackHole;
+
+  /// The device's own link set the limit.
+  final bool localLimit;
+  final List<MtuProbe> probes;
+
+  const PathMtu({
+    this.mtu,
+    required this.exact,
+    this.tcpMss,
+    this.reportedBy,
+    this.reportedMtu,
+    required this.blackHole,
+    required this.localLimit,
+    required this.probes,
+  });
+
+  @override
+  int get hashCode =>
+      mtu.hashCode ^
+      exact.hashCode ^
+      tcpMss.hashCode ^
+      reportedBy.hashCode ^
+      reportedMtu.hashCode ^
+      blackHole.hashCode ^
+      localLimit.hashCode ^
+      probes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PathMtu &&
+          runtimeType == other.runtimeType &&
+          mtu == other.mtu &&
+          exact == other.exact &&
+          tcpMss == other.tcpMss &&
+          reportedBy == other.reportedBy &&
+          reportedMtu == other.reportedMtu &&
+          blackHole == other.blackHole &&
+          localLimit == other.localLimit &&
+          probes == other.probes;
+}
+
+/// A router (or the target) seen at one TTL of a multipath trace.
+class PathRouter {
+  final String address;
+
+  /// Flows that reached it. The same flow ids are used at every TTL, so a
+  /// flow seen at two consecutive hops links their routers.
+  final Uint16List flows;
+  final double avgMs;
+
+  /// The target itself rather than a router on the way.
+  final bool isTarget;
+
+  const PathRouter({
+    required this.address,
+    required this.flows,
+    required this.avgMs,
+    required this.isTarget,
+  });
+
+  @override
+  int get hashCode =>
+      address.hashCode ^ flows.hashCode ^ avgMs.hashCode ^ isTarget.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PathRouter &&
+          runtimeType == other.runtimeType &&
+          address == other.address &&
+          flows == other.flows &&
+          avgMs == other.avgMs &&
+          isTarget == other.isTarget;
+}
 
 /// Latency/loss summary over a series of probes.
 class PingSummary {

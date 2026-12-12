@@ -136,15 +136,32 @@ class FakeNetEngine implements NetEngine {
     required int firstSeq,
     int probes = 3,
     Duration timeout = const Duration(seconds: 1),
+    int? flow,
   }) async {
     _checkRoute(ip);
-    return hop(ip, ttl, firstSeq: firstSeq, probes: probes);
+    return hop(
+      ip,
+      ttl,
+      firstSeq: firstSeq,
+      probes: probes,
+      paris: flow != null,
+    );
   }
 
-  static TraceHop hop(String ip, int ttl, {int firstSeq = 1, int probes = 3}) {
+  /// One TTL of the simulated path. [paris]: all probes are one flow, so a
+  /// load-balanced hop shows only its first router (whatever the flow id,
+  /// to keep screenshots deterministic).
+  static TraceHop hop(
+    String ip,
+    int ttl, {
+    int firstSeq = 1,
+    int probes = 3,
+    bool paris = false,
+  }) {
     final isTarget = ttl > _path.length;
     final path = ip.contains(':') ? _path6 : _path;
-    final responders = isTarget ? [ip] : path[ttl - 1];
+    final all = isTarget ? [ip] : path[ttl - 1];
+    final responders = paris ? all.take(1).toList() : all;
     final base = isTarget ? 24.6 : _baseMs[ttl - 1];
     final results = <ProbeResult>[];
     for (var i = 0; i < probes; i++) {
@@ -178,7 +195,128 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.6.1';
+  Future<MultipathHop> traceHopMultipath(
+    String ip, {
+    required int ttl,
+    required int firstSeq,
+    required int flowBase,
+    Duration timeout = const Duration(seconds: 1),
+  }) async {
+    _checkRoute(ip);
+    return multipathHop(ip, ttl, flowBase: flowBase);
+  }
+
+  /// One TTL of an "all paths" trace on the simulated path, as the
+  /// Multipath Detection Algorithm probes it: 6 flows while one router
+  /// answers, 11 once two do; flows alternate over the load-balanced pair;
+  /// hop 5 loses one flow in three.
+  static MultipathHop multipathHop(String ip, int ttl, {int flowBase = 40000}) {
+    final isTarget = ttl > _path.length;
+    final path = ip.contains(':') ? _path6 : _path;
+    final responders = isTarget ? [ip] : path[ttl - 1];
+    final base = isTarget ? 24.6 : _baseMs[ttl - 1];
+    final sent = responders.length > 1 ? 11 : 6;
+    final flows = <String, List<int>>{};
+    var lost = 0;
+    for (var i = 0; i < sent; i++) {
+      if (responders.isEmpty || (ttl == 5 && i % 3 == 1)) {
+        lost++;
+        continue;
+      }
+      flows.putIfAbsent(responders[i % responders.length], () => []).add(i);
+    }
+    var n = 0;
+    return MultipathHop(
+      ttl: ttl,
+      routers: [
+        for (final MapEntry(key: address, value: ids) in flows.entries)
+          PathRouter(
+            address: address,
+            flows: Uint16List.fromList([for (final i in ids) flowBase + i]),
+            avgMs: base + 0.3 * n++,
+            isTarget: isTarget,
+          ),
+      ],
+      sent: sent,
+      lost: lost,
+      isFinal: isTarget,
+    );
+  }
+
+  /// Path MTU scenario: [mtuBlackHole] = a router drops large packets
+  /// silently (found by timeouts); otherwise the home router runs PPPoE and
+  /// reports 1492.
+  bool mtuBlackHole = false;
+
+  @override
+  Stream<MtuEvent> pathMtu(
+    String ip, {
+    int max = 1500,
+    Duration timeout = const Duration(seconds: 1),
+  }) async* {
+    _checkRoute(ip);
+    final result = pathMtuResult(ip, blackHole: mtuBlackHole);
+    for (final p in result.probes) {
+      yield MtuEvent(probe: p);
+    }
+    yield MtuEvent(result: result);
+  }
+
+  static PathMtu pathMtuResult(String ip, {bool blackHole = false}) {
+    final v6 = ip.contains(':');
+    final smallest = v6 ? 64 : 44;
+    MtuProbe reply(int size) => MtuProbe(
+      size: size,
+      kind: MtuProbeKind.reply,
+      rttMs: 24.1 + size / 1000,
+    );
+    MtuProbe silent(int size) =>
+        MtuProbe(size: size, kind: MtuProbeKind.timeout);
+    if (blackHole) {
+      // Plateaus down to 1420, then bisection to the byte.
+      final probes = [
+        reply(smallest),
+        for (final s in [1500, 1492, 1480, 1472, 1460, 1440]) silent(s),
+        reply(1420),
+        silent(1430),
+        reply(1425),
+        reply(1427),
+        reply(1428),
+        silent(1429),
+      ];
+      return PathMtu(
+        mtu: 1428,
+        exact: true,
+        tcpMss: 1428 - (v6 ? 60 : 40),
+        blackHole: true,
+        localLimit: false,
+        probes: probes,
+      );
+    }
+    final router = v6 ? _path6.first.first : _path.first.first;
+    return PathMtu(
+      mtu: 1492,
+      exact: true,
+      tcpMss: 1492 - (v6 ? 60 : 40),
+      reportedBy: router,
+      reportedMtu: 1492,
+      blackHole: false,
+      localLimit: false,
+      probes: [
+        reply(smallest),
+        MtuProbe(
+          size: 1500,
+          kind: MtuProbeKind.tooBig,
+          from: router,
+          reportedMtu: 1492,
+        ),
+        reply(1492),
+      ],
+    );
+  }
+
+  @override
+  String get appVersion => '0.7.0';
 
   @override
   List<String> get dnsRecordTypes => const [

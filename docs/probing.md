@@ -40,6 +40,84 @@ The first-hop probe (Overview, Network info) goes to 1.1.1.1 and falls back
 to 2606:4700:4700::1111 when there is no IPv4. Lookups add Cloudflare's and
 Google's IPv6 resolvers after the IPv4 ones.
 
+## Paris traceroute and multipath (ECMP)
+
+Routers that balance traffic over several equal-cost paths pick the path per
+*flow*, by hashing header fields. For ICMP many hash the first four bytes of
+the ICMP header (type, code, checksum), some the identifier too. A classic
+traceroute changes the sequence number, and so the checksum, with every
+probe: its probes take different paths and the hops it shows can mix routers
+of different paths (false links, false loops).
+
+HopLens fixes both fields per flow (`core/probe/src/flow.rs`):
+
+- the **identifier** is the flow id. Linux and Android rewrite it with the
+  ping socket's bound "port", so each flow's socket is bound to the flow id;
+  Darwin sends it as written. A bind that fails (id in use, or refused by the
+  security policy) leaves an ephemeral id that the flow's probes still share.
+  Flow ids come from the usual ephemeral range (32768–60999): binding outside
+  it is checked against Android's SELinux policy;
+- a **compensation word** after the payload marker, `!seq`, keeps the
+  checksum constant while the sequence number changes (`seq + !seq` is the
+  same in ones'-complement arithmetic for every `seq`). Replies are still
+  matched by sequence number.
+
+Two modes in the Traceroute tool:
+
+- **Single path** (Paris traceroute): one random flow for the whole trace, so
+  every hop is on one consistent path. Several routers at one hop now mean
+  per-packet balancing or a route change, not per-flow ECMP.
+- **All paths**: one probe per flow at each TTL, with the same flows at every
+  TTL, until the Multipath Detection Algorithm's stopping rule is met for the
+  routers seen so far: 6 probes while one router answers, 11 for two, 16 for
+  three, … (95 % confidence of having found every next hop; Veitch et al.,
+  2009), at most 32. Each router is shown with the share of flows that went
+  through it. A flow seen at two consecutive hops links their routers, which
+  a diamond graph can use later.
+
+**Dublin traceroute** is not possible in an app: it sends UDP probes with
+chosen ports and reads the IP ID of the packets quoted in ICMP errors to find
+NAT, both of which need raw sockets. Paris with UDP flows (a destination port
+per flow) is possible on Android, where UDP sockets get ICMP errors through
+`IP_RECVERR`, but iOS gives UDP sockets no Time Exceeded — backlog.
+
+Linux's own ECMP (`fib_multipath_hash_policy`) does not hash ICMP echo by
+identifier or checksum, so the netns tests emulate a hashing router with
+nftables on r1: flows with an odd checksum go to r2b, the rest to r2.
+
+## Path MTU discovery
+
+`hoplens_probe::path_mtu` (`core/probe/src/pmtu.rs`) finds the largest packet
+that reaches the target unfragmented, without raw sockets:
+
+- Echo Requests of a given size with **Don't Fragment** set, from the same
+  ICMP datagram socket as ping. Linux / Android: `IP_MTU_DISCOVER =
+  IP_PMTUDISC_PROBE` (and `IPV6_MTU_DISCOVER`), which sets DF and ignores
+  the kernel's cached path MTU so larger sizes can be retried; Darwin:
+  `IP_DONTFRAG` / `IPV6_DONTFRAG`.
+- A router that cannot forward a size answers "Fragmentation Needed"
+  (ICMP 3/4, IPv4) or "Packet Too Big" (ICMPv6 2) with the MTU of its next
+  link. Linux puts it on the error queue (`ee_info`); Darwin delivers the
+  message to the socket, the MTU is in its header. HopLens shows which router
+  reported it. A size larger than the device's own link fails locally
+  (`EMSGSIZE`).
+- Search: the smallest size first (does the target answer pings at all?),
+  then the largest (1500), a reported MTU as soon as one arrives, common link
+  MTUs (1500, 1492 PPPoE, 1480, 1472, 1460, 1440, 1420 WireGuard, 1400, 1380,
+  1340, 1300, 1280, 1006, 576), then bisection to the byte. Each size gets two
+  tries before it counts as lost; at most 24 probes.
+- **Black hole**: when larger sizes vanish without any ICMP error (filtered
+  ICMP), the limit is still found by timeouts and flagged — TCP connections
+  over such a path can hang after the handshake. The TCP MSS shown is the MTU
+  minus 40 bytes (IPv4) or 60 (IPv6).
+
+Limits: a target that does not answer pings gives no result; the result is
+for one flow's path (ECMP paths can differ); a router that rate-limits ICMP
+errors can make a size look silently dropped; sizes above 1500 (jumbo
+frames) are not tried. iOS: that `IP_DONTFRAG` applies to ICMP datagram
+sockets and that Darwin delivers the errors to them is still to be confirmed
+on a phone (the simulator's loopback is larger than 1500).
+
 ## Milestones
 
 1. **Done:** Echo Request/Reply, TTL control, Time Exceeded / Unreachable parsing (Darwin layout).
@@ -54,13 +132,17 @@ Google's IPv6 resolvers after the IPv4 ones.
    NAT64 for IPv4 literals; tested in CI on an IPv6 copy of the netns path
    (`fd99:1::/64` … `fd99:3::/64`). Darwin delivery of ICMPv6 Time Exceeded to
    datagram sockets is still to be confirmed on a device.
-6. UDP probes for Paris traceroute (fixed flow ID) where the platform allows.
+6. **Done (v0.7):** Paris traceroute and multipath discovery over ICMP;
+   path MTU discovery. Tested in CI through a 1400-byte link and an
+   nftables per-flow balancer in the netns topology.
+7. UDP flows for Paris traceroute on Android (iOS has no Time Exceeded for
+   UDP sockets).
 
 ## Testing traceroute locally (Linux, root)
 
 ```bash
 cd core
-sudo ./probe/tests/netns-topology.sh up     # client → r1 → r2 → server
+sudo ./probe/tests/netns-topology.sh up     # client → r1 → r2 / r2b → server
 sudo ip netns exec hl-client env HOPLENS_NETNS=1 cargo test -p hoplens-probe --test netns
 sudo ./probe/tests/netns-topology.sh down
 ```
@@ -72,6 +154,7 @@ as "no router".
 
 ## Known limits
 
-- TCP SYN traceroute needs raw sockets — not planned on mobile.
+- TCP SYN traceroute and Dublin traceroute need raw sockets — not planned on
+  mobile.
 - iOS suspends apps in the background, so continuous monitoring runs only in
   the foreground there. Android can use a foreground service.

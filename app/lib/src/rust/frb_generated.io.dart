@@ -83,6 +83,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<BwEvent> dco_decode_StreamSink_bw_event_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<MtuEvent> dco_decode_StreamSink_mtu_event_Sse(dynamic raw);
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
@@ -102,6 +105,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  MtuProbe dco_decode_box_autoadd_mtu_probe(dynamic raw);
+
+  @protected
+  PathMtu dco_decode_box_autoadd_path_mtu(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_16(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -161,10 +173,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MonitorHop> dco_decode_list_monitor_hop(dynamic raw);
 
   @protected
+  List<MtuProbe> dco_decode_list_mtu_probe(dynamic raw);
+
+  @protected
   List<NetInterface> dco_decode_list_net_interface(dynamic raw);
 
   @protected
   List<double?> dco_decode_list_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  List<PathRouter> dco_decode_list_path_router(dynamic raw);
+
+  @protected
+  Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
 
   @protected
   Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
@@ -188,6 +209,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MonitorSnapshot dco_decode_monitor_snapshot(dynamic raw);
 
   @protected
+  MtuEvent dco_decode_mtu_event(dynamic raw);
+
+  @protected
+  MtuProbe dco_decode_mtu_probe(dynamic raw);
+
+  @protected
+  MtuProbeKind dco_decode_mtu_probe_kind(dynamic raw);
+
+  @protected
+  MultipathHop dco_decode_multipath_hop(dynamic raw);
+
+  @protected
   NetInterface dco_decode_net_interface(dynamic raw);
 
   @protected
@@ -206,6 +239,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  MtuProbe? dco_decode_opt_box_autoadd_mtu_probe(dynamic raw);
+
+  @protected
+  PathMtu? dco_decode_opt_box_autoadd_path_mtu(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -213,6 +255,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  PathMtu dco_decode_path_mtu(dynamic raw);
+
+  @protected
+  PathRouter dco_decode_path_router(dynamic raw);
 
   @protected
   PingSummary dco_decode_ping_summary(dynamic raw);
@@ -301,6 +349,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<MtuEvent> sse_decode_StreamSink_mtu_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -320,6 +373,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  MtuProbe sse_decode_box_autoadd_mtu_probe(SseDeserializer deserializer);
+
+  @protected
+  PathMtu sse_decode_box_autoadd_path_mtu(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -381,6 +443,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MonitorHop> sse_decode_list_monitor_hop(SseDeserializer deserializer);
 
   @protected
+  List<MtuProbe> sse_decode_list_mtu_probe(SseDeserializer deserializer);
+
+  @protected
   List<NetInterface> sse_decode_list_net_interface(
     SseDeserializer deserializer,
   );
@@ -389,6 +454,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<double?> sse_decode_list_opt_box_autoadd_f_64(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<PathRouter> sse_decode_list_path_router(SseDeserializer deserializer);
+
+  @protected
+  Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
 
   @protected
   Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
@@ -410,6 +481,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MonitorSnapshot sse_decode_monitor_snapshot(SseDeserializer deserializer);
+
+  @protected
+  MtuEvent sse_decode_mtu_event(SseDeserializer deserializer);
+
+  @protected
+  MtuProbe sse_decode_mtu_probe(SseDeserializer deserializer);
+
+  @protected
+  MtuProbeKind sse_decode_mtu_probe_kind(SseDeserializer deserializer);
+
+  @protected
+  MultipathHop sse_decode_multipath_hop(SseDeserializer deserializer);
 
   @protected
   NetInterface sse_decode_net_interface(SseDeserializer deserializer);
@@ -436,6 +519,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  MtuProbe? sse_decode_opt_box_autoadd_mtu_probe(SseDeserializer deserializer);
+
+  @protected
+  PathMtu? sse_decode_opt_box_autoadd_path_mtu(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -443,6 +535,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  PathMtu sse_decode_path_mtu(SseDeserializer deserializer);
+
+  @protected
+  PathRouter sse_decode_path_router(SseDeserializer deserializer);
 
   @protected
   PingSummary sse_decode_ping_summary(SseDeserializer deserializer);
@@ -542,6 +640,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_mtu_event_Sse(
+    RustStreamSink<MtuEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -570,6 +674,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_mtu_probe(
+    MtuProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_path_mtu(PathMtu self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -641,6 +757,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_mtu_probe(List<MtuProbe> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_net_interface(
     List<NetInterface> self,
     SseSerializer serializer,
@@ -649,6 +768,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_opt_box_autoadd_f_64(
     List<double?> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_path_router(
+    List<PathRouter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_16_strict(
+    Uint16List self,
     SseSerializer serializer,
   );
 
@@ -689,6 +820,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_mtu_event(MtuEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_mtu_probe(MtuProbe self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_mtu_probe_kind(MtuProbeKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_multipath_hop(MultipathHop self, SseSerializer serializer);
+
+  @protected
   void sse_encode_net_interface(NetInterface self, SseSerializer serializer);
 
   @protected
@@ -716,6 +859,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_mtu_probe(
+    MtuProbe? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_path_mtu(
+    PathMtu? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_16(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -723,6 +881,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_path_mtu(PathMtu self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_path_router(PathRouter self, SseSerializer serializer);
 
   @protected
   void sse_encode_ping_summary(PingSummary self, SseSerializer serializer);
