@@ -11,27 +11,29 @@ a GitHub Release with the notes from `docs/releases/vX.Y.Z.md` (what changed,
 known limits) plus a compare link to the previous tag. Releases stay
 pre-release until a build has been tested on a physical phone.
 
-The `tag-release` workflow does both. Run it after CI is green on the bump
-commit:
+This is automatic. The `tag-release` workflow
+(`.github/scripts/tag-release.sh`) runs after `core`, `android` and `ios`
+finish on `main`. If the version in `app/pubspec.yaml` has no tag yet and all
+three are green on the commit that set it, it tags that commit and publishes
+the release as pre-release. So a version bump needs, in the same commit, the
+notes file `docs/releases/vX.Y.Z.md`; without it the run fails with
+"…is missing" — add the notes and run `tag-release` by hand.
+
+By hand (Actions → tag-release → Run workflow, or):
 
 ```bash
-gh workflow run tag-release -R rusnino/hoplens                   # main HEAD
-gh workflow run tag-release -R rusnino/hoplens -f commit=<sha>   # older commit
+gh workflow run tag-release -R rusnino/hoplens                    # current version
+gh workflow run tag-release -R rusnino/hoplens -f commit=<sha>    # another one
 gh workflow run tag-release -R rusnino/hoplens -f prerelease=false
 ```
 
-It reads the version from `app/pubspec.yaml` at that commit; re-running it
-for an existing tag only refreshes the notes. A tag pushed by a workflow does
-not start other workflows, so run `release` for the build too:
-`gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
+Re-running for an existing tag only refreshes the notes and flags. A tag
+pushed by a workflow does not start other workflows, so start the build
+yourself: `gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
 
-Backfill of v0.1.0–v0.4.0 (run in this order, oldest first):
-
-```bash
-for c in ef09f68 79c1e09 b7dc030 07301ed; do
-  gh workflow run tag-release -R rusnino/hoplens -f commit=$c; sleep 60
-done
-```
+v0.1.0–v0.4.0 predate this and are published by the one-off
+`backfill-releases` workflow (Actions → backfill-releases → Run workflow);
+delete `.github/workflows/backfill-releases.yml` afterwards.
 
 ## Android
 

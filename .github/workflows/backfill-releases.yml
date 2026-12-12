@@ -1,0 +1,35 @@
+name: backfill-releases
+
+# One-off: tags v0.1.0–v0.4.0 and publishes their GitHub Releases, oldest
+# first, so each release links to the previous one. Safe to re-run (existing
+# tags are kept, notes are refreshed). Delete this file once it has run.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Tag and publish v0.1.0–v0.4.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: "true"
+        run: |
+          set -euo pipefail
+          # Commits that set each version (app/pubspec.yaml).
+          for commit in ef09f68 79c1e09 b7dc030 07301ed; do
+            .github/scripts/tag-release.sh "$commit"
+          done

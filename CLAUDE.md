@@ -53,10 +53,10 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   (`version:`; keep `+1`, CI sets the build number), `core/Cargo.toml`
   (`[workspace.package] version`) and `app/rust/Cargo.toml`. Mark the feature
   in the README roadmap. Write the release notes in the same commit:
-  `docs/releases/vX.Y.Z.md` (Added / Changed / Known limits). After CI is
-  green on it, the owner runs the `tag-release` workflow, which tags the
-  commit and publishes the GitHub Release (agent sessions may not push tags
-  or create releases) — see `docs/release.md`.
+  `docs/releases/vX.Y.Z.md` (Added / Changed / Known limits). When CI is
+  green on that commit, the `tag-release` workflow tags it and publishes the
+  GitHub Release automatically (agent sessions cannot push tags or create
+  releases themselves) — see `docs/release.md`. Check that run after pushing.
 - Ideas and follow-ups that come up while working (limitations, "later",
   "possible follow-up") go into the README **Backlog** as checklist items,
   with a link to the doc that explains them — not only into `docs/`. When a
