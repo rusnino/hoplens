@@ -43,9 +43,12 @@ the release.
 
 v0.1.0–v0.4.0 predate this. Their tags are pushed by hand (old commits, see
 above), then the one-off `backfill-releases` workflow publishes the releases
-and refreshes v0.5.0's compare link:
+and refreshes v0.5.0's compare link. An annotated tag records your git email;
+with GitHub's email privacy on, a private one is rejected (GH007), so tag with
+the noreply address, as the commits in this repository do:
 
 ```bash
+git config user.email rusnino@users.noreply.github.com
 git tag -a v0.1.0 ef09f68 -m "HopLens 0.1.0"
 git tag -a v0.2.0 79c1e09 -m "HopLens 0.2.0"
 git tag -a v0.3.0 b7dc030 -m "HopLens 0.3.0"
