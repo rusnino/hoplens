@@ -41,23 +41,19 @@ recent commit, so this only bites when tagging an old one; then push the tag
 yourself and re-run — the workflow keeps an existing tag and only publishes
 the release.
 
-v0.1.0–v0.4.0 predate this. Their tags are pushed by hand (old commits, see
-above), then the one-off `backfill-releases` workflow publishes the releases
-and refreshes v0.5.0's compare link. An annotated tag records your git email;
-with GitHub's email privacy on, a private one is rejected (GH007), so tag with
-the noreply address, as the commits in this repository do:
+v0.1.0–v0.4.0 predate this: their tags were pushed by hand and their releases
+published by a one-off workflow (removed). When you tag by hand, note that an
+annotated tag records your git email; with GitHub's email privacy on, a
+private one is rejected (GH007), so tag with the noreply address, as the
+commits in this repository do:
 
 ```bash
 git config user.email rusnino@users.noreply.github.com
-git tag -a v0.1.0 ef09f68 -m "HopLens 0.1.0"
-git tag -a v0.2.0 79c1e09 -m "HopLens 0.2.0"
-git tag -a v0.3.0 b7dc030 -m "HopLens 0.3.0"
-git tag -a v0.4.0 07301ed -m "HopLens 0.4.0"
-git push origin v0.1.0 v0.2.0 v0.3.0 v0.4.0
-gh workflow run backfill-releases -R rusnino/hoplens
+git tag -a v0.6.0 <commit> -m "HopLens 0.6.0" && git push origin v0.6.0
 ```
 
-Delete `.github/workflows/backfill-releases.yml` afterwards.
+Pushing more than three tags at once starts no workflows (GitHub creates no
+events then), so push them in small groups if the `release` build should run.
 
 ## Android
 
