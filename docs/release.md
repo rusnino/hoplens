@@ -32,9 +32,29 @@ Re-running for an existing tag only refreshes the notes and flags. A tag
 pushed by a workflow does not start other workflows, so start the build
 yourself: `gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
 
-v0.1.0–v0.4.0 predate this and are published by the one-off
-`backfill-releases` workflow (Actions → backfill-releases → Run workflow);
-delete `.github/workflows/backfill-releases.yml` afterwards.
+The workflow token (`GITHUB_TOKEN`) cannot create a tag on a commit whose
+`.github/workflows/` files exist on no branch any more — an older commit,
+before a workflow file changed. GitHub rejects that push ("refusing to allow a
+GitHub App to create or update workflow … without `workflows` permission"),
+and the token can never get that permission. New versions are tagged at a
+recent commit, so this only bites when tagging an old one; then push the tag
+yourself and re-run — the workflow keeps an existing tag and only publishes
+the release.
+
+v0.1.0–v0.4.0 predate this. Their tags are pushed by hand (old commits, see
+above), then the one-off `backfill-releases` workflow publishes the releases
+and refreshes v0.5.0's compare link:
+
+```bash
+git tag -a v0.1.0 ef09f68 -m "HopLens 0.1.0"
+git tag -a v0.2.0 79c1e09 -m "HopLens 0.2.0"
+git tag -a v0.3.0 b7dc030 -m "HopLens 0.3.0"
+git tag -a v0.4.0 07301ed -m "HopLens 0.4.0"
+git push origin v0.1.0 v0.2.0 v0.3.0 v0.4.0
+gh workflow run backfill-releases -R rusnino/hoplens
+```
+
+Delete `.github/workflows/backfill-releases.yml` afterwards.
 
 ## Android
 

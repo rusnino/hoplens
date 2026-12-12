@@ -149,6 +149,10 @@ Play review if left undone. UX items come from the
 **Release** — steps in [docs/release.md](docs/release.md)
 
 - [ ] Android upload key in GitHub secrets
+- [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
+      with the workflow token triggers nothing, but `workflow_dispatch` does),
+      so the signed APK is attached without a manual run —
+      [docs/release.md](docs/release.md)
 - [ ] Test the release build on a physical Android phone and iPhone
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
       graphic (1024×500)

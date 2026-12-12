@@ -54,7 +54,15 @@ git config user.name "github-actions[bot]"
 git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
   git tag -a "$tag" "$commit" -m "HopLens $version"
-  git push origin "$tag"
+  if ! out=$(git push origin "$tag" 2>&1); then
+    echo "$out"
+    if grep -q "without .workflows. permission" <<<"$out"; then
+      # GITHUB_TOKEN may not create a ref whose workflow files exist on no
+      # branch (an older commit whose .github/workflows/ has since changed).
+      echo "::error::GitHub does not let the workflow token tag ${commit:0:7}: its .github/workflows differ from every branch. Push the tag yourself — git tag -a $tag ${commit:0:7} -m \"HopLens $version\" && git push origin $tag — then re-run this workflow."
+    fi
+    exit 1
+  fi
 fi
 
 body=$(cat "$notes")
