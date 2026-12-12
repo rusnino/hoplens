@@ -191,7 +191,7 @@ HopLens
 
 ## 6. Платформенные гайдлайны (iOS HIG vs Android M3)
 
-> **Статус (v0.4):** сделан слой `app/lib/ui/adaptive.dart` по пункту «Рекомендуемый подход» ниже: навигация, tab bar / navigation bar, основная кнопка (нижний toolbar / Extended FAB), сегменты, поля, списки, action sheet / bottom sheet, уведомления — свои на каждой платформе; графики общие. Добавлены «Обзор», экран цели (§4) и действия хопа, predictive back и edge-to-edge на Android. Тесты и скриншоты рендерят обе платформы. Остальное — в Backlog README.
+> **Статус (v0.4):** сделан слой `app/lib/ui/adaptive.dart` по пункту «Рекомендуемый подход» ниже: навигация, tab bar / navigation bar, основная кнопка (нижний toolbar / Extended FAB), сегменты, поля, списки, action sheet / bottom sheet, уведомления — свои на каждой платформе; графики общие. Добавлены «Обзор», экран цели (§4) и действия хопа, predictive back и edge-to-edge на Android. Тесты и скриншоты рендерят обе платформы. Остальное — в Backlog [ROADMAP.md](../../ROADMAP.md).
 
 Сейчас обе платформы получают Material 3 (`ThemeData(colorSchemeSeed: teal)`): FilledButton-пилюли, outlined text fields, SegmentedButton M3, SnackBar, Roboto/system-шрифт. На iOS это выглядит чужеродно. Требование владельца продукта — нативные конвенции на каждой платформе.
 

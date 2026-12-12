@@ -1,0 +1,131 @@
+# HopLens roadmap
+
+What has shipped, what comes next, and the backlog. Release notes:
+[docs/releases](docs/releases). How dependencies are kept current and what
+that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
+
+## Releases
+
+| Release | Scope |
+|---|---|
+| v0.1 ✅ | Ping, traceroute, DNS, WHOIS/ASN, network info |
+| v0.2 ✅ | Continuous path monitor with per-hop timeline graphs, JSON export |
+| v0.3 ✅ | Bandwidth tests against your own `xfr` server (TCP / UDP / QUIC, up / down / both, PSK) |
+| v0.4 ✅ | Platform-native UI (Apple HIG on iOS, Material 3 on Android); Overview home with target-first flow (Ping / Trace / Monitor / Info for one host); hop actions; Android predictive back and edge-to-edge |
+| v0.5 ✅ | IPv6 ping, traceroute and path monitor; IPv6-only / NAT64 networks (App Review): NAT64 for IPv4 literals, IPv6 first hop and DNS, plain-language errors |
+| v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8. v0.6.1: Open-source licenses screen (Rust crates via cargo-about, Flutter and Dart packages) |
+| v0.7 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
+
+## Backlog
+
+Ideas and follow-ups not yet scheduled into a release. When one is picked
+up, it moves into a release row above. ⛔ = likely to fail App Store / Google
+Play review if left undone. UX items come from the
+[UX review](docs/ux/ux-review.md) (§ numbers refer to it).
+
+**Platform guidelines and store readiness**
+
+- [ ] iOS polish on top of v0.4 (§6, §9): large titles
+      (`CupertinoSliverNavigationBar`), pull-to-refresh on Overview and
+      Network info, long-press context menu with ASN preview on hops,
+      haptics on verdicts
+- [ ] Test on a real IPv6-only network with NAT64 (macOS Internet Sharing
+      "Create NAT64 Network" reproduces App Review's setup) and confirm iOS
+      delivers ICMPv6 Time Exceeded to datagram sockets —
+      [docs/probing.md](docs/probing.md)
+- [ ] IPv4 / IPv6 choice per target (today: the system's preference order),
+      and NAT64 prefixes other than /96 — [docs/probing.md](docs/probing.md)
+- [ ] On a real iPhone: the Local Network alert and the "access is off"
+      message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
+      [docs/store/compliance.md](docs/store/compliance.md)
+- [ ] Check predictive back and edge-to-edge on a physical Android 15+
+      device (enabled in v0.4, so far verified only in tests)
+- [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /
+      TalkBack pass
+- [ ] iOS icon: dark and tinted variants
+- [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
+      Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —
+      [docs/store/encryption.md](docs/store/encryption.md)
+- [ ] CI check that fails when the set of crypto crates in the app changes,
+      so the encryption inventory and the ANSSI declaration stay accurate —
+      [docs/store/encryption.md](docs/store/encryption.md)
+
+**UX (from the review)**
+
+- [ ] Recent and favourite targets on Overview, History tab (§4, §5.3;
+      needs local storage, update the privacy policy)
+- [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
+      pseudo-targets "router" and "my public IP" (§5.1)
+- [ ] Share: mtr-like text, PNG report and JSON file via the system share
+      sheet (iPad popover)
+- [ ] Plain-language errors with a next step (§5.5)
+- [ ] Path verdict; mute loss on hops that only rate-limit ICMP
+- [ ] Wakelock on Ping / Monitor and a "was in background" marker
+- [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in
+      thumb reach everywhere
+- [ ] Network info: CGNAT / IPv6 verdict, friendly interface names, actions
+      on the first hop
+- [ ] Local session history with "Clear" (update privacy policy)
+- [ ] Monitor: pause vs new session, time axis, shared / per-hop scale
+- [ ] Lookup: DNS server field, "use system DNS server" option for networks
+      that block public resolvers — [docs/lookup.md](docs/lookup.md); pivots
+      AS → WHOIS, NS → A
+
+**Features**
+
+- [ ] Bandwidth: saved servers, PSK in Keychain / Keystore
+- [ ] Bandwidth: xfr server discovery over mDNS (`NWBrowser` on iOS,
+      `MulticastLock` on Android) — [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] Android foreground service, so the path monitor keeps running in the
+      background (iOS does not allow this; FGS type must be justified in Play
+      Console) — [docs/monitor.md](docs/monitor.md)
+- [ ] UDP probes for Paris traceroute where the platform allows
+
+**Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
+
+- [ ] Dependabot: monthly grouped version updates for Cargo (`core/`,
+      `app/rust/`), pub (`app/`), GitHub Actions and Gradle; security updates
+      as they appear. Exclude `flutter_rust_bridge` (its Rust and Dart halves
+      move together, then the bindings are regenerated)
+- [ ] RustSec advisories in CI (`cargo deny check advisories`) on every push
+      and weekly
+- [ ] Pin the toolchains (Flutter version in the workflows, Rust in
+      `rust-toolchain.toml`) and bump them in the monthly dependency release
+- [ ] Monthly dependency release (a patch version): update, regenerate
+      licences and bindings, all checks and device tests, release notes — by
+      an agent session, possibly a scheduled one
+
+**Platform and tooling**
+
+- [ ] iOS: build the Rust bridge via Swift Package Manager instead of
+      CocoaPods (Flutter warns the CocoaPods path will become an error)
+- [ ] Report upstream: rcgen 0.14.12 breaks xfr's QUIC certificate (pinned
+      to 0.14.10) — [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] Device tests: Flutter `integration_test` with the real Rust core on an
+      Android emulator and an iOS simulator in CI; then agent-driven smoke
+      flows and store screenshots with tester-army/e2e —
+      [docs/testing.md](docs/testing.md)
+- [ ] CI check that 64-bit native libraries stay 16 KB-aligned (Play
+      requirement; true for v0.5.0) — [docs/store/compliance.md](docs/store/compliance.md)
+
+**Release** — steps in [docs/release.md](docs/release.md)
+
+- [ ] Before the first submission: run the app-store-compliance guard
+      again (external tool, not vendored) and walk the store-side
+      checklist — privacy URL, App Privacy / Data safety, age ratings,
+      export compliance and France (ANSSI), Play trader status, developer
+      verification — [docs/store/compliance.md](docs/store/compliance.md)
+- [ ] Android upload key in GitHub secrets
+- [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
+      with the workflow token triggers nothing, but `workflow_dispatch` does),
+      so the signed APK is attached without a manual run —
+      [docs/release.md](docs/release.md)
+- [ ] Test the release build on a physical Android phone and iPhone
+- [ ] ⛔ Real-device screenshots for both platforms and a Play feature
+      graphic (1024×500)
+- [ ] Google Play: Play Console account, internal testing, closed test
+      (12 testers × 14 days), automated uploads via a service account
+- [ ] iOS: Apple Developer Program, signing with `fastlane match`, TestFlight
+
+Not planned: TCP SYN traceroute (needs raw sockets, unavailable to mobile
+apps).

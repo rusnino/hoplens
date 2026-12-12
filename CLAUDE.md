@@ -59,15 +59,16 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   `user.name` / `user.email` (or `-c user.*`) breaks the verification.
 - Bundle ID / application ID: `io.github.rusnino.hoplens`.
 - Versioning: every new user-facing feature bumps the minor version (fixes
-  bump the patch) in all three places together — `app/pubspec.yaml`
+  and dependency updates that ship bump the patch; the build number comes
+  from CI — `docs/dependencies.md`) in all three places together — `app/pubspec.yaml`
   (`version:`; keep `+1`, CI sets the build number), `core/Cargo.toml`
   (`[workspace.package] version`) and `app/rust/Cargo.toml`. Mark the feature
-  in the README roadmap. Write the release notes in the same commit:
+  in `ROADMAP.md`. Write the release notes in the same commit:
   `docs/releases/vX.Y.Z.md` (Added / Changed / Known limits). When CI is
   green on that commit, the `tag-release` workflow tags it and publishes the
   GitHub Release automatically (agent sessions cannot push tags or create
   releases themselves) — see `docs/release.md`. Check that run after pushing.
 - Ideas and follow-ups that come up while working (limitations, "later",
-  "possible follow-up") go into the README **Backlog** as checklist items,
+  "possible follow-up") go into the **Backlog** of `ROADMAP.md` as checklist items,
   with a link to the doc that explains them — not only into `docs/`. When a
   backlog item is picked up, move it into a release row of the roadmap.

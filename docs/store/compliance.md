@@ -32,7 +32,7 @@ risk; five high and three medium findings, handled in v0.6.0:
 | APPLE-PRIVACY-NUTRITION-LABELS | `ios/Runner/PrivacyInfo.xcprivacy`: no tracking, no collected data; App Privacy label "Data Not Collected". |
 | ANDROID-R8-OPTIMIZATION-MISSING | Flutter already shrinks release builds with R8; now explicit in `build.gradle.kts`. |
 | APPLE-2.3-FUTURE-FUNCTIONALITY | A code comment quoting the phrase; reworded. The UI never shows placeholders. |
-| APPLE-2.3-AGE-RATING-2026, GOOGLE-12-TESTER-RULE | Store-side tasks: [listing.md](listing.md), README backlog. |
+| APPLE-2.3-AGE-RATING-2026, GOOGLE-12-TESTER-RULE | Store-side tasks: [listing.md](listing.md), [ROADMAP.md](../../ROADMAP.md) backlog. |
 
 The guard also prints upcoming legal deadlines for all apps. Most concern
 accounts, purchases, ads, social features or children's data, which HopLens
@@ -56,7 +56,7 @@ updated with the guard run above.
 | Purchases, ads, tracking (ATT) | Not applicable: none. |
 | Web content | Links open in the system browser, so HopLens is not a web browser (the age-rating question on unrestricted web access stays "No"). |
 | Platform guidelines | Apple HIG / Material 3 since v0.4 ([docs/ux/ux-review.md](../ux/ux-review.md) §6). |
-| Accessibility | Dynamic Type, chart semantics, VoiceOver / TalkBack pass — README backlog. |
+| Accessibility | Dynamic Type, chart semantics, VoiceOver / TalkBack pass — [ROADMAP.md](../../ROADMAP.md) backlog. |
 
 ## Store-side checklist
 

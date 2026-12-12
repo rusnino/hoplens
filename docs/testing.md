@@ -16,7 +16,7 @@
 
 Nothing yet runs the built app — Flutter UI, Rust bridge and native sockets
 together — on an emulator, simulator or phone. Planned, in this order
-(README backlog):
+([ROADMAP.md](../ROADMAP.md) backlog):
 
 1. **Flutter `integration_test`** on an Android emulator (Linux runner with
    KVM) and an iOS simulator (macOS runner), with the real `RustNetEngine`:
