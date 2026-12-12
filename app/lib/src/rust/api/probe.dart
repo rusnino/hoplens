@@ -163,6 +163,11 @@ enum MtuProbeKind {
 
   /// Another ICMP error ended the search.
   unreachable,
+
+  /// Not sent: the system already knows a smaller path MTU
+  /// (`reported_mtu`) from an earlier report and would fragment this size
+  /// (iOS over IPv6, where apps cannot forbid fragmentation).
+  known,
 }
 
 /// One TTL of a multipath ("all paths") trace.

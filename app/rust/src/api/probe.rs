@@ -241,6 +241,10 @@ pub enum MtuProbeKind {
     Timeout,
     /// Another ICMP error ended the search.
     Unreachable,
+    /// Not sent: the system already knows a smaller path MTU
+    /// (`reported_mtu`) from an earlier report and would fragment this size
+    /// (iOS over IPv6, where apps cannot forbid fragmentation).
+    Known,
 }
 
 pub struct MtuProbe {
@@ -335,6 +339,7 @@ fn to_mtu_probe(p: &PmtuProbe) -> MtuProbe {
         }
         PmtuOutcome::LocalTooBig => (MtuProbeKind::LocalTooBig, None, None, None),
         PmtuOutcome::Timeout => (MtuProbeKind::Timeout, None, None, None),
+        PmtuOutcome::Known { mtu } => (MtuProbeKind::Known, None, Some(*mtu), None),
         PmtuOutcome::Unreachable { from, .. } => (
             MtuProbeKind::Unreachable,
             Some(from.to_string()),

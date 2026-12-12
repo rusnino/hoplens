@@ -1484,6 +1484,7 @@ impl SseDecode for crate::api::probe::MtuProbeKind {
             2 => crate::api::probe::MtuProbeKind::LocalTooBig,
             3 => crate::api::probe::MtuProbeKind::Timeout,
             4 => crate::api::probe::MtuProbeKind::Unreachable,
+            5 => crate::api::probe::MtuProbeKind::Known,
             _ => unreachable!("Invalid variant for MtuProbeKind: {}", inner),
         };
     }
@@ -2260,6 +2261,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::probe::MtuProbeKind {
             Self::LocalTooBig => 2.into_dart(),
             Self::Timeout => 3.into_dart(),
             Self::Unreachable => 4.into_dart(),
+            Self::Known => 5.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -2912,6 +2914,7 @@ impl SseEncode for crate::api::probe::MtuProbeKind {
                 crate::api::probe::MtuProbeKind::LocalTooBig => 2,
                 crate::api::probe::MtuProbeKind::Timeout => 3,
                 crate::api::probe::MtuProbeKind::Unreachable => 4,
+                crate::api::probe::MtuProbeKind::Known => 5,
                 _ => {
                     unimplemented!("");
                 }

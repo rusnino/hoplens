@@ -362,6 +362,9 @@ class _ProbeRow extends StatelessWidget {
       MtuProbeKind.localTooBig => 'Too big for this device\'s link',
       MtuProbeKind.timeout => 'No answer',
       MtuProbeKind.unreachable => 'Unreachable from ${p.from}',
+      MtuProbeKind.known =>
+        'Not sent: the system already knows the path MTU is '
+            '${p.reportedMtu}',
     };
     return AdaptiveTile(
       icon: switch (p.kind) {
@@ -372,6 +375,10 @@ class _ProbeRow extends StatelessWidget {
         MtuProbeKind.timeout => const AdaptiveIcon(
           Icons.timer_off_outlined,
           CupertinoIcons.timer,
+        ),
+        MtuProbeKind.known => const AdaptiveIcon(
+          Icons.info_outline,
+          CupertinoIcons.info,
         ),
         _ => const AdaptiveIcon(Icons.block, CupertinoIcons.nosign),
       },

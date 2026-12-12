@@ -94,7 +94,14 @@ that reaches the target unfragmented, without raw sockets:
   ICMP datagram socket as ping. Linux / Android: `IP_MTU_DISCOVER =
   IP_PMTUDISC_PROBE` (and `IPV6_MTU_DISCOVER`), which sets DF and ignores
   the kernel's cached path MTU so larger sizes can be retried; Darwin:
-  `IP_DONTFRAG` / `IPV6_DONTFRAG`.
+  `IP_DONTFRAG`.
+- Darwin over IPv6: apps may not set `IPV6_DONTFRAG` on ICMPv6 sockets
+  (EPERM, seen on the iOS simulator). The system would then fragment a probe
+  larger than the path MTU it has cached from an earlier "Packet Too Big" at
+  the source, and the probe would seem to pass. HopLens reads that cached
+  value (`IPV6_PATHMTU` on a connected UDP socket, which sends nothing) and
+  does not send larger sizes; the log shows them as "not sent". IPv6 routers
+  never fragment, so sizes up to the cached value are tested as usual.
 - A router that cannot forward a size answers "Fragmentation Needed"
   (ICMP 3/4, IPv4) or "Packet Too Big" (ICMPv6 2) with the MTU of its next
   link. Linux puts it on the error queue (`ee_info`); Darwin delivers the

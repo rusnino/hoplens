@@ -6,8 +6,12 @@
 //!   kernel's cached path MTU ignored, so larger sizes can be retried);
 //!   "Fragmentation Needed" / "Packet Too Big" arrive on the error queue with
 //!   the next-hop MTU in `ee_info`.
-//! - iOS / macOS: `IP_DONTFRAG` / `IPV6_DONTFRAG`; the ICMP error is delivered
-//!   to the socket, the MTU is in its header.
+//! - iOS / macOS: `IP_DONTFRAG`; the ICMP error is delivered to the socket,
+//!   the MTU is in its header. Over IPv6 apps may not set `IPV6_DONTFRAG` on
+//!   ICMPv6 sockets (EPERM), so the system would fragment a size above the
+//!   path MTU it has cached (from earlier "Packet Too Big" reports) at the
+//!   source, and that size would seem to pass: such sizes are not sent, the
+//!   cached value counts as reported instead.
 //!
 //! A router that drops large packets without reporting it (filtered ICMP) is
 //! a PMTU "black hole": the size limit is still found, by timeouts, and
@@ -71,6 +75,9 @@ pub enum PmtuOutcome {
     Timeout,
     /// Another ICMP error (e.g. unreachable) — the search stops.
     Unreachable { from: IpAddr, code: u8 },
+    /// Not sent: the system already knows a smaller path MTU (from an
+    /// earlier report) and would fragment this size (iOS / macOS, IPv6).
+    Known { mtu: u16 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -119,7 +126,7 @@ pub fn path_mtu_with(
 ) -> io::Result<PmtuResult> {
     let v6 = target.is_ipv6();
     let sock = open(v6, None)?;
-    set_dont_fragment(&sock, v6)?;
+    let known = (!set_dont_fragment(&sock, v6)?).then(|| KnownPmtu::new(target));
     let header = if v6 { IPV6_HEADER_LEN } else { IPV4_HEADER_LEN } + ICMP_HEADER_LEN;
     let smallest = (header + PAYLOAD.len()) as u16;
 
@@ -134,11 +141,15 @@ pub fn path_mtu_with(
             break;
         }
         let mut outcome = PmtuOutcome::Timeout;
-        for _ in 0..opts.tries.max(1) {
-            seq = seq.wrapping_add(1);
-            outcome = probe(&sock, target, v6, s, seq, opts.timeout)?;
-            if outcome != PmtuOutcome::Timeout {
-                break;
+        if let Some(mtu) = known.as_ref().and_then(KnownPmtu::get).filter(|&m| s > m) {
+            outcome = PmtuOutcome::Known { mtu };
+        } else {
+            for _ in 0..opts.tries.max(1) {
+                seq = seq.wrapping_add(1);
+                outcome = probe(&sock, target, v6, s, seq, opts.timeout)?;
+                if outcome != PmtuOutcome::Timeout {
+                    break;
+                }
             }
         }
         let done = PmtuProbe {
@@ -159,6 +170,10 @@ pub fn path_mtu_with(
             PmtuOutcome::LocalTooBig => {
                 result.local_limit = true;
                 search.too_big(s, None);
+            }
+            PmtuOutcome::Known { mtu } => {
+                result.reported_mtu = Some(result.reported_mtu.map_or(mtu, |r| r.min(mtu)));
+                search.too_big(s, Some(mtu));
             }
             PmtuOutcome::Timeout if s == smallest => return Ok(result),
             PmtuOutcome::Timeout => search.silent(s),
@@ -265,7 +280,63 @@ impl Search {
     }
 }
 
-fn set_dont_fragment(sock: &UdpSocket, v6: bool) -> io::Result<()> {
+/// The path MTU the system has cached for a destination, read through a
+/// connected UDP socket (`IPV6_PATHMTU`, RFC 3542); connecting sends nothing.
+struct KnownPmtu(Option<UdpSocket>);
+
+impl KnownPmtu {
+    fn new(target: IpAddr) -> Self {
+        let any = if target.is_ipv6() {
+            SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0))
+        } else {
+            SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0))
+        };
+        let sock = UdpSocket::bind(any)
+            .and_then(|s| s.connect(SocketAddr::new(target, 9)).map(|()| s))
+            .ok();
+        Self(sock)
+    }
+
+    #[cfg(target_vendor = "apple")]
+    fn get(&self) -> Option<u16> {
+        use std::os::fd::AsRawFd;
+        // <netinet6/in6.h> (RFC 3542 numbering, which the kernel uses).
+        const IPV6_PATHMTU: libc::c_int = 44;
+        /// `struct ip6_mtuinfo`.
+        #[repr(C)]
+        struct MtuInfo {
+            addr: libc::sockaddr_in6,
+            mtu: u32,
+        }
+        let sock = self.0.as_ref()?;
+        // SAFETY: plain C data; all zeroes is a valid value.
+        let mut info: MtuInfo = unsafe { std::mem::zeroed() };
+        let mut len = std::mem::size_of::<MtuInfo>() as libc::socklen_t;
+        // SAFETY: valid fd; pointer and length describe `info`.
+        let rc = unsafe {
+            libc::getsockopt(
+                sock.as_raw_fd(),
+                libc::IPPROTO_IPV6,
+                IPV6_PATHMTU,
+                (&mut info as *mut MtuInfo).cast(),
+                &mut len,
+            )
+        };
+        (rc == 0 && info.mtu > 0).then(|| u16::try_from(info.mtu).unwrap_or(u16::MAX))
+    }
+
+    /// Elsewhere Don't Fragment is always set, so nothing is cached here.
+    #[cfg(not(target_vendor = "apple"))]
+    fn get(&self) -> Option<u16> {
+        let _ = &self.0;
+        None
+    }
+}
+
+/// Set Don't Fragment. `Ok(false)`: the platform does not let apps set it
+/// for this family (iOS / macOS, ICMPv6) — the search then avoids sizes the
+/// system would fragment, see [`KnownPmtu`].
+fn set_dont_fragment(sock: &UdpSocket, v6: bool) -> io::Result<bool> {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     let (level, name, value) = if v6 {
         (
@@ -309,10 +380,13 @@ fn set_dont_fragment(sock: &UdpSocket, v6: bool) -> io::Result<()> {
             )
         };
         if rc == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
+            return Ok(true);
         }
+        let e = io::Error::last_os_error();
+        if cfg!(target_vendor = "apple") && v6 && e.raw_os_error() == Some(libc::EPERM) {
+            return Ok(false);
+        }
+        Err(e)
     }
 }
 
