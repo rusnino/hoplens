@@ -102,6 +102,13 @@ Play review if left undone. UX items come from the
       and NAT64 prefixes other than /96 — [docs/probing.md](docs/probing.md)
 - [ ] ⛔ iOS Local Network: pre-prompt and a "denied" state (the usage
       string is in place since v0.3)
+- [ ] ⛔ iOS privacy manifest `ios/Runner/PrivacyInfo.xcprivacy`: no
+      tracking, no collected data, the required-reason APIs the app links
+      (check the iOS build with `nm`) — [docs/store/compliance.md](docs/store/compliance.md)
+- [ ] ⛔ Export compliance: HopLens implements TLS / QUIC (rustls via xfr), so
+      answer the App Store Connect encryption questions, set
+      `ITSAppUsesNonExemptEncryption`, decide on France (ANSSI) —
+      [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Check predictive back and edge-to-edge on a physical Android 15+
       device (enabled in v0.4, so far verified only in tests)
 - [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /
@@ -145,9 +152,18 @@ Play review if left undone. UX items come from the
       CocoaPods (Flutter warns the CocoaPods path will become an error)
 - [ ] Report upstream: rcgen 0.14.12 breaks xfr's QUIC certificate (pinned
       to 0.14.10) — [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] Device tests: Flutter `integration_test` with the real Rust core on an
+      Android emulator and an iOS simulator in CI; then agent-driven smoke
+      flows and store screenshots with tester-army/e2e —
+      [docs/testing.md](docs/testing.md)
+- [ ] CI check that 64-bit native libraries stay 16 KB-aligned (Play
+      requirement; true for v0.5.0) — [docs/store/compliance.md](docs/store/compliance.md)
 
 **Release** — steps in [docs/release.md](docs/release.md)
 
+- [ ] Before the first submission: run the app-store-compliance guard
+      (external tool, not vendored) on the repository and the built IPA / AAB
+      — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets
 - [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
       with the workflow token triggers nothing, but `workflow_dispatch` does),
