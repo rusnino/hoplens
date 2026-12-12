@@ -64,7 +64,8 @@ ping,traceroute,dns,whois,asn,network,ip,latency,mtr,diagnostics,bgp,lookup
 
 - Icon: `app/assets/icon/icon.png` (1024×1024; Play needs 512×512 — render
   `icon.svg` at 512).
-- Screenshots: `docs/screenshots/*.png` (780×1688) are rendered from the
+- Screenshots: `docs/screenshots/ios/*.png` for the App Store and
+  `docs/screenshots/android/*.png` for Google Play (780×1688) are rendered from the
   real widgets with simulated data. Before submission, replace with captures
   from a real device, which the stores expect to reflect actual use.
 - Play feature graphic (1024×500): not made yet.

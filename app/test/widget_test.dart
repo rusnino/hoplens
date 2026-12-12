@@ -1,28 +1,127 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_net_engine.dart';
 
+/// Every test runs with the Android (Material 3) and the iOS (Cupertino) UI.
+final both = TargetPlatformVariant(const {
+  TargetPlatform.android,
+  TargetPlatform.iOS,
+});
+
+bool get apple => debugDefaultTargetPlatformOverride == TargetPlatform.iOS;
+
+/// Text input on both platforms (TextField and CupertinoTextField).
+final field = find.byType(EditableText);
+
+Future<void> pumpApp(WidgetTester tester, FakeNetEngine engine) async {
+  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(HopLensApp(engine: engine));
+  await tester.pump();
+}
+
+/// Tools tab → [title].
+Future<void> openTool(
+  WidgetTester tester,
+  String title, {
+  FakeNetEngine? engine,
+}) async {
+  await pumpApp(tester, engine ?? FakeNetEngine());
+  await tester.tap(find.text('Tools'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(title));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapAction(WidgetTester tester, String label) async {
+  await tester.tap(find.byKey(ValueKey('action:$label')));
+}
+
+/// Lets the iOS confirmation HUD / Android snackbar finish.
+Future<void> settleNotice(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 2));
+  await tester.pumpAndSettle(const Duration(seconds: 5));
+}
+
 void main() {
-  testWidgets('home screen lists the diagnostic tools', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
+  testWidgets('overview shows this network and quick checks', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.pumpAndSettle();
 
     expect(find.text('HopLens'), findsOneWidget);
-    expect(find.text('Ping'), findsOneWidget);
-    expect(find.text('Traceroute'), findsOneWidget);
-    expect(find.text('Path monitor'), findsOneWidget);
-  });
+    expect(find.text('Overview'), findsOneWidget); // tab / navigation bar
+    expect(find.textContaining('203.0.113.77 · AS'), findsOneWidget);
+    expect(find.text('Router'), findsOneWidget);
+    expect(find.text('Trace to 1.1.1.1'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('tools tab lists the diagnostic tools', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+
+    for (final t in ['Ping', 'Traceroute', 'Path monitor', 'Bandwidth']) {
+      expect(find.text(t), findsOneWidget);
+    }
+  }, variant: both);
+
+  testWidgets('target: enter a host once, trace, switch tools, hop actions', (
+    tester,
+  ) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.enterText(field, 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+
+    // Trace starts on open; the subtitle shows the resolved address.
+    expect(find.text('example.com'), findsOneWidget);
+    expect(find.text('93.184.215.14'), findsOneWidget);
+    expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
+
+    // Info: the address is a name, so DNS records come first.
+    await tester.tap(find.text('Info'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('via 1.1.1.1:53'), findsOneWidget);
+
+    // Back to the trace, which kept its result; tap a hop for its actions.
+    await tester.tap(find.text('Trace'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('198.51.100.17'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Hop 4 · ae1.core1.ala.example.net'),
+      findsOneWidget,
+    );
+    expect(find.text('Monitor path to this hop'), findsOneWidget);
+    await tester.tap(find.text('Ping this hop'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+
+    // A new target screen for the hop, pinging it.
+    expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
+    expect(find.text('Stop'), findsOneWidget);
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+  }, variant: both);
+
+  testWidgets('router row offers hop actions', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Router'));
+    await tester.pumpAndSettle();
+    expect(find.text('ASN and WHOIS'), findsOneWidget);
+    if (apple) expect(find.text('Cancel'), findsOneWidget);
+  }, variant: both);
 
   testWidgets('ping runs, shows stats and stops', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine(lossEvery: 4)));
-
-    await tester.tap(find.text('Ping'));
-    await tester.pumpAndSettle();
+    await openTool(tester, 'Ping', engine: FakeNetEngine(lossEvery: 4));
     expect(find.text('Host or IPv4 address'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'example.com');
+    await tester.enterText(field, 'example.com');
     await tester.tap(find.text('Start'));
     await tester.pump(); // resolve
     await tester.pump(const Duration(seconds: 4)); // 1 immediate + 4 periodic
@@ -34,16 +133,13 @@ void main() {
     expect(find.text('20.0%'), findsOneWidget); // 1 of 5 lost
 
     await tester.tap(find.text('Stop'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Start'), findsOneWidget);
-  });
+  }, variant: both);
 
   testWidgets('traceroute walks hops until the target answers', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
-
-    await tester.tap(find.text('Traceroute'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'example.com');
+    await openTool(tester, 'Traceroute');
+    await tester.enterText(field, 'example.com');
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
 
@@ -52,73 +148,69 @@ void main() {
     expect(find.text('no reply'), findsOneWidget);
     expect(find.text('load-balanced: 2 paths'), findsOneWidget);
     expect(find.text('33% loss'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('Trace again'), findsOneWidget);
     // Hops are enriched with reverse DNS and origin AS.
     expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
     expect(find.text('AS64500 · EXAMPLE-TRANSIT'), findsNWidgets(2));
-  });
+  }, variant: both);
 
-  Future<void> openLookup(WidgetTester tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
-    await tester.tap(find.text('DNS / WHOIS / ASN'));
+  Future<void> lookup(WidgetTester tester, String query) async {
+    // The query field; results may hold selectable text too.
+    await tester.enterText(field.first, query);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
   }
 
   testWidgets('DNS lookup shows records and switches type', (tester) async {
-    await openLookup(tester);
-    await tester.enterText(find.byType(TextField), 'example.com');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
+    await openTool(tester, 'DNS / WHOIS / ASN');
+    await lookup(tester, 'example.com');
 
     expect(find.text('104.16.132.229'), findsOneWidget);
     expect(find.text('via 1.1.1.1:53 · 18 ms · No Error'), findsOneWidget);
 
+    if (apple) {
+      // HIG: a pull-down choice (action sheet), not chips.
+      await tester.tap(find.text('Record type'));
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text('MX'));
     await tester.pumpAndSettle();
     expect(find.text('10 mx1.example.net'), findsOneWidget);
     expect(find.text('104.16.132.229'), findsNothing);
-  });
+  }, variant: both);
 
   testWidgets('ASN lookup for a public and a private address', (tester) async {
-    await openLookup(tester);
+    await openTool(tester, 'DNS / WHOIS / ASN');
     await tester.tap(find.text('ASN'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '1.1.1.1');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
+    await lookup(tester, '1.1.1.1');
     expect(find.text('AS13335'), findsOneWidget);
     expect(find.text('CLOUDFLARENET, US'), findsOneWidget);
     expect(find.text('1.1.1.0/24'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '192.168.1.1');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
+    await lookup(tester, '192.168.1.1');
     expect(
       find.text('192.168.1.1 is private, reserved or not announced in BGP'),
       findsOneWidget,
     );
-  });
+  }, variant: both);
 
   testWidgets('WHOIS shows the referral chain', (tester) async {
-    await openLookup(tester);
+    await openTool(tester, 'DNS / WHOIS / ASN');
     await tester.tap(find.text('WHOIS'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'example.com');
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
+    await lookup(tester, 'example.com');
 
     expect(find.text('whois.iana.org'), findsOneWidget);
     expect(find.text('whois.verisign-grs.com'), findsOneWidget);
     expect(find.textContaining('Domain Name: EXAMPLE.COM'), findsOneWidget);
-  });
+  }, variant: both);
 
   testWidgets('network info shows public IPs, first hop and interfaces', (
     tester,
   ) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
-    await tester.tap(find.text('Network info'));
-    await tester.pumpAndSettle();
+    await openTool(tester, 'Network info');
 
     expect(find.text('203.0.113.77'), findsOneWidget);
     expect(find.text('203.0.113.0/24 · KZ'), findsOneWidget);
@@ -127,7 +219,7 @@ void main() {
     expect(find.text('192.168.1.1'), findsOneWidget); // first hop
     expect(find.text('wlan0'), findsOneWidget);
     expect(find.text('192.168.1.23/24'), findsOneWidget);
-    final list = find.byType(Scrollable).first;
+    final list = find.byType(Scrollable).last;
     await tester.scrollUntilVisible(
       find.text('carrier NAT'),
       200,
@@ -137,25 +229,25 @@ void main() {
 
     await tester.scrollUntilVisible(find.text('lo'), 200, scrollable: list);
     expect(find.text('127.0.0.1/8'), findsOneWidget);
-  });
+  }, variant: both);
 
   testWidgets('network info without IPv6', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()..noIpv6 = true));
-    await tester.tap(find.text('Network info'));
-    await tester.pumpAndSettle();
+    await openTool(
+      tester,
+      'Network info',
+      engine: FakeNetEngine()..noIpv6 = true,
+    );
 
     expect(find.textContaining('no IPv6 connectivity'), findsOneWidget);
     expect(find.text('203.0.113.77'), findsOneWidget);
-  });
+  }, variant: both);
 
   testWidgets('path monitor runs rounds, shows per-hop loss, exports JSON', (
     tester,
   ) async {
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
-    await tester.tap(find.text('Path monitor'));
-    await tester.pumpAndSettle();
+    await openTool(tester, 'Path monitor');
 
-    await tester.enterText(find.byType(TextField), 'example.com');
+    await tester.enterText(field, 'example.com');
     await tester.tap(find.text('Start'));
     await tester.pump(); // resolve + first round
     for (var i = 0; i < 5; i++) {
@@ -180,31 +272,22 @@ void main() {
         return null;
       },
     );
-    await tester.tap(find.byTooltip('Copy session as JSON'));
+    await tapAction(tester, 'Copy session as JSON');
     await tester.pump(); // clipboard write completes
-    await tester.pump(const Duration(milliseconds: 300)); // snackbar in
+    await tester.pump(const Duration(milliseconds: 300)); // notice in
     expect(copied, contains('"format":"hoplens-monitor/1"'));
-    expect(find.text('Session JSON copied to clipboard'), findsOneWidget);
+    expect(find.text('Session JSON copied'), findsOneWidget);
 
     await tester.tap(find.text('Stop'));
-    await tester.pumpAndSettle(const Duration(seconds: 2));
+    await settleNotice(tester);
     expect(find.text('Start'), findsOneWidget);
-  });
-
-  Future<void> openBandwidth(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(1170, 2532);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
-    await tester.tap(find.text('Bandwidth'));
-    await tester.pumpAndSettle();
-  }
+  }, variant: both);
 
   testWidgets('bandwidth test shows live throughput and a summary', (
     tester,
   ) async {
-    await openBandwidth(tester);
-    await tester.enterText(find.byType(TextField).first, '192.168.1.10');
+    await openTool(tester, 'Bandwidth');
+    await tester.enterText(field.first, '192.168.1.10');
     await tester.tap(find.text('5 s'));
     await tester.tap(find.text('Start test'));
     await tester.pump();
@@ -219,14 +302,11 @@ void main() {
     expect(find.text('856 Mbit/s'), findsOneWidget);
     expect(find.text('Retransmits'), findsOneWidget);
     expect(find.text('Start test'), findsOneWidget);
-  });
+  }, variant: both);
 
   testWidgets('bandwidth explains an unreachable server', (tester) async {
-    await openBandwidth(tester);
-    await tester.enterText(
-      find.byType(TextField).first,
-      FakeNetEngine.deadServer,
-    );
+    await openTool(tester, 'Bandwidth');
+    await tester.enterText(field.first, FakeNetEngine.deadServer);
     await tester.tap(find.text('Start test'));
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
@@ -236,5 +316,5 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Start test'), findsOneWidget);
-  });
+  }, variant: both);
 }

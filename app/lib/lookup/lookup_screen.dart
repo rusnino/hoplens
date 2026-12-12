@@ -1,7 +1,8 @@
-import 'package:flutter/services.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../ui/adaptive.dart';
 
 enum LookupMode { dns, asn, whois }
 
@@ -21,7 +22,7 @@ class LookupScreen extends StatefulWidget {
   final LookupMode initialMode;
   final String initialType;
 
-  /// Run the lookup immediately (used for screenshots).
+  /// Run the lookup immediately (target screen, screenshots).
   final bool autoRun;
 
   @override
@@ -97,85 +98,110 @@ class _LookupScreenState extends State<LookupScreen> {
     if (mounted && run == _run) setState(() => _busy = false);
   }
 
+  void _setMode(LookupMode m) {
+    setState(() => _mode = m);
+    if (_query.text.trim().isNotEmpty) _lookup();
+  }
+
+  void _setType(String t) {
+    setState(() => _type = t);
+    if (_query.text.trim().isNotEmpty) _lookup();
+  }
+
+  Widget _typePicker(BuildContext context) {
+    final types = widget.engine.dnsRecordTypes;
+    if (isApple(context)) {
+      // HIG: a pull-down choice, not a wall of chips.
+      return AdaptiveSection(
+        children: [
+          AdaptiveTile(
+            title: 'Record type',
+            trailing: Text(_type),
+            onTap: () => showActionSheet(
+              context,
+              title: 'Record type',
+              actions: [
+                for (final t in types)
+                  SheetAction(label: t, onPressed: () => _setType(t)),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final t in types)
+          ChoiceChip(
+            label: Text(t),
+            selected: _type == t,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => _setType(t),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('DNS / WHOIS / ASN')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SegmentedButton<LookupMode>(
-            segments: const [
-              ButtonSegment(value: LookupMode.dns, label: Text('DNS')),
-              ButtonSegment(value: LookupMode.asn, label: Text('ASN')),
-              ButtonSegment(value: LookupMode.whois, label: Text('WHOIS')),
-            ],
-            selected: {_mode},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _mode = s.first),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _query,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              labelText: switch (_mode) {
-                LookupMode.dns => 'Domain (or IP for PTR)',
-                LookupMode.asn => 'IP address or host',
-                LookupMode.whois => 'Domain, IP or AS number',
-              },
-              border: const OutlineInputBorder(),
-              suffixIcon: _busy
-                  ? const Padding(
-                      padding: EdgeInsets.all(14),
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : IconButton(
-                      icon: const Icon(Icons.search),
-                      tooltip: 'Look up',
-                      onPressed: _lookup,
-                    ),
+    final embedded = EmbeddedPage.of(context);
+    return AdaptivePage(
+      title: 'DNS / WHOIS / ASN',
+      primary: embedded
+          ? null
+          : PrimaryAction(
+              label: 'Look up',
+              icon: Icons.search,
+              cupertinoIcon: CupertinoIcons.search,
+              onPressed: _busy ? null : _lookup,
             ),
+      children: [
+        AdaptiveSegmented<LookupMode>(
+          segments: const {
+            LookupMode.dns: 'DNS',
+            LookupMode.asn: 'ASN',
+            LookupMode.whois: 'WHOIS',
+          },
+          selected: _mode,
+          onChanged: _setMode,
+        ),
+        const SizedBox(height: 16),
+        if (!embedded)
+          AdaptiveTextField(
+            controller: _query,
+            textInputAction: TextInputAction.search,
+            prefix: const AdaptiveIcon(Icons.search, CupertinoIcons.search),
+            label: switch (_mode) {
+              LookupMode.dns => 'Domain (or IP for PTR)',
+              LookupMode.asn => 'IP address or host',
+              LookupMode.whois => 'Domain, IP or AS number',
+            },
             onSubmitted: (_) => _lookup(),
           ),
-          if (_mode == LookupMode.dns) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final t in widget.engine.dnsRecordTypes)
-                  ChoiceChip(
-                    label: Text(t),
-                    selected: _type == t,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) {
-                      setState(() => _type = t);
-                      if (_query.text.trim().isNotEmpty) _lookup();
-                    },
-                  ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 16),
-          if (_error != null)
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-          if (_dns != null) _DnsResultView(result: _dns!),
-          if (_asn != null) _AsnView(ip: _asnIp!, info: _asn!),
-          if (_asnNone)
-            Text(
-              '$_asnIp is private, reserved or not announced in BGP',
-              style: theme.textTheme.bodyMedium,
-            ),
-          if (_whois != null) _WhoisView(parts: _whois!),
+        if (_mode == LookupMode.dns) ...[
+          const SizedBox(height: 12),
+          _typePicker(context),
         ],
-      ),
+        if (_busy)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: AdaptiveSpinner(size: 24)),
+          ),
+        const SizedBox(height: 16),
+        if (_error != null)
+          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+        if (_dns != null) _DnsResultView(result: _dns!),
+        if (_asn != null) _AsnView(ip: _asnIp!, info: _asn!),
+        if (_asnNone)
+          Text(
+            '$_asnIp is private, reserved or not announced in BGP',
+            style: theme.textTheme.bodyMedium,
+          ),
+        if (_whois != null) _WhoisView(parts: _whois!),
+      ],
     );
   }
 }
@@ -213,8 +239,7 @@ class _DnsResultView extends StatelessWidget {
             style: theme.textTheme.bodyLarge,
           ),
         for (final r in result.records)
-          Card.outlined(
-            margin: const EdgeInsets.only(bottom: 8),
+          AdaptiveCard(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Row(
@@ -287,7 +312,7 @@ class _AsnView extends StatelessWidget {
       if (info.origins.length > 1)
         ('Origins', info.origins.map((a) => 'AS$a').join(', ')),
     ];
-    return Card.filled(
+    return AdaptiveCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -343,10 +368,10 @@ class _WhoisView extends StatelessWidget {
     return Column(
       children: [
         for (final (i, p) in parts.indexed)
-          Card.outlined(
-            margin: const EdgeInsets.only(bottom: 8),
-            clipBehavior: Clip.antiAlias,
+          AdaptiveCard(
             child: ExpansionTile(
+              shape: const Border(),
+              collapsedShape: const Border(),
               initiallyExpanded: i == parts.length - 1,
               title: Text(p.server),
               subtitle: Text(
@@ -355,7 +380,7 @@ class _WhoisView extends StatelessWidget {
               trailing: IconButton(
                 icon: const Icon(Icons.copy),
                 tooltip: 'Copy',
-                onPressed: () => Clipboard.setData(ClipboardData(text: p.text)),
+                onPressed: () => copyWithNotice(context, p.text),
               ),
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               expandedAlignment: Alignment.topLeft,

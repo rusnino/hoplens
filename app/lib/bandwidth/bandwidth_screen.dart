@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../ui/adaptive.dart';
 
 /// Throughput test against a self-hosted xfr server (TCP / UDP / QUIC).
 class BandwidthScreen extends StatefulWidget {
@@ -121,127 +123,112 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
     final last = _samples.lastOrNull;
     final progress = (last?.elapsedMs ?? 0) / (_seconds * 1000);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Bandwidth')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        children: [
-          TextField(
-            controller: _server,
-            enabled: !_running,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            decoration: const InputDecoration(
-              labelText: 'xfr server',
-              hintText: 'nas.lan or 192.168.1.10:5201',
-              border: OutlineInputBorder(),
+    return AdaptivePage(
+      title: 'Bandwidth',
+      primary: _running
+          ? PrimaryAction(
+              label: 'Stop',
+              icon: Icons.stop,
+              cupertinoIcon: CupertinoIcons.stop_fill,
+              onPressed: () => _run?.cancel(),
+              stop: true,
+            )
+          : PrimaryAction(
+              label: 'Start test',
+              icon: Icons.speed,
+              cupertinoIcon: CupertinoIcons.speedometer,
+              onPressed: _start,
             ),
-          ),
-          const SizedBox(height: 12),
-          _Choice<BwProtocol>(
-            label: 'Protocol',
-            value: _protocol,
-            enabled: !_running,
-            options: const {
-              BwProtocol.tcp: 'TCP',
-              BwProtocol.udp: 'UDP',
-              BwProtocol.quic: 'QUIC',
-            },
-            onChanged: (v) => setState(() => _protocol = v),
-          ),
-          _Choice<BwDirection>(
-            label: 'Direction',
-            value: _direction,
-            enabled: !_running,
-            options: const {
-              BwDirection.download: 'Download',
-              BwDirection.upload: 'Upload',
-              BwDirection.bidir: 'Both',
-            },
-            onChanged: (v) => setState(() => _direction = v),
-          ),
-          _Choice<int>(
-            label: 'Streams',
-            value: _streams,
-            enabled: !_running,
-            options: const {1: '1', 4: '4', 8: '8'},
-            onChanged: (v) => setState(() => _streams = v),
-          ),
-          _Choice<int>(
-            label: 'Duration',
-            value: _seconds,
-            enabled: !_running,
-            options: const {5: '5 s', 10: '10 s', 30: '30 s'},
-            onChanged: (v) => setState(() => _seconds = v),
-          ),
-          if (_protocol == BwProtocol.udp)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: TextField(
-                controller: _bitrate,
-                enabled: !_running,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'UDP rate',
-                  suffixText: 'Mbit/s',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ),
+      children: [
+        AdaptiveTextField(
+          controller: _server,
+          enabled: !_running,
+          label: 'xfr server',
+          hint: 'nas.lan or 192.168.1.10:5201',
+        ),
+        const SizedBox(height: 12),
+        _Choice<BwProtocol>(
+          label: 'Protocol',
+          value: _protocol,
+          enabled: !_running,
+          options: const {
+            BwProtocol.tcp: 'TCP',
+            BwProtocol.udp: 'UDP',
+            BwProtocol.quic: 'QUIC',
+          },
+          onChanged: (v) => setState(() => _protocol = v),
+        ),
+        _Choice<BwDirection>(
+          label: 'Direction',
+          value: _direction,
+          enabled: !_running,
+          options: const {
+            BwDirection.download: 'Download',
+            BwDirection.upload: 'Upload',
+            BwDirection.bidir: 'Both',
+          },
+          onChanged: (v) => setState(() => _direction = v),
+        ),
+        _Choice<int>(
+          label: 'Streams',
+          value: _streams,
+          enabled: !_running,
+          options: const {1: '1', 4: '4', 8: '8'},
+          onChanged: (v) => setState(() => _streams = v),
+        ),
+        _Choice<int>(
+          label: 'Duration',
+          value: _seconds,
+          enabled: !_running,
+          options: const {5: '5 s', 10: '10 s', 30: '30 s'},
+          onChanged: (v) => setState(() => _seconds = v),
+        ),
+        if (_protocol == BwProtocol.udp)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: TextField(
-              controller: _psk,
+            child: AdaptiveTextField(
+              controller: _bitrate,
               enabled: !_running,
-              obscureText: true,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Pre-shared key (optional)',
-                border: OutlineInputBorder(),
-              ),
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              label: 'UDP rate',
+              suffixText: 'Mbit/s',
             ),
           ),
-          const SizedBox(height: 16),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ),
-          if (_running || _samples.isNotEmpty || _result != null)
-            _LiveCard(
-              samples: _samples,
-              result: _result,
-              running: _running,
-              progress: progress.clamp(0, 1).toDouble(),
-            ),
-          if (_result != null) _ResultCard(result: _result!),
-        ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: SizedBox(
-          height: 52,
-          child: _running
-              ? FilledButton.tonalIcon(
-                  onPressed: () => _run?.cancel(),
-                  icon: const Icon(Icons.stop),
-                  label: const Text('Stop'),
-                )
-              : FilledButton.icon(
-                  onPressed: _start,
-                  icon: const Icon(Icons.speed),
-                  label: const Text('Start test'),
-                ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: AdaptiveTextField(
+            controller: _psk,
+            enabled: !_running,
+            obscureText: true,
+            keyboardType: TextInputType.visiblePassword,
+            textInputAction: TextInputAction.done,
+            label: 'Pre-shared key (optional)',
+          ),
         ),
-      ),
+        const SizedBox(height: 16),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        if (_running || _samples.isNotEmpty || _result != null)
+          _LiveCard(
+            samples: _samples,
+            result: _result,
+            running: _running,
+            progress: progress.clamp(0, 1).toDouble(),
+          ),
+        if (_result != null) _ResultCard(result: _result!),
+      ],
     );
   }
 }
 
-class _Choice<T> extends StatelessWidget {
+class _Choice<T extends Object> extends StatelessWidget {
   const _Choice({
     required this.label,
     required this.value,
@@ -267,15 +254,10 @@ class _Choice<T> extends StatelessWidget {
             child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
           ),
           Expanded(
-            child: SegmentedButton<T>(
-              segments: [
-                for (final e in options.entries)
-                  ButtonSegment(value: e.key, label: Text(e.value)),
-              ],
-              selected: {value},
-              showSelectedIcon: false,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              onSelectionChanged: enabled ? (v) => onChanged(v.first) : null,
+            child: AdaptiveSegmented<T>(
+              segments: options,
+              selected: value,
+              onChanged: enabled ? onChanged : null,
             ),
           ),
         ],
@@ -317,7 +299,7 @@ class _LiveCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final headline = result?.mbps ?? samples.lastOrNull?.mbps;
-    return Card.filled(
+    return AdaptiveCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -378,7 +360,7 @@ class _ResultCard extends StatelessWidget {
       if (r.udpJitterMs != null)
         ('UDP jitter', '${r.udpJitterMs!.toStringAsFixed(2)} ms'),
     ];
-    return Card.outlined(
+    return AdaptiveCard(
       margin: const EdgeInsets.only(top: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),

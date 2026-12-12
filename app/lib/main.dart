@@ -1,17 +1,17 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'bandwidth/bandwidth_screen.dart';
-import 'lookup/lookup_screen.dart';
-import 'monitor/path_monitor_screen.dart';
+import 'home/home_screen.dart';
 import 'net/net_engine.dart';
-import 'netinfo/network_info_screen.dart';
-import 'ping/ping_screen.dart';
 import 'src/rust/frb_generated.dart';
-import 'trace/traceroute_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
+  // Android: draw behind transparent system bars (required from targetSdk 35);
+  // widgets take the insets from MediaQuery.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const HopLensApp(engine: RustNetEngine()));
 }
 
@@ -20,11 +20,15 @@ class HopLensApp extends StatelessWidget {
     super.key,
     required this.engine,
     this.themeMode = ThemeMode.system,
+    this.platform,
     this.home,
   });
 
   final NetEngine engine;
   final ThemeMode themeMode;
+
+  /// Overrides the platform look (tests and screenshots render both).
+  final TargetPlatform? platform;
 
   /// Overrides the start screen (used for screenshots).
   final Widget? home;
@@ -35,94 +39,30 @@ class HopLensApp extends StatelessWidget {
       title: 'HopLens',
       debugShowCheckedModeBanner: false,
       themeMode: themeMode,
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-      darkTheme: ThemeData(
-        colorSchemeSeed: Colors.teal,
-        brightness: Brightness.dark,
-        useMaterial3: true,
-      ),
-      home: home ?? ToolsScreen(engine: engine),
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      home: home ?? HomeShell(engine: engine),
     );
   }
-}
 
-/// A diagnostic tool shown on the home screen.
-class Tool {
-  // Only shipped tools are listed: no "coming soon" placeholders (App Store
-  // review rejects apps that advertise unavailable features).
-  const Tool(this.title, this.subtitle, this.icon, {required this.open});
-
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  /// Builds the tool's screen.
-  final Widget Function(NetEngine engine) open;
-}
-
-final tools = <Tool>[
-  Tool(
-    'Network info',
-    'Public IP, interfaces, first hop',
-    Icons.public,
-    open: (engine) => NetworkInfoScreen(engine: engine),
-  ),
-  Tool(
-    'Ping',
-    'Latency and loss to a host',
-    Icons.network_ping,
-    open: (engine) => PingScreen(engine: engine),
-  ),
-  Tool(
-    'Traceroute',
-    'Every hop on the path',
-    Icons.alt_route,
-    open: (engine) => TracerouteScreen(engine: engine),
-  ),
-  Tool(
-    'DNS / WHOIS / ASN',
-    'Records, owners, prefixes',
-    Icons.dns,
-    open: (engine) => LookupScreen(engine: engine),
-  ),
-  Tool(
-    'Path monitor',
-    'Continuous per-hop latency and loss',
-    Icons.timeline,
-    open: (engine) => PathMonitorScreen(engine: engine),
-  ),
-  Tool(
-    'Bandwidth',
-    'TCP/UDP/QUIC test to an xfr server',
-    Icons.speed,
-    open: (engine) => BandwidthScreen(engine: engine),
-  ),
-];
-
-class ToolsScreen extends StatelessWidget {
-  const ToolsScreen({super.key, required this.engine});
-
-  final NetEngine engine;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('HopLens')),
-      body: ListView.separated(
-        itemCount: tools.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
-        itemBuilder: (context, i) {
-          final t = tools[i];
-          return ListTile(
-            leading: Icon(t.icon),
-            title: Text(t.title),
-            subtitle: Text(t.subtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => t.open(engine))),
-          );
-        },
+  ThemeData _theme(Brightness brightness) => ThemeData(
+    colorSchemeSeed: Colors.teal,
+    brightness: brightness,
+    platform: platform,
+    // Android 14+: predictive back previews the previous page during the
+    // back gesture; iOS keeps the Cupertino slide with edge swipe-back.
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
+    // iOS: system colours and controls, tinted with the brand teal.
+    cupertinoOverrideTheme: const CupertinoThemeData(
+      primaryColor: CupertinoDynamicColor.withBrightness(
+        color: Color(0xFF00796B),
+        darkColor: Color(0xFF4DB6AC),
       ),
-    );
-  }
+    ),
+  );
 }

@@ -1,7 +1,9 @@
-import 'package:flutter/services.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../target/target_screen.dart';
+import '../ui/adaptive.dart';
 
 /// Public IPv4/IPv6 with ASN, the first-hop router and local interfaces.
 class NetworkInfoScreen extends StatefulWidget {
@@ -89,37 +91,33 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Network info'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
-            onPressed: _refresh,
+    return AdaptivePage(
+      title: 'Network info',
+      actions: [
+        AdaptiveAction(
+          label: 'Refresh',
+          icon: Icons.refresh,
+          cupertinoIcon: CupertinoIcons.arrow_clockwise,
+          onPressed: _refresh,
+        ),
+      ],
+      children: [
+        const _Header('Public address'),
+        _PublicIpTile(label: 'IPv4', load: _v4),
+        _PublicIpTile(label: 'IPv6', load: _v6),
+        const _Header('First hop'),
+        _FirstHopTile(load: _hop, engine: widget.engine),
+        const _Header('Interfaces'),
+        ..._interfaces(theme),
+        const SizedBox(height: 16),
+        Text(
+          'The public address is detected over DNS (Google, OpenDNS). '
+          'The first hop is found with a TTL 1 probe.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          const _Header('Public address'),
-          _PublicIpTile(label: 'IPv4', load: _v4),
-          _PublicIpTile(label: 'IPv6', load: _v6),
-          const _Header('First hop'),
-          _FirstHopTile(load: _hop),
-          const _Header('Interfaces'),
-          ..._interfaces(theme),
-          const SizedBox(height: 16),
-          Text(
-            'The public address is detected over DNS (Google, OpenDNS). '
-            'The first hop is found with a TTL 1 probe.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -159,12 +157,7 @@ class _Spinner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Padding(
     padding: EdgeInsets.all(12),
-    child: Center(
-      child: SizedBox.square(
-        dimension: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-    ),
+    child: Center(child: AdaptiveSpinner(size: 20)),
   );
 }
 
@@ -218,7 +211,7 @@ class _PublicIpTile extends StatelessWidget {
     final p = load.data;
     final asn = p?.asn;
 
-    return Card.outlined(
+    return AdaptiveCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
@@ -232,10 +225,7 @@ class _PublicIpTile extends StatelessWidget {
               child: load.loading
                   ? const Align(
                       alignment: Alignment.centerLeft,
-                      child: SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
+                      child: AdaptiveSpinner(),
                     )
                   : p == null
                   ? Text(
@@ -270,7 +260,7 @@ class _PublicIpTile extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.copy, size: 18),
                 tooltip: 'Copy',
-                onPressed: () => Clipboard.setData(ClipboardData(text: p.ip)),
+                onPressed: () => copyWithNotice(context, p.ip),
               ),
           ],
         ),
@@ -280,9 +270,10 @@ class _PublicIpTile extends StatelessWidget {
 }
 
 class _FirstHopTile extends StatelessWidget {
-  const _FirstHopTile({required this.load});
+  const _FirstHopTile({required this.load, required this.engine});
 
   final _Load<_FirstHop> load;
+  final NetEngine engine;
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +284,7 @@ class _FirstHopTile extends StatelessWidget {
     final (:hop, :info) = load.data!;
     final ip = hop.responders.firstOrNull;
 
-    return Card.outlined(
+    return AdaptiveCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: const Icon(Icons.router_outlined),
@@ -308,6 +299,15 @@ class _FirstHopTile extends StatelessWidget {
           style: TextStyle(color: scheme.onSurfaceVariant),
         ),
         isThreeLine: ip != null && info?.hostname != null,
+        onTap: ip == null
+            ? null
+            : () => showHopActions(
+                context,
+                engine: engine,
+                ttl: 1,
+                ip: ip,
+                info: info,
+              ),
         trailing: hop.avgMs == null
             ? null
             : Text(
@@ -328,7 +328,7 @@ class _InterfaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Card.outlined(
+    return AdaptiveCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),

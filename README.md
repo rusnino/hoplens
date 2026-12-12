@@ -11,29 +11,39 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.3. Ping, traceroute (with reverse DNS and ASN per hop),
+> Status: v0.4. Ping, traceroute (with reverse DNS and ASN per hop),
 > continuous path monitoring, bandwidth tests against your own xfr server,
 > DNS / WHOIS / ASN lookups and network info work end to end (Flutter → Rust
 > core → network), tested in CI against real Linux routers, a real xfr server
-> and the live internet; not yet tried on a physical phone.
+> and the live internet; not yet tried on a physical phone. The UI follows
+> Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
 
 <p align="center">
-  <img src="docs/screenshots/home-light.png" alt="HopLens home screen" width="220">
+  <img src="docs/screenshots/ios/overview-light.png" alt="iOS: Overview with this network and quick checks" width="200">
   &nbsp;
-  <img src="docs/screenshots/monitor-light.png" alt="Path monitor: per-hop latency and loss timelines" width="220">
+  <img src="docs/screenshots/ios/target-trace-light.png" alt="iOS: target screen, traceroute with reverse DNS, ASN and load-balanced paths" width="200">
   &nbsp;
-  <img src="docs/screenshots/traceroute-light.png" alt="Traceroute with reverse DNS, ASN, loss and load-balanced paths" width="220">
+  <img src="docs/screenshots/ios/hop-actions-light.png" alt="iOS: action sheet for a hop" width="200">
+  &nbsp;
+  <img src="docs/screenshots/ios/monitor-dark.png" alt="iOS: path monitor, dark theme" width="200">
 </p>
 <p align="center">
-  <img src="docs/screenshots/bandwidth-light.png" alt="Bandwidth test against an xfr server" width="220">
+  <img src="docs/screenshots/android/overview-light.png" alt="Android: Overview with this network and quick checks" width="200">
   &nbsp;
-  <img src="docs/screenshots/netinfo-light.png" alt="Network info: public IPv4/IPv6 with ASN, first hop, interfaces" width="220">
+  <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="200">
   &nbsp;
-  <img src="docs/screenshots/lookup-dns-dark.png" alt="DNS lookup, dark theme" width="220">
+  <img src="docs/screenshots/android/hop-actions-dark.png" alt="Android: bottom sheet with hop actions, dark theme" width="200">
+  &nbsp;
+  <img src="docs/screenshots/android/bandwidth-light.png" alt="Android: bandwidth test against an xfr server" width="200">
 </p>
 
+iOS on top (HIG: navigation bar, tab bar, segmented control, action sheet),
+Android below (Material 3: top app bar, navigation bar, tabs, bottom sheet,
+extended FAB). All screens, both themes:
+[docs/screenshots/ios](docs/screenshots/ios), [docs/screenshots/android](docs/screenshots/android).
 Screenshots are rendered from the real widgets with simulated network data:
-`cd app && flutter test screenshots --update-goldens`.
+`cd app && flutter test screenshots --update-goldens` (Inter stands in for
+SF Pro, which cannot be redistributed).
 
 ## Architecture
 
@@ -67,7 +77,8 @@ and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 | v0.1 ✅ | Ping, traceroute, DNS, WHOIS/ASN, network info |
 | v0.2 ✅ | Continuous path monitor with per-hop timeline graphs, JSON export |
 | v0.3 ✅ | Bandwidth tests against your own `xfr` server (TCP / UDP / QUIC, up / down / both, PSK) |
-| v0.4 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
+| v0.4 ✅ | Platform-native UI (Apple HIG on iOS, Material 3 on Android); Overview home with target-first flow (Ping / Trace / Monitor / Info for one host); hop actions; Android predictive back and edge-to-edge |
+| v0.5 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
 
 ### Backlog
 
@@ -78,24 +89,27 @@ Play review if left undone. UX items come from the
 
 **Platform guidelines and store readiness**
 
-- [ ] ⛔ Platform-adaptive UI: Apple HIG on iOS (Cupertino navigation,
-      swipe-back, tab bar, action sheets), Material Design 3 on Android
-      (§6)
+- [ ] iOS polish on top of v0.4 (§6, §9): large titles
+      (`CupertinoSliverNavigationBar`), pull-to-refresh on Overview and
+      Network info, long-press context menu with ASN preview on hops,
+      haptics on verdicts
 - [ ] ⛔ IPv6-only / NAT64 networks (App Review tests there): clear state
       instead of a socket error, lookups keep working, hostname as default
       target (§8 #1); IPv6 ping and traceroute — [docs/probing.md](docs/probing.md)
 - [ ] ⛔ iOS Local Network: pre-prompt and a "denied" state (the usage
       string is in place since v0.3)
-- [ ] ⛔ Android predictive back and edge-to-edge insets
+- [ ] Check predictive back and edge-to-edge on a physical Android 15+
+      device (enabled in v0.4, so far verified only in tests)
 - [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /
       TalkBack pass
 - [ ] iOS icon: dark and tinted variants
 
 **UX (from the review)**
 
-- [ ] Target-first flow: enter a host once and switch between tools; recents
-      and favourites (§4)
-- [ ] Hop action sheet: Ping / Monitor / ASN / WHOIS / Copy
+- [ ] Recent and favourite targets on Overview, History tab (§4, §5.3;
+      needs local storage, update the privacy policy)
+- [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
+      pseudo-targets "router" and "my public IP" (§5.1)
 - [ ] Share: mtr-like text, PNG report and JSON file via the system share
       sheet (iPad popover)
 - [ ] Plain-language errors with a next step (§5.5)

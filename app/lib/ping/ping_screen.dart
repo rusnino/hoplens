@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../ui/adaptive.dart';
 
 /// Continuous ping: one probe per second, live stats and a latency chart.
 class PingScreen extends StatefulWidget {
@@ -12,6 +14,7 @@ class PingScreen extends StatefulWidget {
     required this.engine,
     this.initialHost = '1.1.1.1',
     this.initialResults,
+    this.autoStart = false,
   });
 
   final NetEngine engine;
@@ -19,6 +22,9 @@ class PingScreen extends StatefulWidget {
 
   /// Pre-filled results (used for screenshots).
   final List<ProbeResult>? initialResults;
+
+  /// Start pinging as soon as the screen opens (target screen).
+  final bool autoStart;
 
   @override
   State<PingScreen> createState() => _PingScreenState();
@@ -39,6 +45,16 @@ class _PingScreenState extends State<PingScreen> {
   bool _inFlight = false;
 
   bool get _running => _timer != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStart && _results.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _start();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -102,82 +118,72 @@ class _PingScreenState extends State<PingScreen> {
     ]);
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Ping')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _host,
-                  enabled: !_running,
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: 'Host or IPv4 address',
-                    helperText: _resolved == null ? ' ' : 'Pinging $_resolved',
-                    border: const OutlineInputBorder(),
-                  ),
-                  onSubmitted: (_) => _running ? null : _start(),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: _running
-                    ? FilledButton.tonalIcon(
-                        onPressed: _stop,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('Stop'),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _start,
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('Start'),
-                      ),
-              ),
-            ],
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+    final embedded = EmbeddedPage.of(context);
+    return AdaptivePage(
+      title: 'Ping',
+      primary: _running
+          ? PrimaryAction(
+              label: 'Stop',
+              icon: Icons.stop,
+              cupertinoIcon: CupertinoIcons.stop_fill,
+              onPressed: _stop,
+              stop: true,
+            )
+          : PrimaryAction(
+              label: 'Start',
+              icon: Icons.play_arrow,
+              cupertinoIcon: CupertinoIcons.play_fill,
+              onPressed: _start,
             ),
-          _SummaryCard(summary: summary),
+      children: [
+        if (!embedded) ...[
+          AdaptiveTextField(
+            controller: _host,
+            enabled: !_running,
+            label: 'Host or IPv4 address',
+            onSubmitted: (_) => _running ? null : _start(),
+          ),
           const SizedBox(height: 12),
-          Card.outlined(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Latency, ms', style: theme.textTheme.labelLarge),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 120,
-                    child: CustomPaint(
-                      size: Size.infinite,
-                      painter: _LatencyChart(
-                        results: _results,
-                        bar: theme.colorScheme.primary,
-                        lost: theme.colorScheme.error,
-                        grid: theme.colorScheme.outlineVariant,
-                      ),
+        ],
+        if (_resolved != null && _resolved != _host.text.trim())
+          StatusLine(text: 'Pinging $_resolved', busy: _running),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        _SummaryCard(summary: summary),
+        const SizedBox(height: 12),
+        AdaptiveCard(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Latency, ms', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 120,
+                  child: CustomPaint(
+                    size: Size.infinite,
+                    painter: _LatencyChart(
+                      results: _results,
+                      bar: theme.colorScheme.primary,
+                      lost: theme.colorScheme.error,
+                      grid: theme.colorScheme.outlineVariant,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          for (final r in _results.reversed.take(30)) _ProbeTile(result: r),
-        ],
-      ),
+        ),
+        const SizedBox(height: 12),
+        for (final r in _results.reversed.take(30)) _ProbeTile(result: r),
+      ],
     );
   }
 }
@@ -202,7 +208,7 @@ class _SummaryCard extends StatelessWidget {
       ('p95', _ms(summary.p95Ms)),
     ];
     final theme = Theme.of(context);
-    return Card.filled(
+    return AdaptiveCard(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
         child: LayoutBuilder(
@@ -215,7 +221,12 @@ class _SummaryCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Column(
                       children: [
-                        Text(value, style: theme.textTheme.titleMedium),
+                        Text(
+                          value,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                         Text(label, style: theme.textTheme.bodySmall),
                       ],
                     ),

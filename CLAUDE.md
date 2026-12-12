@@ -37,6 +37,12 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   (Cupertino on iOS, Material on Android) for navigation, controls, dialogs
   and sheets; custom visuals (charts) may be shared. See
   `docs/ux/ux-review.md` §6. No "coming soon" placeholders in the UI.
+  Build screens from `app/lib/ui/adaptive.dart` (`AdaptivePage`,
+  `PrimaryAction`, `AdaptiveSegmented`, `AdaptiveTextField`,
+  `AdaptiveSection`/`AdaptiveTile`, `showActionSheet`, `showNotice`) instead
+  of raw `Scaffold`/`AppBar`/`SnackBar`; branch on `isApple(context)`, never
+  `dart:io` `Platform`. Widget tests run with `variant: both` (Android and
+  iOS); screenshots render both into `docs/screenshots/{android,ios}/`.
 - License is MIT OR Apache-2.0. Code taken from `ttl`/`xfr` (same dual license)
   keeps its copyright notice. Do not copy GPL/AGPL code.
 - Never commit signing keys, keystores, provisioning profiles or API keys —

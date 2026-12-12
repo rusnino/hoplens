@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-bandwidth"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "rcgen",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-lookup"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "critical-section",
  "hickory-proto",
@@ -705,7 +705,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-monitor"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hoplens-probe",
  "hoplens-stats",
@@ -715,14 +715,14 @@ dependencies = [
 
 [[package]]
 name = "hoplens-netinfo"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "hoplens-probe"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "socket2 0.5.10",
@@ -730,7 +730,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-stats"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "http"

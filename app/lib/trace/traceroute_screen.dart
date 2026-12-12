@@ -1,6 +1,9 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../target/target_screen.dart';
+import '../ui/adaptive.dart';
 
 /// Hop-by-hop ICMP traceroute. Each TTL is probed in parallel by the Rust
 /// core; the loop lives here so the list grows live and Stop works between hops.
@@ -12,6 +15,7 @@ class TracerouteScreen extends StatefulWidget {
     this.initialHops,
     this.maxHops = 30,
     this.probesPerHop = 3,
+    this.autoStart = false,
   });
 
   final NetEngine engine;
@@ -21,6 +25,9 @@ class TracerouteScreen extends StatefulWidget {
   final List<TraceHop>? initialHops;
   final int maxHops;
   final int probesPerHop;
+
+  /// Start tracing as soon as the screen opens (target screen).
+  final bool autoStart;
 
   @override
   State<TracerouteScreen> createState() => _TracerouteScreenState();
@@ -46,6 +53,11 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   void initState() {
     super.initState();
     _hops.forEach(_enrich);
+    if (widget.autoStart && _hops.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _start();
+      });
+    }
   }
 
   void _enrich(TraceHop hop) {
@@ -116,14 +128,14 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     final target = _target ?? widget.initialHost;
     final reached = _hops.isNotEmpty && _hops.last.isFinal;
     return switch (_phase) {
-      _Phase.idle => ' ',
+      _Phase.idle => 'Every router on the path to the host, hop by hop',
       _Phase.running => 'Tracing $target · hop ${_hops.length + 1}',
       _Phase.done when reached =>
         '$target reached in ${_hops.length} '
             '${_hops.length == 1 ? 'hop' : 'hops'}',
       _Phase.done => 'No answer from $target within ${widget.maxHops} hops',
       _Phase.stopped => 'Stopped after ${_hops.length} hops',
-      _Phase.failed => ' ',
+      _Phase.failed => 'Trace failed',
     };
   }
 
@@ -131,62 +143,61 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final running = _phase == _Phase.running;
+    final embedded = EmbeddedPage.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Traceroute')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _host,
-                  enabled: !running,
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
-                  decoration: InputDecoration(
-                    labelText: 'Host or IPv4 address',
-                    helperText: _status,
-                    border: const OutlineInputBorder(),
-                  ),
-                  onSubmitted: (_) => running ? null : _start(),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: running
-                    ? FilledButton.tonalIcon(
-                        onPressed: _stop,
-                        icon: const Icon(Icons.stop),
-                        label: const Text('Stop'),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _start,
-                        icon: const Icon(Icons.play_arrow),
-                        label: const Text('Start'),
-                      ),
-              ),
-            ],
+    return AdaptivePage(
+      title: 'Traceroute',
+      primary: running
+          ? PrimaryAction(
+              label: 'Stop',
+              icon: Icons.stop,
+              cupertinoIcon: CupertinoIcons.stop_fill,
+              onPressed: _stop,
+              stop: true,
+            )
+          : PrimaryAction(
+              label: _hops.isEmpty ? 'Start' : 'Trace again',
+              icon: _hops.isEmpty ? Icons.play_arrow : Icons.refresh,
+              cupertinoIcon: _hops.isEmpty
+                  ? CupertinoIcons.play_fill
+                  : CupertinoIcons.arrow_clockwise,
+              onPressed: _start,
+            ),
+      children: [
+        if (!embedded) ...[
+          AdaptiveTextField(
+            controller: _host,
+            enabled: !running,
+            label: 'Host or IPv4 address',
+            onSubmitted: (_) => running ? null : _start(),
           ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                _error!,
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ),
-          if (running && _hops.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          for (final hop in _hops) _HopTile(hop: hop, info: _info),
-          if (running && _hops.isNotEmpty) const LinearProgressIndicator(),
+          const SizedBox(height: 12),
         ],
-      ),
+        StatusLine(text: _status, busy: running),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        for (final hop in _hops)
+          _HopTile(
+            hop: hop,
+            info: _info,
+            onTap: hop.responders.isEmpty
+                ? null
+                : () => showHopActions(
+                    context,
+                    engine: widget.engine,
+                    ttl: hop.ttl,
+                    ip: hop.responders.first,
+                    info: _info[hop.responders.first],
+                    paths: hop.responders.length,
+                  ),
+          ),
+      ],
     );
   }
 }
@@ -194,10 +205,11 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
 String _ms(double? v) => v == null ? '*' : v.toStringAsFixed(v < 10 ? 2 : 1);
 
 class _HopTile extends StatelessWidget {
-  const _HopTile({required this.hop, required this.info});
+  const _HopTile({required this.hop, required this.info, this.onTap});
 
   final TraceHop hop;
   final Map<String, HopInfo> info;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -207,96 +219,101 @@ class _HopTile extends StatelessWidget {
     final lossy = hop.lossPct > 0 && !silent;
     final probes = [for (final p in hop.probes) _ms(p.rttMs)].join('  ');
 
-    return Card.outlined(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: hop.isFinal ? scheme.primaryContainer : null,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            CircleAvatar(
-              radius: 14,
-              backgroundColor: hop.isFinal
-                  ? scheme.primary
-                  : scheme.surfaceContainerHighest,
-              child: Text(
-                '${hop.ttl}',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: hop.isFinal
-                      ? scheme.onPrimary
-                      : scheme.onSurfaceVariant,
+    return AdaptiveCard(
+      highlight: hop.isFinal,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 14,
+                backgroundColor: hop.isFinal
+                    ? scheme.primary
+                    : scheme.surfaceContainerHighest,
+                child: Text(
+                  '${hop.ttl}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: hop.isFinal
+                        ? scheme.onPrimary
+                        : scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (silent)
-                    Text(
-                      'no reply',
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    )
-                  else
-                    for (final r in hop.responders) ...[
-                      Text(r, style: theme.textTheme.bodyLarge),
-                      if (info[r]?.hostname case final host?)
-                        Text(
-                          host,
-                          style: theme.textTheme.bodySmall,
-                          overflow: TextOverflow.ellipsis,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (silent)
+                      Text(
+                        'no reply',
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontStyle: FontStyle.italic,
                         ),
-                      if (info[r]?.asn case final asn?)
-                        Text(
-                          [
-                            'AS${asn.asn}',
-                            if (asn.asName != null) asn.asName!,
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.secondary,
+                      )
+                    else
+                      for (final r in hop.responders) ...[
+                        Text(r, style: theme.textTheme.bodyLarge),
+                        if (info[r]?.hostname case final host?)
+                          Text(
+                            host,
+                            style: theme.textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          overflow: TextOverflow.ellipsis,
+                        if (info[r]?.asn case final asn?)
+                          Text(
+                            [
+                              'AS${asn.asn}',
+                              if (asn.asName != null) asn.asName!,
+                            ].join(' · '),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.secondary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    if (hop.responders.length > 1)
+                      Text(
+                        'load-balanced: ${hop.responders.length} paths',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.tertiary,
                         ),
-                    ],
-                  if (hop.responders.length > 1)
+                      ),
                     Text(
-                      'load-balanced: ${hop.responders.length} paths',
+                      probes,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.tertiary,
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
                   Text(
-                    probes,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                    silent ? '—' : '${_ms(hop.avgMs)} ms',
+                    style: theme.textTheme.titleSmall?.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
+                  if (lossy)
+                    Text(
+                      '${hop.lossPct.toStringAsFixed(0)}% loss',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
                 ],
               ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  silent ? '—' : '${_ms(hop.avgMs)} ms',
-                  style: theme.textTheme.titleSmall,
-                ),
-                if (lossy)
-                  Text(
-                    '${hop.lossPct.toStringAsFixed(0)}% loss',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

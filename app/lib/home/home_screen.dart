@@ -1,0 +1,411 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../bandwidth/bandwidth_screen.dart';
+import '../lookup/lookup_screen.dart';
+import '../monitor/path_monitor_screen.dart';
+import '../net/net_engine.dart';
+import '../netinfo/network_info_screen.dart';
+import '../ping/ping_screen.dart';
+import '../target/target_screen.dart';
+import '../trace/traceroute_screen.dart';
+import '../ui/adaptive.dart';
+
+/// Top level: Overview and Tools, in a tab bar on iOS and an M3 navigation
+/// bar on Android.
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key, required this.engine, this.initialTab = 0});
+
+  final NetEngine engine;
+  final int initialTab;
+
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  late int _tab = widget.initialTab;
+  late final _iosTabs = CupertinoTabController(initialIndex: widget.initialTab);
+
+  @override
+  void dispose() {
+    _iosTabs.dispose();
+    super.dispose();
+  }
+
+  Widget _page(int i) => i == 0
+      ? OverviewScreen(engine: widget.engine)
+      : ToolsScreen(engine: widget.engine);
+
+  @override
+  Widget build(BuildContext context) {
+    if (isApple(context)) {
+      return CupertinoTabScaffold(
+        controller: _iosTabs,
+        tabBar: CupertinoTabBar(
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(CupertinoIcons.dot_radiowaves_left_right),
+              label: 'Overview',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(CupertinoIcons.wrench),
+              label: 'Tools',
+            ),
+          ],
+        ),
+        // Each tab keeps its own navigation stack, as iOS apps do.
+        tabBuilder: (_, i) => CupertinoTabView(builder: (_) => _page(i)),
+      );
+    }
+    return Scaffold(
+      body: IndexedStack(index: _tab, children: [_page(0), _page(1)]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.radar_outlined),
+            selectedIcon: Icon(Icons.radar),
+            label: 'Overview',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.handyman_outlined),
+            selectedIcon: Icon(Icons.handyman),
+            label: 'Tools',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Target-first start screen: enter a host once, see this network at a
+/// glance, start common checks in one tap.
+class OverviewScreen extends StatefulWidget {
+  const OverviewScreen({super.key, required this.engine});
+
+  final NetEngine engine;
+
+  @override
+  State<OverviewScreen> createState() => _OverviewScreenState();
+}
+
+typedef _Router = ({String? ip, double? ms, HopInfo? info});
+
+class _OverviewScreenState extends State<OverviewScreen> {
+  final _target = TextEditingController();
+  PublicIp? _v4;
+  String? _v4Error;
+  _Router? _router;
+  bool _loading = true;
+  int _run = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _run++;
+    _target.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final run = ++_run;
+    setState(() {
+      _loading = true;
+      _v4 = null;
+      _v4Error = null;
+      _router = null;
+    });
+    final e = widget.engine;
+    final v4 = e
+        .publicIp(ipv6: false)
+        .then<void>(
+          (v) => _v4 = v,
+          onError: (Object err) => _v4Error = errorText(err),
+        );
+    final hop = e.traceHop('1.1.1.1', ttl: 1, firstSeq: 0xf100).then<void>((
+      h,
+    ) async {
+      final ip = h.responders.firstOrNull;
+      final info = ip == null ? null : await e.hopInfo(ip);
+      _router = (ip: ip, ms: h.avgMs, info: info);
+    }, onError: (Object _) => _router = (ip: null, ms: null, info: null));
+    await Future.wait([v4, hop]);
+    if (mounted && run == _run) setState(() => _loading = false);
+  }
+
+  void _open([String? text]) {
+    final q = (text ?? _target.text).trim();
+    if (q.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (RegExp(r'^AS\d+$', caseSensitive: false).hasMatch(q)) {
+      pushPage(
+        context,
+        title: q,
+        builder: (_) => LookupScreen(
+          engine: widget.engine,
+          initialQuery: q.toUpperCase(),
+          initialMode: LookupMode.whois,
+          autoRun: true,
+        ),
+      );
+      return;
+    }
+    openTarget(context, engine: widget.engine, host: q);
+  }
+
+  String? _ms(double? v) =>
+      v == null ? null : '${v.toStringAsFixed(v < 10 ? 1 : 0)} ms';
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.engine;
+    final v4 = _v4;
+    final asn = v4?.asn;
+    final router = _router;
+    final routerIp = router?.ip;
+
+    return AdaptivePage(
+      title: 'HopLens',
+      actions: [
+        AdaptiveAction(
+          label: 'Refresh',
+          icon: Icons.refresh,
+          cupertinoIcon: CupertinoIcons.arrow_clockwise,
+          onPressed: _loading ? null : _refresh,
+        ),
+      ],
+      children: [
+        AdaptiveTextField(
+          controller: _target,
+          label: 'Host, IP address or AS number',
+          prefix: const AdaptiveIcon(Icons.search, CupertinoIcons.search),
+          onSubmitted: _open,
+        ),
+        const SizedBox(height: 16),
+        AdaptiveSection(
+          header: 'This network',
+          children: [
+            AdaptiveTile(
+              icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),
+              title: 'Public IPv4',
+              subtitle: v4 != null
+                  ? [
+                      v4.ip,
+                      if (asn != null)
+                        'AS${asn.asn}${asn.asName == null ? '' : ' ${asn.asName}'}',
+                    ].join(' · ')
+                  : _loading
+                  ? 'Detecting…'
+                  : (_v4Error ?? 'Unavailable'),
+              trailing: _loading && v4 == null ? const AdaptiveSpinner() : null,
+              onTap: v4 == null
+                  ? null
+                  : () => openTarget(
+                      context,
+                      engine: e,
+                      host: v4.ip,
+                      tool: TargetTool.info,
+                    ),
+            ),
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.router_outlined,
+                CupertinoIcons.wifi,
+              ),
+              title: 'Router',
+              subtitle: routerIp != null
+                  ? [
+                      routerIp,
+                      if (router?.info?.hostname != null)
+                        router!.info!.hostname!,
+                    ].join(' · ')
+                  : router == null
+                  ? 'Probing the first hop…'
+                  : 'Does not answer ICMP',
+              trailing: router == null
+                  ? const AdaptiveSpinner()
+                  : _ms(router.ms) == null
+                  ? null
+                  : Text(
+                      _ms(router.ms)!,
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+              onTap: routerIp == null
+                  ? null
+                  : () => showHopActions(
+                      context,
+                      engine: e,
+                      ttl: 1,
+                      ip: routerIp,
+                      info: router?.info,
+                    ),
+            ),
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.lan_outlined,
+                CupertinoIcons.info_circle,
+              ),
+              title: 'Network details',
+              subtitle: 'IPv6, interfaces, first hop',
+              onTap: () => pushPage(
+                context,
+                title: 'Network info',
+                builder: (_) => NetworkInfoScreen(engine: e),
+              ),
+            ),
+          ],
+        ),
+        AdaptiveSection(
+          header: 'Quick checks',
+          footer: 'Tap a hop in any trace for ping, monitoring and WHOIS.',
+          children: [
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.network_ping,
+                CupertinoIcons.waveform_path,
+              ),
+              title: 'Ping the router',
+              subtitle: routerIp ?? 'Waiting for the first hop',
+              onTap: routerIp == null
+                  ? null
+                  : () => openTarget(
+                      context,
+                      engine: e,
+                      host: routerIp,
+                      tool: TargetTool.ping,
+                    ),
+            ),
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.alt_route,
+                CupertinoIcons.arrow_branch,
+              ),
+              title: 'Trace to 1.1.1.1',
+              subtitle: 'Cloudflare DNS',
+              onTap: () => openTarget(context, engine: e, host: '1.1.1.1'),
+            ),
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.timeline,
+                CupertinoIcons.chart_bar_alt_fill,
+              ),
+              title: 'Monitor path to 8.8.8.8',
+              subtitle: 'Google DNS',
+              onTap: () => openTarget(
+                context,
+                engine: e,
+                host: '8.8.8.8',
+                tool: TargetTool.monitor,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// A diagnostic tool on the Tools tab.
+class Tool {
+  // Only shipped tools are listed: no "coming soon" placeholders (App Store
+  // review rejects apps that advertise unavailable features).
+  const Tool(
+    this.title,
+    this.subtitle,
+    this.icon,
+    this.cupertinoIcon, {
+    required this.open,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final IconData cupertinoIcon;
+
+  /// Builds the tool's screen.
+  final Widget Function(NetEngine engine) open;
+}
+
+final tools = <Tool>[
+  Tool(
+    'Network info',
+    'Public IP, interfaces, first hop',
+    Icons.public,
+    CupertinoIcons.globe,
+    open: (engine) => NetworkInfoScreen(engine: engine),
+  ),
+  Tool(
+    'Ping',
+    'Latency and loss to a host',
+    Icons.network_ping,
+    CupertinoIcons.waveform_path,
+    open: (engine) => PingScreen(engine: engine),
+  ),
+  Tool(
+    'Traceroute',
+    'Every hop on the path',
+    Icons.alt_route,
+    CupertinoIcons.arrow_branch,
+    open: (engine) => TracerouteScreen(engine: engine),
+  ),
+  Tool(
+    'DNS / WHOIS / ASN',
+    'Records, owners, prefixes',
+    Icons.dns,
+    CupertinoIcons.book,
+    open: (engine) => LookupScreen(engine: engine),
+  ),
+  Tool(
+    'Path monitor',
+    'Continuous per-hop latency and loss',
+    Icons.timeline,
+    CupertinoIcons.chart_bar_alt_fill,
+    open: (engine) => PathMonitorScreen(engine: engine),
+  ),
+  Tool(
+    'Bandwidth',
+    'TCP/UDP/QUIC test to an xfr server',
+    Icons.speed,
+    CupertinoIcons.speedometer,
+    open: (engine) => BandwidthScreen(engine: engine),
+  ),
+];
+
+class ToolsScreen extends StatelessWidget {
+  const ToolsScreen({super.key, required this.engine});
+
+  final NetEngine engine;
+
+  @override
+  Widget build(BuildContext context) {
+    return AdaptivePage(
+      title: 'Tools',
+      children: [
+        AdaptiveSection(
+          children: [
+            for (final t in tools)
+              AdaptiveTile(
+                icon: AdaptiveIcon(t.icon, t.cupertinoIcon),
+                title: t.title,
+                subtitle: t.subtitle,
+                onTap: () => pushPage(
+                  context,
+                  title: t.title,
+                  builder: (_) => t.open(engine),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

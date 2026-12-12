@@ -1,23 +1,27 @@
-// Renders the README screenshots into docs/screenshots/.
+// Renders the README screenshots into docs/screenshots/{android,ios}/.
 //
 // Not part of the regular test run (lives outside test/). Regenerate with:
 //   cd app && flutter test screenshots --update-goldens
 //
-// Uses the real Roboto and Material Icons fonts shipped with the Flutter SDK,
-// so the images look like the app instead of the blocky test font. Network
-// results come from FakeNetEngine, so the images are deterministic.
+// Every screen is rendered twice: Android (Material 3, Roboto) and iOS (HIG,
+// Cupertino widgets). Real fonts are loaded so the images look like the app
+// instead of the blocky test font: Roboto and Material Icons from the Flutter
+// SDK, CupertinoIcons from its package, and Inter (if installed, else Roboto)
+// standing in for SF Pro, which cannot be redistributed. Network results come
+// from FakeNetEngine, so the images are deterministic.
 
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:hoplens/main.dart';
 import 'package:hoplens/bandwidth/bandwidth_screen.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/netinfo/network_info_screen.dart';
 import 'package:hoplens/ping/ping_screen.dart';
-import 'package:hoplens/trace/traceroute_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test/fake_net_engine.dart';
@@ -25,168 +29,166 @@ import '../test/fake_net_engine.dart';
 const _logicalSize = Size(390, 844); // iPhone 15-class viewport
 const _pixelRatio = 2.0;
 
-Future<void> _loadFont(String family, List<String> files) async {
-  final fonts =
-      '${Platform.environment['FLUTTER_ROOT']}'
-      '/bin/cache/artifacts/material_fonts';
+Future<void> _loadFont(String family, List<String> paths) async {
   final loader = FontLoader(family);
-  for (final f in files) {
-    final bytes = File('$fonts/$f').readAsBytesSync();
+  for (final p in paths) {
+    final bytes = File(p).readAsBytesSync();
     loader.addFont(Future.value(ByteData.view(bytes.buffer)));
   }
   await loader.load();
 }
 
-Future<void> _shoot(WidgetTester tester, HopLensApp app, String name) async {
+String get _sdkFonts =>
+    '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts';
+
+Future<void> _loadFonts() async {
+  final roboto = [
+    for (final w in ['Regular', 'Medium', 'Bold']) '$_sdkFonts/Roboto-$w.ttf',
+  ];
+  await _loadFont('Roboto', roboto);
+  await _loadFont('MaterialIcons', ['$_sdkFonts/MaterialIcons-Regular.otf']);
+
+  const inter = '/usr/share/fonts/opentype/inter';
+  final hasInter = File('$inter/Inter-Regular.otf').existsSync();
+  List<String> sf(String face) => hasInter
+      ? [
+          for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold'])
+            '$inter/$face-$w.otf',
+        ]
+      : roboto;
+  await _loadFont('CupertinoSystemText', sf('Inter'));
+  await _loadFont('CupertinoSystemDisplay', sf('InterDisplay'));
+
+  // The package's location, from the resolved package config.
+  final config = File('.dart_tool/package_config.json');
+  final packages =
+      (jsonDecode(config.readAsStringSync()) as Map)['packages'] as List;
+  final icons = packages.cast<Map>().firstWhere(
+    (p) => p['name'] == 'cupertino_icons',
+  );
+  final root = config.absolute.uri.resolve(icons['rootUri'] as String);
+  await _loadFont('packages/cupertino_icons/CupertinoIcons', [
+    '${root.toFilePath()}/assets/CupertinoIcons.ttf',
+  ]);
+}
+
+Future<void> _shoot(
+  WidgetTester tester,
+  HopLensApp app,
+  String path, {
+  Future<void> Function(WidgetTester tester)? steps,
+}) async {
   tester.view.physicalSize = _logicalSize * _pixelRatio;
   tester.view.devicePixelRatio = _pixelRatio;
   addTearDown(tester.view.reset);
 
   await tester.pumpWidget(app);
   await tester.pumpAndSettle();
+  if (steps != null) await steps(tester);
   await expectLater(
     find.byType(HopLensApp),
-    matchesGoldenFile('../../docs/screenshots/$name.png'),
+    matchesGoldenFile('../../docs/screenshots/$path.png'),
   );
 }
 
 void main() {
-  setUpAll(() async {
-    await _loadFont('Roboto', [
-      'Roboto-Regular.ttf',
-      'Roboto-Medium.ttf',
-      'Roboto-Bold.ttf',
-    ]);
-    await _loadFont('MaterialIcons', ['MaterialIcons-Regular.otf']);
-  });
+  setUpAll(_loadFonts);
 
   final engine = FakeNetEngine(lossEvery: 23);
 
-  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets('home screen (${mode.name})', (tester) async {
-      await _shoot(
-        tester,
-        HopLensApp(engine: engine, themeMode: mode),
-        'home-${mode.name}',
-      );
-    });
+  /// Overview → type a target → Go: the target screen traces it.
+  Future<void> openTarget(WidgetTester tester) async {
+    await tester.enterText(find.byType(EditableText), '1.1.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+  }
 
-    testWidgets('ping screen (${mode.name})', (tester) async {
-      const ip = '1.1.1.1';
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: PingScreen(
-            engine: engine,
-            initialHost: ip,
-            initialResults: [
-              for (var seq = 1; seq <= 48; seq++)
-                FakeNetEngine.sample(ip, seq, lossEvery: 23),
-            ],
-          ),
-        ),
-        'ping-${mode.name}',
-      );
-    });
+  final shots = <String, (Widget? home, Future<void> Function(WidgetTester)?)>{
+    'overview': (null, null),
+    'target-trace': (null, openTarget),
+    'hop-actions': (
+      null,
+      (tester) async {
+        await openTarget(tester);
+        await tester.tap(find.text('198.51.100.17'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    'ping': (
+      PingScreen(
+        engine: engine,
+        initialHost: '1.1.1.1',
+        initialResults: [
+          for (var seq = 1; seq <= 48; seq++)
+            FakeNetEngine.sample('1.1.1.1', seq, lossEvery: 23),
+        ],
+      ),
+      null,
+    ),
+    'monitor': (
+      PathMonitorScreen(
+        engine: engine,
+        initialSnapshot: FakeNetEngine.monitorSnapshot('1.1.1.1', 48),
+      ),
+      null,
+    ),
+    'bandwidth': (
+      BandwidthScreen(
+        engine: engine,
+        initialServer: 'nas.lan',
+        initialSamples: FakeNetEngine.bandwidthSamples(10),
+        initialResult: FakeNetEngine.bandwidthSummary(10),
+      ),
+      null,
+    ),
+    'netinfo': (NetworkInfoScreen(engine: engine), null),
+    'lookup-dns': (
+      LookupScreen(
+        engine: engine,
+        initialQuery: 'cloudflare.com',
+        initialType: 'NS',
+        autoRun: true,
+      ),
+      null,
+    ),
+    'lookup-asn': (
+      LookupScreen(
+        engine: engine,
+        initialQuery: '1.1.1.1',
+        initialMode: LookupMode.asn,
+        autoRun: true,
+      ),
+      null,
+    ),
+  };
 
-    testWidgets('traceroute screen (${mode.name})', (tester) async {
-      const ip = '1.1.1.1';
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: TracerouteScreen(
-            engine: engine,
-            initialHost: ip,
-            initialHops: [
-              for (var ttl = 1; ttl <= 7; ttl++)
-                FakeNetEngine.hop(ip, ttl, firstSeq: ttl * 3 - 2),
-            ],
-          ),
-        ),
-        'traceroute-${mode.name}',
-      );
-    });
-
-    testWidgets('bandwidth (${mode.name})', (tester) async {
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: BandwidthScreen(
-            engine: engine,
-            initialServer: 'nas.lan',
-            initialSamples: FakeNetEngine.bandwidthSamples(10),
-            initialResult: FakeNetEngine.bandwidthSummary(10),
-          ),
-        ),
-        'bandwidth-${mode.name}',
-      );
-    });
-
-    testWidgets('path monitor (${mode.name})', (tester) async {
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: PathMonitorScreen(
-            engine: engine,
-            initialSnapshot: FakeNetEngine.monitorSnapshot('1.1.1.1', 48),
-          ),
-        ),
-        'monitor-${mode.name}',
-      );
-    });
-
-    testWidgets('network info (${mode.name})', (tester) async {
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: NetworkInfoScreen(engine: engine),
-        ),
-        'netinfo-${mode.name}',
-      );
-    });
-
-    testWidgets('lookup DNS (${mode.name})', (tester) async {
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: LookupScreen(
-            engine: engine,
-            initialQuery: 'cloudflare.com',
-            initialType: 'NS',
-            autoRun: true,
-          ),
-        ),
-        'lookup-dns-${mode.name}',
-      );
-    });
-
-    testWidgets('lookup ASN (${mode.name})', (tester) async {
-      await _shoot(
-        tester,
-        HopLensApp(
-          engine: engine,
-          themeMode: mode,
-          home: LookupScreen(
-            engine: engine,
-            initialQuery: '1.1.1.1',
-            initialMode: LookupMode.asn,
-            autoRun: true,
-          ),
-        ),
-        'lookup-asn-${mode.name}',
-      );
-    });
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    final dir = platform == TargetPlatform.iOS ? 'ios' : 'android';
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      for (final MapEntry(key: name, value: (home, steps)) in shots.entries) {
+        testWidgets('$dir $name (${mode.name})', (tester) async {
+          // Cupertino widgets read the platform from the theme, but text
+          // selection and scroll physics read the global default.
+          debugDefaultTargetPlatformOverride = platform;
+          // flutter_test draws elevation as a black outline; real shadows here.
+          debugDisableShadows = false;
+          addTearDown(() {
+            debugDefaultTargetPlatformOverride = null;
+            debugDisableShadows = true;
+          });
+          await _shoot(
+            tester,
+            HopLensApp(
+              engine: engine,
+              themeMode: mode,
+              platform: platform,
+              home: home,
+            ),
+            '$dir/$name-${mode.name}',
+            steps: steps,
+          );
+        });
+      }
+    }
   }
 }
