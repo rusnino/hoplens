@@ -8,6 +8,18 @@
 #
 #   fd99:1::2 ── fd99:1::1 r1 fd99:2::1 ── fd99:2::2 r2 fd99:3::1 ── fd99:3::2
 #
+# The r1 ── r2 link has an MTU of 1400 (path MTU tests); the others 1500.
+#
+# Load balancing (Paris / multipath tests): the server also has 10.99.6.1
+# (fd99:6::1), reached through r2 or through a second router r2b:
+#
+#   hl-r1 10.99.4.1 ── 10.99.4.2 hl-r2b 10.99.5.1 ── 10.99.5.2 hl-server
+#         fd99:4::1 ── fd99:4::2        fd99:5::1 ── fd99:5::2
+#
+# r1 picks the path per flow with nftables, by the ICMP checksum, like routers
+# that hash the first 4 bytes of the transport header (Linux's own multipath
+# hash ignores ICMP fields, so plain ECMP routes would not spread the probes).
+#
 # Usage (root):  netns-topology.sh up | down
 # Then run tests inside the client namespace, e.g.:
 #   ip netns exec hl-client env HOPLENS_NETNS=1 cargo test -p hoplens-probe --test netns
@@ -16,14 +28,14 @@ set -euo pipefail
 ns() { ip netns exec "$1" "${@:2}"; }
 
 down() {
-  for n in hl-client hl-r1 hl-r2 hl-server; do
+  for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
     ip netns del "$n" 2>/dev/null || true
   done
 }
 
 up() {
   down
-  for n in hl-client hl-r1 hl-r2 hl-server; do
+  for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
     ip netns add "$n"
     if [ -d /proc/sys/net/ipv6 ]; then
       # No duplicate address detection: link-local addresses stay
@@ -38,6 +50,8 @@ up() {
   ip link add c0 netns hl-client type veth peer name r1a netns hl-r1
   ip link add r1b netns hl-r1 type veth peer name r2a netns hl-r2
   ip link add r2b netns hl-r2 type veth peer name s0 netns hl-server
+  ip link add r1c netns hl-r1 type veth peer name r3a netns hl-r2b
+  ip link add r3b netns hl-r2b type veth peer name s1 netns hl-server
 
   ns hl-client ip addr add 10.99.1.2/24 dev c0
   ns hl-r1 ip addr add 10.99.1.1/24 dev r1a
@@ -45,6 +59,17 @@ up() {
   ns hl-r2 ip addr add 10.99.2.2/24 dev r2a
   ns hl-r2 ip addr add 10.99.3.1/24 dev r2b
   ns hl-server ip addr add 10.99.3.2/24 dev s0
+  ns hl-r1 ip addr add 10.99.4.1/24 dev r1c
+  ns hl-r2b ip addr add 10.99.4.2/24 dev r3a
+  ns hl-r2b ip addr add 10.99.5.1/24 dev r3b
+  ns hl-server ip addr add 10.99.5.2/24 dev s1
+  ns hl-server ip addr add 10.99.6.1/32 dev lo
+  # Probes arrive through r2b but the server answers through r2: no reverse
+  # path filter (Ubuntu's loose mode would pass too, strict mode would not).
+  ns hl-server sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.s1.rp_filter=0
+
+  ns hl-r1 ip link set r1b mtu 1400
+  ns hl-r2 ip link set r2a mtu 1400
 
   ns hl-client ip link set c0 up
   ns hl-r1 ip link set r1a up
@@ -52,13 +77,24 @@ up() {
   ns hl-r2 ip link set r2a up
   ns hl-r2 ip link set r2b up
   ns hl-server ip link set s0 up
+  ns hl-r1 ip link set r1c up
+  ns hl-r2b ip link set r3a up
+  ns hl-r2b ip link set r3b up
+  ns hl-server ip link set s1 up
 
   ns hl-client ip route add default via 10.99.1.1
   ns hl-r1 ip route add 10.99.3.0/24 via 10.99.2.2
   ns hl-r2 ip route add default via 10.99.2.1
   ns hl-server ip route add default via 10.99.3.1
+  # 10.99.6.1: via r2 by default, via r2b for flows that nftables marks.
+  ns hl-r1 ip route add 10.99.6.0/24 via 10.99.2.2
+  ns hl-r1 ip route add 10.99.6.0/24 via 10.99.4.2 table 100
+  ns hl-r1 ip rule add fwmark 1 table 100
+  ns hl-r2 ip route add 10.99.6.0/24 via 10.99.3.2
+  ns hl-r2b ip route add default via 10.99.4.1
+  ns hl-r2b ip route add 10.99.6.0/24 via 10.99.5.2
 
-  for r in hl-r1 hl-r2; do
+  for r in hl-r1 hl-r2 hl-r2b; do
     ns "$r" sysctl -qw net.ipv4.ip_forward=1
     ns "$r" sysctl -qw net.ipv4.icmp_ratelimit=0
     # Global ICMP budget (randomised initial credit on newer kernels): raise it
@@ -75,24 +111,46 @@ up() {
     a6 hl-r2 fd99:2::2/64 r2a
     a6 hl-r2 fd99:3::1/64 r2b
     a6 hl-server fd99:3::2/64 s0
+    a6 hl-r1 fd99:4::1/64 r1c
+    a6 hl-r2b fd99:4::2/64 r3a
+    a6 hl-r2b fd99:5::1/64 r3b
+    a6 hl-server fd99:5::2/64 s1
+    ns hl-server ip -6 addr add fd99:6::1/128 dev lo
     ns hl-client ip -6 route add default via fd99:1::1
     ns hl-r1 ip -6 route add fd99:3::/64 via fd99:2::2
     ns hl-r2 ip -6 route add default via fd99:2::1
     ns hl-server ip -6 route add default via fd99:3::1
-    for r in hl-r1 hl-r2; do
+    ns hl-r1 ip -6 route add fd99:6::/64 via fd99:2::2
+    ns hl-r1 ip -6 route add fd99:6::/64 via fd99:4::2 table 100
+    ns hl-r1 ip -6 rule add fwmark 1 table 100
+    ns hl-r2 ip -6 route add fd99:6::/64 via fd99:3::2
+    ns hl-r2b ip -6 route add default via fd99:4::1
+    ns hl-r2b ip -6 route add fd99:6::/64 via fd99:5::2
+    for r in hl-r1 hl-r2 hl-r2b; do
       ns "$r" sysctl -qw net.ipv6.conf.all.forwarding=1
       ns "$r" sysctl -qw net.ipv6.icmp.ratelimit=0
     done
     # Wait until every IPv6 address (link-local included) is usable.
     for _ in $(seq 50); do
       busy=0
-      for n in hl-client hl-r1 hl-r2 hl-server; do
+      for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
         [ -z "$(ns "$n" ip -6 addr show tentative)" ] || busy=1
       done
       [ "$busy" = 0 ] && break
       sleep 0.1
     done
   fi
+
+  # Per-flow load balancer on r1 (see the top of this file).
+  rules='ip daddr 10.99.6.0/24 ip protocol icmp @th,16,16 & 1 == 1 meta mark set 1'
+  family=ip
+  if [ -d /proc/sys/net/ipv6 ]; then
+    family=inet
+    rules="$rules
+    ip6 daddr fd99:6::/64 meta l4proto ipv6-icmp @th,16,16 & 1 == 1 meta mark set 1"
+  fi
+  printf 'table %s hl_lb {\n  chain pre {\n    type filter hook prerouting priority mangle; policy accept;\n    %s\n  }\n}\n' \
+    "$family" "$rules" | ns hl-r1 nft -f -
 
   # Unprivileged ping sockets for every group, like Android allows apps
   # (the same range also covers ICMPv6 ping sockets).

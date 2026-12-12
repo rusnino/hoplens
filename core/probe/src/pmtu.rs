@@ -1,0 +1,612 @@
+//! Path MTU discovery without raw sockets: Echo Requests of growing size with
+//! the Don't Fragment bit set, sent from the same ICMP datagram socket as
+//! ping.
+//!
+//! - Linux / Android: `IP_MTU_DISCOVER = IP_PMTUDISC_PROBE` (DF set, the
+//!   kernel's cached path MTU ignored, so larger sizes can be retried);
+//!   "Fragmentation Needed" / "Packet Too Big" arrive on the error queue with
+//!   the next-hop MTU in `ee_info`.
+//! - iOS / macOS: `IP_DONTFRAG` / `IPV6_DONTFRAG`; the ICMP error is delivered
+//!   to the socket, the MTU is in its header.
+//!
+//! A router that drops large packets without reporting it (filtered ICMP) is
+//! a PMTU "black hole": the size limit is still found, by timeouts, and
+//! flagged as such. See docs/probing.md.
+
+use std::io;
+use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::time::{Duration, Instant};
+
+use crate::{
+    checksum, open, strip_ipv4_header, strip_ipv6_header, ICMP6_ECHO_REPLY, ICMP6_ECHO_REQUEST,
+    ICMP_DEST_UNREACHABLE, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, IPV6_HEADER_LEN, PAYLOAD,
+};
+
+const ICMP_FRAG_NEEDED: u8 = 4;
+const ICMP6_PACKET_TOO_BIG: u8 = 2;
+const IPV4_HEADER_LEN: usize = 20;
+const ICMP_HEADER_LEN: usize = 8;
+
+/// Common link MTUs, largest first (RFC 1191 plateaus plus today's tunnels:
+/// PPPoE 1492, WireGuard 1420, IPv6 minimum 1280).
+const PLATEAUS: [u16; 14] = [
+    1500, 1492, 1480, 1472, 1460, 1440, 1420, 1400, 1380, 1340, 1300, 1280, 1006, 576,
+];
+
+/// Path MTU discovery settings.
+#[derive(Debug, Clone)]
+pub struct PmtuOptions {
+    /// Largest packet size tried, in bytes (IP header included).
+    pub max: u16,
+    /// Wait for each probe.
+    pub timeout: Duration,
+    /// Attempts per size before a silent size counts as too big.
+    pub tries: u8,
+    /// Upper bound on probes sent in total.
+    pub max_probes: u8,
+}
+
+impl Default for PmtuOptions {
+    fn default() -> Self {
+        Self {
+            max: 1500,
+            timeout: Duration::from_secs(1),
+            tries: 2,
+            max_probes: 24,
+        }
+    }
+}
+
+/// What happened to one probe size.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PmtuOutcome {
+    /// The target answered: the size fits the whole path.
+    Reply { rtt: Duration },
+    /// A router reported "Fragmentation Needed" / "Packet Too Big".
+    TooBig { from: IpAddr, mtu: Option<u16> },
+    /// The device itself refused the size (larger than its own link).
+    LocalTooBig,
+    /// No answer within the timeout, on every try.
+    Timeout,
+    /// Another ICMP error (e.g. unreachable) — the search stops.
+    Unreachable { from: IpAddr, code: u8 },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PmtuProbe {
+    /// Packet size in bytes, IP header included.
+    pub size: u16,
+    pub outcome: PmtuOutcome,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PmtuResult {
+    /// Largest packet size (bytes, IP header included) that reached the
+    /// target. `None` when the target does not answer pings at all.
+    pub mtu: Option<u16>,
+    /// `mtu` is exact: one byte more is known not to pass (or `mtu` is the
+    /// largest size tried).
+    pub exact: bool,
+    /// Router that reported a smaller MTU, and the MTU it reported.
+    pub reported_by: Option<IpAddr>,
+    pub reported_mtu: Option<u16>,
+    /// Larger packets vanished without any ICMP error: a PMTU black hole.
+    pub black_hole: bool,
+    /// The device's own link refused larger sizes.
+    pub local_limit: bool,
+    /// Every probe, in the order sent.
+    pub probes: Vec<PmtuProbe>,
+}
+
+/// Find the largest packet that reaches `target` without fragmentation.
+pub fn path_mtu(target: IpAddr, opts: &PmtuOptions) -> io::Result<PmtuResult> {
+    let v6 = target.is_ipv6();
+    let sock = open(v6, None)?;
+    set_dont_fragment(&sock, v6)?;
+    let header = if v6 { IPV6_HEADER_LEN } else { IPV4_HEADER_LEN } + ICMP_HEADER_LEN;
+    let smallest = (header + PAYLOAD.len()) as u16;
+
+    let mut search = Search::new(opts.max.max(smallest));
+    let mut result = PmtuResult::default();
+    let mut seq: u16 = 0x5000;
+    let mut size = Some(smallest);
+    while let Some(s) = size {
+        if result.probes.len() >= usize::from(opts.max_probes) {
+            break;
+        }
+        let mut outcome = PmtuOutcome::Timeout;
+        for _ in 0..opts.tries.max(1) {
+            seq = seq.wrapping_add(1);
+            outcome = probe(&sock, target, v6, s, seq, opts.timeout)?;
+            if outcome != PmtuOutcome::Timeout {
+                break;
+            }
+        }
+        result.probes.push(PmtuProbe {
+            size: s,
+            outcome: outcome.clone(),
+        });
+        match outcome {
+            PmtuOutcome::Reply { .. } => search.fits(s),
+            PmtuOutcome::TooBig { from, mtu } => {
+                result.reported_by.get_or_insert(from);
+                if let Some(m) = mtu {
+                    result.reported_mtu = Some(result.reported_mtu.map_or(m, |r| r.min(m)));
+                }
+                search.too_big(s, mtu);
+            }
+            PmtuOutcome::LocalTooBig => {
+                result.local_limit = true;
+                search.too_big(s, None);
+            }
+            PmtuOutcome::Timeout if s == smallest => return Ok(result),
+            PmtuOutcome::Timeout => search.silent(s),
+            PmtuOutcome::Unreachable { .. } => return Ok(result),
+        }
+        size = search.next();
+    }
+    result.mtu = search.good;
+    result.exact = search.exact();
+    result.black_hole = search.black_hole && search.good.is_some();
+    Ok(result)
+}
+
+/// The size search, without sockets: plateaus first, a reported MTU as soon
+/// as one arrives, then bisection down to the byte.
+#[derive(Debug)]
+pub(crate) struct Search {
+    max: u16,
+    /// Largest size known to pass.
+    pub(crate) good: Option<u16>,
+    /// Smallest size known not to pass.
+    bad: Option<u16>,
+    hint: Option<u16>,
+    /// The current `bad` comes from silence, not from an ICMP error.
+    pub(crate) black_hole: bool,
+    tried_max: bool,
+}
+
+impl Search {
+    pub(crate) fn new(max: u16) -> Self {
+        Self {
+            max,
+            good: None,
+            bad: None,
+            hint: None,
+            black_hole: false,
+            tried_max: false,
+        }
+    }
+
+    pub(crate) fn fits(&mut self, size: u16) {
+        self.good = Some(self.good.map_or(size, |g| g.max(size)));
+    }
+
+    pub(crate) fn too_big(&mut self, size: u16, mtu: Option<u16>) {
+        if self.bad.is_none_or(|b| size < b) {
+            self.bad = Some(size);
+            self.black_hole = false;
+        }
+        // A reported MTU is authoritative for that link: sizes above it fail.
+        if let Some(m) = mtu.filter(|&m| m < size) {
+            self.hint = Some(m);
+            if self.bad.is_none_or(|b| m < b) {
+                self.bad = Some(m + 1);
+            }
+        }
+    }
+
+    pub(crate) fn silent(&mut self, size: u16) {
+        if self.bad.is_none_or(|b| size < b) {
+            self.bad = Some(size);
+            self.black_hole = true;
+        }
+    }
+
+    pub(crate) fn exact(&self) -> bool {
+        match (self.good, self.bad) {
+            (Some(g), Some(b)) => g + 1 >= b,
+            (Some(g), None) => g >= self.max,
+            _ => false,
+        }
+    }
+
+    /// Next size to try, or `None` when the answer is known.
+    pub(crate) fn next(&mut self) -> Option<u16> {
+        let good = self.good?;
+        if self.exact() {
+            return None;
+        }
+        if !self.tried_max {
+            self.tried_max = true;
+            return Some(self.max);
+        }
+        let bad = self.bad.unwrap_or(self.max + 1);
+        let open = |s: u16| s > good && s < bad;
+        if let Some(h) = self.hint.take().filter(|&h| open(h)) {
+            return Some(h);
+        }
+        if let Some(&p) = PLATEAUS.iter().find(|&&p| open(p)) {
+            return Some(p);
+        }
+        Some(good + (bad - good) / 2)
+    }
+}
+
+fn set_dont_fragment(sock: &UdpSocket, v6: bool) -> io::Result<()> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    let (level, name, value) = if v6 {
+        (
+            libc::IPPROTO_IPV6,
+            libc::IPV6_MTU_DISCOVER,
+            libc::IPV6_PMTUDISC_PROBE,
+        )
+    } else {
+        (
+            libc::IPPROTO_IP,
+            libc::IP_MTU_DISCOVER,
+            libc::IP_PMTUDISC_PROBE,
+        )
+    };
+    #[cfg(target_vendor = "apple")]
+    let (level, name, value) = if v6 {
+        (libc::IPPROTO_IPV6, libc::IPV6_DONTFRAG, 1)
+    } else {
+        (libc::IPPROTO_IP, libc::IP_DONTFRAG, 1)
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+    {
+        let _ = (sock, v6);
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "path MTU discovery is not supported on this platform",
+        ));
+    }
+    #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
+    {
+        use std::os::fd::AsRawFd;
+        let value: libc::c_int = value;
+        // SAFETY: valid fd; pointer and length describe a live c_int.
+        let rc = unsafe {
+            libc::setsockopt(
+                sock.as_raw_fd(),
+                level,
+                name,
+                (&value as *const libc::c_int).cast(),
+                std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+            )
+        };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+}
+
+/// Echo Request of `size` bytes on the wire (IP header included).
+pub fn build_sized_echo_request(v6: bool, seq: u16, size: u16) -> Vec<u8> {
+    let header = if v6 { IPV6_HEADER_LEN } else { IPV4_HEADER_LEN };
+    let len = usize::from(size)
+        .saturating_sub(header)
+        .max(ICMP_HEADER_LEN + PAYLOAD.len());
+    let mut p = vec![0u8; len];
+    p[0] = if v6 {
+        ICMP6_ECHO_REQUEST
+    } else {
+        ICMP_ECHO_REQUEST
+    };
+    p[6..8].copy_from_slice(&seq.to_be_bytes());
+    p[8..8 + PAYLOAD.len()].copy_from_slice(PAYLOAD);
+    if !v6 {
+        // ICMPv6 sockets fill the checksum themselves (pseudo-header).
+        let c = checksum(&p);
+        p[2..4].copy_from_slice(&c.to_be_bytes());
+    }
+    p
+}
+
+/// "Fragmentation Needed" (ICMPv4 3/4) or "Packet Too Big" (ICMPv6 2) for
+/// our probe `seq`, with the next-hop MTU when the router sent one.
+pub fn parse_too_big(buf: &[u8], v6: bool, seq: u16) -> Option<Option<u16>> {
+    if v6 {
+        let icmp = strip_ipv6_header(buf)?;
+        if icmp.len() < ICMP_HEADER_LEN + IPV6_HEADER_LEN + ICMP_HEADER_LEN
+            || icmp[0] != ICMP6_PACKET_TOO_BIG
+        {
+            return None;
+        }
+        let probe = &icmp[ICMP_HEADER_LEN + IPV6_HEADER_LEN..];
+        let ours =
+            probe[0] == ICMP6_ECHO_REQUEST && u16::from_be_bytes([probe[6], probe[7]]) == seq;
+        let mtu = u32::from_be_bytes([icmp[4], icmp[5], icmp[6], icmp[7]]);
+        ours.then(|| u16::try_from(mtu).ok().filter(|&m| m > 0))
+    } else {
+        let icmp = strip_ipv4_header(buf)?;
+        if icmp.len() < ICMP_HEADER_LEN
+            || icmp[0] != ICMP_DEST_UNREACHABLE
+            || icmp[1] != ICMP_FRAG_NEEDED
+        {
+            return None;
+        }
+        let inner = strip_ipv4_header(&icmp[ICMP_HEADER_LEN..])?;
+        let ours = inner.len() >= ICMP_HEADER_LEN
+            && inner[0] == ICMP_ECHO_REQUEST
+            && u16::from_be_bytes([inner[6], inner[7]]) == seq;
+        let mtu = u16::from_be_bytes([icmp[6], icmp[7]]);
+        ours.then_some((mtu > 0).then_some(mtu))
+    }
+}
+
+fn probe(
+    sock: &UdpSocket,
+    target: IpAddr,
+    v6: bool,
+    size: u16,
+    seq: u16,
+    timeout: Duration,
+) -> io::Result<PmtuOutcome> {
+    let packet = build_sized_echo_request(v6, seq, size);
+    let started = Instant::now();
+    match sock.send_to(&packet, SocketAddr::new(target, 0)) {
+        Ok(_) => {}
+        Err(e) if is_too_big(&e) => return Ok(PmtuOutcome::LocalTooBig),
+        Err(e) => return Err(e),
+    }
+    wait(sock, v6, seq, started, timeout)
+}
+
+fn is_too_big(e: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        e.raw_os_error() == Some(libc::EMSGSIZE)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = e;
+        false
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn wait(
+    sock: &UdpSocket,
+    v6: bool,
+    seq: u16,
+    started: Instant,
+    timeout: Duration,
+) -> io::Result<PmtuOutcome> {
+    use crate::errqueue;
+    use std::os::fd::AsRawFd;
+    let fd = sock.as_raw_fd();
+    let mut buf = [0u8; 2048];
+    let (too_big, unreachable, time_exceeded) = if v6 {
+        (
+            ICMP6_PACKET_TOO_BIG,
+            crate::ICMP6_DEST_UNREACHABLE,
+            crate::ICMP6_TIME_EXCEEDED,
+        )
+    } else {
+        (
+            ICMP_DEST_UNREACHABLE,
+            ICMP_DEST_UNREACHABLE,
+            crate::ICMP_TIME_EXCEEDED,
+        )
+    };
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            return Ok(PmtuOutcome::Timeout);
+        }
+        let ready = errqueue::wait(fd, timeout - elapsed)?;
+        if ready.error {
+            while let Some(err) = errqueue::recv(fd)? {
+                if err.seq != Some(seq) {
+                    continue;
+                }
+                let Some(from) = err.offender else { continue };
+                let frag_needed = !v6 && err.icmp_code == ICMP_FRAG_NEEDED;
+                if err.icmp_type == too_big && (v6 || frag_needed) {
+                    let mtu = u16::try_from(err.info).ok().filter(|&m| m > 0);
+                    return Ok(PmtuOutcome::TooBig { from, mtu });
+                }
+                if err.icmp_type == unreachable || err.icmp_type == time_exceeded {
+                    return Ok(PmtuOutcome::Unreachable {
+                        from,
+                        code: err.icmp_code,
+                    });
+                }
+            }
+        }
+        if ready.readable {
+            match sock.recv_from(&mut buf) {
+                Ok((n, _)) => {
+                    if is_echo_reply(&buf[..n], v6, seq) {
+                        return Ok(PmtuOutcome::Reply {
+                            rtt: started.elapsed(),
+                        });
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                // The pending ICMP error is also reported as a socket error.
+                Err(e) if is_too_big(&e) || crate::is_icmp_errno(&e) => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn wait(
+    sock: &UdpSocket,
+    v6: bool,
+    seq: u16,
+    started: Instant,
+    timeout: Duration,
+) -> io::Result<PmtuOutcome> {
+    let mut buf = [0u8; 2048];
+    loop {
+        let elapsed = started.elapsed();
+        if elapsed >= timeout {
+            return Ok(PmtuOutcome::Timeout);
+        }
+        sock.set_read_timeout(Some(timeout - elapsed))?;
+        let (n, from) = match sock.recv_from(&mut buf) {
+            Ok(v) => v,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Ok(PmtuOutcome::Timeout)
+            }
+            Err(e) => return Err(e),
+        };
+        let data = &buf[..n];
+        if is_echo_reply(data, v6, seq) {
+            return Ok(PmtuOutcome::Reply {
+                rtt: started.elapsed(),
+            });
+        }
+        if let Some(mtu) = parse_too_big(data, v6, seq) {
+            return Ok(PmtuOutcome::TooBig {
+                from: from.ip(),
+                mtu,
+            });
+        }
+        let other = if v6 {
+            crate::parse_reply_v6(data, seq)
+        } else {
+            crate::parse_reply(data, seq)
+        };
+        if let Some(crate::ReplyKind::Unreachable(code)) = other {
+            return Ok(PmtuOutcome::Unreachable {
+                from: from.ip(),
+                code,
+            });
+        }
+    }
+}
+
+fn is_echo_reply(buf: &[u8], v6: bool, seq: u16) -> bool {
+    let icmp = if v6 {
+        strip_ipv6_header(buf)
+    } else {
+        strip_ipv4_header(buf)
+    };
+    let reply = if v6 {
+        ICMP6_ECHO_REPLY
+    } else {
+        ICMP_ECHO_REPLY
+    };
+    icmp.is_some_and(|i| i.len() >= 8 && i[0] == reply && u16::from_be_bytes([i[6], i[7]]) == seq)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Drive the search against a path whose MTU is `mtu`; `icmp` says whether
+    /// routers report it. Returns (sizes tried, result).
+    fn run(mtu: u16, icmp: bool) -> (Vec<u16>, Search) {
+        let mut s = Search::new(1500);
+        let mut tried = vec![44];
+        s.fits(44);
+        while let Some(size) = s.next() {
+            tried.push(size);
+            if size <= mtu {
+                s.fits(size);
+            } else if icmp {
+                s.too_big(size, Some(mtu));
+            } else {
+                s.silent(size);
+            }
+            assert!(tried.len() < 30, "search does not converge: {tried:?}");
+        }
+        (tried, s)
+    }
+
+    #[test]
+    fn full_mtu_takes_one_probe_after_the_check() {
+        let (tried, s) = run(1500, true);
+        assert_eq!(tried, vec![44, 1500]);
+        assert_eq!(s.good, Some(1500));
+        assert!(s.exact());
+    }
+
+    #[test]
+    fn reported_mtu_is_tried_next() {
+        let (tried, s) = run(1400, true);
+        assert_eq!(tried, vec![44, 1500, 1400]);
+        assert_eq!(s.good, Some(1400));
+        assert!(s.exact() && !s.black_hole);
+    }
+
+    #[test]
+    fn odd_mtu_is_found_to_the_byte() {
+        let (_, s) = run(1433, true);
+        assert_eq!(s.good, Some(1433));
+        let (tried, s) = run(1433, false);
+        assert_eq!(s.good, Some(1433));
+        assert!(s.exact() && s.black_hole, "{tried:?}");
+    }
+
+    #[test]
+    fn black_hole_uses_plateaus_first() {
+        let (tried, s) = run(1492, false);
+        assert_eq!(tried, vec![44, 1500, 1492, 1496, 1494, 1493]);
+        assert_eq!(s.good, Some(1492));
+        assert!(s.black_hole);
+    }
+
+    fn v4_header(proto: u8) -> Vec<u8> {
+        let mut h = vec![0u8; 20];
+        h[0] = 0x45;
+        h[9] = proto;
+        h
+    }
+
+    #[test]
+    fn parses_fragmentation_needed() {
+        let probe = build_sized_echo_request(false, 77, 1500);
+        let mut icmp = vec![3, 4, 0, 0, 0, 0, 0x05, 0x78]; // next-hop MTU 1400
+        icmp.extend(v4_header(1));
+        icmp.extend_from_slice(&probe[..8]);
+        let mut packet = v4_header(1);
+        packet.extend(&icmp);
+        assert_eq!(parse_too_big(&packet, false, 77), Some(Some(1400)));
+        assert_eq!(
+            parse_too_big(&icmp, false, 77),
+            Some(Some(1400)),
+            "Linux layout"
+        );
+        assert_eq!(parse_too_big(&packet, false, 78), None, "another probe");
+    }
+
+    #[test]
+    fn parses_packet_too_big() {
+        let probe = build_sized_echo_request(true, 9, 1500);
+        let mut icmp = vec![2, 0, 0, 0, 0, 0, 0x05, 0x00]; // MTU 1280
+        let mut inner = vec![0u8; 40];
+        inner[0] = 0x60;
+        inner[6] = 58;
+        icmp.extend(inner);
+        icmp.extend_from_slice(&probe[..8]);
+        assert_eq!(parse_too_big(&icmp, true, 9), Some(Some(1280)));
+        assert_eq!(parse_too_big(&icmp, true, 10), None);
+    }
+
+    #[test]
+    fn sized_request_has_the_wire_size() {
+        assert_eq!(build_sized_echo_request(false, 1, 1500).len(), 1480);
+        assert_eq!(build_sized_echo_request(true, 1, 1500).len(), 1460);
+        let small = build_sized_echo_request(false, 1, 10);
+        assert_eq!(
+            small.len(),
+            8 + PAYLOAD.len(),
+            "never below header + marker"
+        );
+        assert_eq!(checksum(&build_sized_echo_request(false, 5, 1400)), 0);
+    }
+}

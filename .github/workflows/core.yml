@@ -94,7 +94,7 @@ jobs:
           HOPLENS_LIVE: "1"
 
   netns:
-    name: Traceroute + monitor through Linux routers (netns)
+    name: Traceroute, path MTU + monitor through Linux routers (netns)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -111,8 +111,10 @@ jobs:
             | jq -r 'select(.profile.test == true and .target.name == "netns") | .executable' \
             > "$RUNNER_TEMP/netns-bins"
           cat "$RUNNER_TEMP/netns-bins"
-      - name: Build topology client → r1 → r2 → server
-        run: sudo ./probe/tests/netns-topology.sh up
+      - name: Build topology client → r1 → r2 / r2b → server
+        run: |
+          command -v nft >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq nftables; }
+          sudo ./probe/tests/netns-topology.sh up
       - name: Run traceroute and monitor tests inside the client namespace
         run: |
           while read -r bin; do

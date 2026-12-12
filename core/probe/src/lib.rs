@@ -25,21 +25,31 @@ use socket2::{Domain, Protocol, Socket, Type};
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod errqueue;
+mod flow;
+mod pmtu;
 mod target;
 
+pub use flow::{
+    build_flow_echo_request, mda_probes_needed, probe_hop_flows, probe_hop_multipath, FlowId,
+    FlowProbe, MultipathOptions,
+};
+pub use pmtu::{
+    build_sized_echo_request, parse_too_big, path_mtu, PmtuOptions, PmtuOutcome, PmtuProbe,
+    PmtuResult,
+};
 pub use target::{is_local_network, nat64_prefix_from, resolve, synthesize_nat64};
 
-const ICMP_ECHO_REPLY: u8 = 0;
-const ICMP_DEST_UNREACHABLE: u8 = 3;
-const ICMP_ECHO_REQUEST: u8 = 8;
-const ICMP_TIME_EXCEEDED: u8 = 11;
-const ICMP6_DEST_UNREACHABLE: u8 = 1;
-const ICMP6_TIME_EXCEEDED: u8 = 3;
-const ICMP6_ECHO_REQUEST: u8 = 128;
-const ICMP6_ECHO_REPLY: u8 = 129;
-const IPV6_HEADER_LEN: usize = 40;
+pub(crate) const ICMP_ECHO_REPLY: u8 = 0;
+pub(crate) const ICMP_DEST_UNREACHABLE: u8 = 3;
+pub(crate) const ICMP_ECHO_REQUEST: u8 = 8;
+pub(crate) const ICMP_TIME_EXCEEDED: u8 = 11;
+pub(crate) const ICMP6_DEST_UNREACHABLE: u8 = 1;
+pub(crate) const ICMP6_TIME_EXCEEDED: u8 = 3;
+pub(crate) const ICMP6_ECHO_REQUEST: u8 = 128;
+pub(crate) const ICMP6_ECHO_REPLY: u8 = 129;
+pub(crate) const IPV6_HEADER_LEN: usize = 40;
 const NEXT_HEADER_ICMPV6: u8 = 58;
-const PAYLOAD: &[u8; 16] = b"hoplens-probe-v1";
+pub(crate) const PAYLOAD: &[u8; 16] = b"hoplens-probe-v1";
 
 /// What came back for one probe.
 #[derive(Debug, Clone, PartialEq)]
@@ -115,7 +125,13 @@ pub fn ping_v4(
     ping(IpAddr::V4(target), seq, ttl, timeout)
 }
 
-fn open(v6: bool, ttl: Option<u32>) -> io::Result<UdpSocket> {
+pub(crate) fn open(v6: bool, ttl: Option<u32>) -> io::Result<UdpSocket> {
+    Ok(open_socket(v6, ttl)?.into())
+}
+
+/// The ping socket before it becomes a `UdpSocket`, so callers can still
+/// `bind` it (a flow's ICMP identifier on Linux).
+pub(crate) fn open_socket(v6: bool, ttl: Option<u32>) -> io::Result<Socket> {
     let socket = if v6 {
         Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))?
     } else {
@@ -136,7 +152,7 @@ fn open(v6: bool, ttl: Option<u32>) -> io::Result<UdpSocket> {
     }
     // A ping socket behaves like a UDP socket at the syscall level,
     // so std's safe send/recv API works on it.
-    Ok(socket.into())
+    Ok(socket)
 }
 
 /// Linux / Android: poll for data or a queued ICMP error.
@@ -201,7 +217,7 @@ fn wait_reply(
 }
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
-fn is_icmp_errno(e: &io::Error) -> bool {
+pub(crate) fn is_icmp_errno(e: &io::Error) -> bool {
     matches!(
         e.raw_os_error(),
         Some(libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ECONNREFUSED | libc::EPROTO)
@@ -243,7 +259,13 @@ fn wait_reply(
     }
 }
 
-fn classify(buf: &[u8], v6: bool, seq: u16, from: IpAddr, rtt: Duration) -> Option<Outcome> {
+pub(crate) fn classify(
+    buf: &[u8],
+    v6: bool,
+    seq: u16,
+    from: IpAddr,
+    rtt: Duration,
+) -> Option<Outcome> {
     let kind = if v6 {
         parse_reply_v6(buf, seq)?
     } else {
@@ -299,7 +321,7 @@ pub fn parse_reply(buf: &[u8], seq: u16) -> Option<ReplyKind> {
 }
 
 /// If `buf` starts with an IPv4 header, return what follows it; otherwise `buf`.
-fn strip_ipv4_header(buf: &[u8]) -> Option<&[u8]> {
+pub(crate) fn strip_ipv4_header(buf: &[u8]) -> Option<&[u8]> {
     let first = *buf.first()?;
     if first >> 4 == 4 {
         let ihl = usize::from(first & 0x0f) * 4;
@@ -360,7 +382,7 @@ pub fn parse_reply_v6(buf: &[u8], seq: u16) -> Option<ReplyKind> {
 }
 
 /// If `buf` starts with an IPv6 header carrying ICMPv6, return what follows.
-fn strip_ipv6_header(buf: &[u8]) -> Option<&[u8]> {
+pub(crate) fn strip_ipv6_header(buf: &[u8]) -> Option<&[u8]> {
     let first = *buf.first()?;
     // No ICMPv6 type we parse has 6 in its high nibble, so this is a header.
     if first >> 4 == 6 {

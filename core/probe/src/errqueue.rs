@@ -21,6 +21,9 @@ pub struct QueuedIcmpError {
     pub offender: Option<IpAddr>,
     /// Sequence number of the probe that triggered the error.
     pub seq: Option<u16>,
+    /// `ee_info`: the next-hop MTU for "Fragmentation Needed" and
+    /// "Packet Too Big".
+    pub info: u32,
 }
 
 pub fn enable(fd: RawFd, v6: bool) -> io::Result<()> {
@@ -134,6 +137,7 @@ pub fn recv(fd: RawFd) -> io::Result<Option<QueuedIcmpError>> {
                     icmp_code: ee_val.ee_code,
                     offender,
                     seq,
+                    info: ee_val.ee_info,
                 }));
             }
             cmsg = libc::CMSG_NXTHDR(&msg, cmsg);

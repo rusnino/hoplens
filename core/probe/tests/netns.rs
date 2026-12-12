@@ -7,17 +7,25 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use hoplens_probe::{ping, ping_v4, probe_hop, traceroute, traceroute_v4, Outcome, TraceOptions};
+use hoplens_probe::{
+    path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath, traceroute,
+    traceroute_v4, MultipathOptions, Outcome, PmtuOptions, TraceOptions,
+};
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
 const R2: Ipv4Addr = Ipv4Addr::new(10, 99, 2, 2);
 const SERVER: Ipv4Addr = Ipv4Addr::new(10, 99, 3, 2);
 const NO_ROUTE: Ipv4Addr = Ipv4Addr::new(10, 99, 9, 9);
+/// Reached through r2 or r2b, chosen per flow by r1 (see netns-topology.sh).
+const BALANCED: Ipv4Addr = Ipv4Addr::new(10, 99, 6, 1);
+const R2B: Ipv4Addr = Ipv4Addr::new(10, 99, 4, 2);
 
 const R1_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 1, 0, 0, 0, 0, 0, 1);
 const R2_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 2, 0, 0, 0, 0, 0, 2);
 const SERVER_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 3, 0, 0, 0, 0, 0, 2);
 const NO_ROUTE_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 9, 0, 0, 0, 0, 0, 9);
+const BALANCED_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 6, 0, 0, 0, 0, 0, 1);
+const R2B_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 4, 0, 0, 0, 0, 0, 2);
 
 /// IPv6 tests need a kernel with IPv6 (CI runners have it).
 fn enabled_v6() -> bool {
@@ -183,5 +191,151 @@ fn v6_unroutable_target_reports_unreachable() {
     assert!(
         matches!(last, Outcome::Unreachable { from, code: 0, .. } if from == IpAddr::V6(R1_V6)),
         "got {last:?}"
+    );
+}
+
+/// The r1 ── r2 link has MTU 1400: r1 reports "Fragmentation Needed".
+#[test]
+fn path_mtu_through_the_narrow_link() {
+    if !enabled() {
+        return;
+    }
+    let r = path_mtu(IpAddr::V4(SERVER), &PmtuOptions::default()).unwrap();
+    assert_eq!(r.mtu, Some(1400), "{r:#?}");
+    assert!(r.exact && !r.black_hole && !r.local_limit, "{r:#?}");
+    assert_eq!(r.reported_mtu, Some(1400), "{r:#?}");
+    assert_eq!(r.reported_by, Some(IpAddr::V4(R1)), "{r:#?}");
+}
+
+#[test]
+fn path_mtu_to_the_next_router_is_the_link_mtu() {
+    if !enabled() {
+        return;
+    }
+    let r = path_mtu(IpAddr::V4(R1), &PmtuOptions::default()).unwrap();
+    assert_eq!(r.mtu, Some(1500), "{r:#?}");
+    assert!(r.exact && r.reported_by.is_none(), "{r:#?}");
+}
+
+#[test]
+fn path_mtu_v6_through_the_narrow_link() {
+    if !enabled_v6() {
+        return;
+    }
+    let r = path_mtu(IpAddr::V6(SERVER_V6), &PmtuOptions::default()).unwrap();
+    assert_eq!(r.mtu, Some(1400), "{r:#?}");
+    assert!(r.exact && !r.black_hole, "{r:#?}");
+    assert_eq!(r.reported_by, Some(IpAddr::V6(R1_V6)), "{r:#?}");
+}
+
+#[test]
+fn path_mtu_of_an_unreachable_target_is_unknown() {
+    if !enabled() {
+        return;
+    }
+    let opts = PmtuOptions {
+        timeout: Duration::from_millis(300),
+        tries: 1,
+        ..PmtuOptions::default()
+    };
+    let r = path_mtu(IpAddr::V4(NO_ROUTE), &opts).unwrap();
+    assert_eq!(r.mtu, None, "{r:#?}");
+}
+
+const T: Duration = Duration::from_secs(1);
+
+/// Paris: the probes of one flow all take the same path, while different
+/// flows are spread over both routers of the load-balanced hop.
+fn paris_keeps_each_flow_on_one_path(target: IpAddr, r2: IpAddr, r2b: IpAddr) {
+    let mut seen = Vec::new();
+    for (i, flow) in (0x6100..0x6110).enumerate() {
+        let hop = probe_hop_flows(target, 2, 100 + 3 * i as u16, &[flow; 3], T).unwrap();
+        let responders = hop.responders();
+        assert_eq!(responders.len(), 1, "flow {flow:#x}: {:?}", hop.probes);
+        if !seen.contains(&responders[0]) {
+            seen.push(responders[0]);
+        }
+    }
+    seen.sort();
+    let mut both = vec![r2, r2b];
+    both.sort();
+    assert_eq!(seen, both, "16 flows should use both paths");
+}
+
+#[test]
+fn paris_flows_stay_on_one_path() {
+    if !enabled() {
+        return;
+    }
+    paris_keeps_each_flow_on_one_path(IpAddr::V4(BALANCED), IpAddr::V4(R2), IpAddr::V4(R2B));
+}
+
+#[test]
+fn paris_flows_stay_on_one_path_v6() {
+    if !enabled_v6() {
+        return;
+    }
+    paris_keeps_each_flow_on_one_path(
+        IpAddr::V6(BALANCED_V6),
+        IpAddr::V6(R2_V6),
+        IpAddr::V6(R2B_V6),
+    );
+}
+
+/// Multipath discovery finds both routers of hop 2 and stops by the MDA rule.
+fn multipath_finds_both_routers(target: IpAddr, r1: IpAddr, r2: IpAddr, r2b: IpAddr) {
+    let opts = MultipathOptions::default();
+    let first = probe_hop_multipath(target, 1, 1000, 0x7000, &opts).unwrap();
+    assert_eq!(first.len(), 6, "one router: 6 probes");
+    assert!(
+        first.iter().all(|p| p.outcome.from() == Some(r1)),
+        "{first:?}"
+    );
+
+    let second = probe_hop_multipath(target, 2, 2000, 0x7000, &opts).unwrap();
+    let mut routers: Vec<IpAddr> = second.iter().filter_map(|p| p.outcome.from()).collect();
+    routers.sort();
+    routers.dedup();
+    let mut both = vec![r2, r2b];
+    both.sort();
+    assert_eq!(routers, both, "{second:?}");
+    assert_eq!(second.len(), 11, "two routers: 11 probes");
+
+    // The same flow ids again take the same paths.
+    let again = probe_hop_multipath(target, 2, 3000, 0x7000, &opts).unwrap();
+    for (a, b) in second.iter().zip(&again) {
+        assert_eq!(a.flow, b.flow);
+        assert_eq!(a.outcome.from(), b.outcome.from(), "flow {:#x}", a.flow);
+    }
+
+    let last = probe_hop_multipath(target, 3, 4000, 0x7000, &opts).unwrap();
+    assert!(last
+        .iter()
+        .all(|p| matches!(p.outcome, Outcome::EchoReply { from, .. } if from == target)));
+}
+
+#[test]
+fn multipath_discovery_finds_every_router() {
+    if !enabled() {
+        return;
+    }
+    multipath_finds_both_routers(
+        IpAddr::V4(BALANCED),
+        IpAddr::V4(R1),
+        IpAddr::V4(R2),
+        IpAddr::V4(R2B),
+    );
+}
+
+#[test]
+fn multipath_discovery_finds_every_router_v6() {
+    if !enabled_v6() {
+        return;
+    }
+    multipath_finds_both_routers(
+        IpAddr::V6(BALANCED_V6),
+        IpAddr::V6(R1_V6),
+        IpAddr::V6(R2_V6),
+        IpAddr::V6(R2B_V6),
     );
 }
