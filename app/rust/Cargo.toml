@@ -1,7 +1,7 @@
 [package]
 name = "hoplens_bridge"
 description = "flutter_rust_bridge bindings from the HopLens Flutter app to the Rust core"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 publish = false
@@ -21,3 +21,11 @@ hoplens-stats = { path = "../../core/stats" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+[profile.release]
+# Whole-program LTO: only code reachable from the functions the bridge
+# exports ends up in the app. Without it, iOS links the whole static library
+# (-force_load), unused code and its libc calls included, which Apple's
+# privacy-manifest check then counts as required-reason API use.
+lto = true
+codegen-units = 1

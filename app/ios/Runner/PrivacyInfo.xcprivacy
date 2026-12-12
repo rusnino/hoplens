@@ -9,10 +9,22 @@
 	<array/>
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
-	<!-- Required-reason APIs referenced by the app's own binaries (Runner and
-	     the Rust bridge framework); CI checks this list against the build
-	     (tool/check_privacy_manifest.py). Flutter and plugins ship their own. -->
+	<!-- Required-reason APIs used by the Runner executable, which also holds
+	     the plugins linked through Swift Package Manager. The Rust bridge
+	     framework and Flutter ship their own manifests. CI checks this
+	     against the build (.github/scripts/check-privacy-manifest.py). -->
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array/>
+	<array>
+		<dict>
+			<!-- shared_preferences: one app-only setting (Local Network
+			     explanation shown). CA92.1: data only this app reads. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

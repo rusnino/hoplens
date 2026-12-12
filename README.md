@@ -11,7 +11,7 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.5. Ping, traceroute (with reverse DNS and ASN per hop),
+> Status: v0.6. Ping, traceroute (with reverse DNS and ASN per hop),
 > continuous path monitoring, bandwidth tests against your own xfr server,
 > DNS / WHOIS / ASN lookups and network info work end to end (Flutter → Rust
 > core → network) over IPv4 and IPv6, tested in CI against real Linux routers, a real xfr server
@@ -79,7 +79,8 @@ and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 | v0.3 ✅ | Bandwidth tests against your own `xfr` server (TCP / UDP / QUIC, up / down / both, PSK) |
 | v0.4 ✅ | Platform-native UI (Apple HIG on iOS, Material 3 on Android); Overview home with target-first flow (Ping / Trace / Monitor / Info for one host); hop actions; Android predictive back and edge-to-edge |
 | v0.5 ✅ | IPv6 ping, traceroute and path monitor; IPv6-only / NAT64 networks (App Review): NAT64 for IPv4 literals, IPv6 first hop and DNS, plain-language errors |
-| v0.6 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
+| v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8 |
+| v0.7 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
 
 ### Backlog
 
@@ -100,15 +101,12 @@ Play review if left undone. UX items come from the
       [docs/probing.md](docs/probing.md)
 - [ ] IPv4 / IPv6 choice per target (today: the system's preference order),
       and NAT64 prefixes other than /96 — [docs/probing.md](docs/probing.md)
-- [ ] ⛔ iOS Local Network: pre-prompt and a "denied" state (the usage
-      string is in place since v0.3)
-- [ ] ⛔ iOS privacy manifest `ios/Runner/PrivacyInfo.xcprivacy`: no
-      tracking, no collected data, the required-reason APIs the app links
-      (check the iOS build with `nm`) — [docs/store/compliance.md](docs/store/compliance.md)
-- [ ] ⛔ Export compliance: HopLens implements TLS / QUIC (rustls via xfr), so
-      answer the App Store Connect encryption questions, set
-      `ITSAppUsesNonExemptEncryption`, decide on France (ANSSI) —
+- [ ] On a real iPhone: the Local Network alert and the "access is off"
+      message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
       [docs/store/compliance.md](docs/store/compliance.md)
+- [ ] Open-source notices for the Rust crates (Apache-2.0 / MIT require
+      them in binaries): generate with `cargo about` and add to an in-app
+      licenses page next to Flutter's
 - [ ] Check predictive back and edge-to-edge on a physical Android 15+
       device (enabled in v0.4, so far verified only in tests)
 - [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /
@@ -162,8 +160,10 @@ Play review if left undone. UX items come from the
 **Release** — steps in [docs/release.md](docs/release.md)
 
 - [ ] Before the first submission: run the app-store-compliance guard
-      (external tool, not vendored) on the repository and the built IPA / AAB
-      — [docs/store/compliance.md](docs/store/compliance.md)
+      again (external tool, not vendored) and walk the store-side
+      checklist — privacy URL, App Privacy / Data safety, age ratings,
+      export compliance and France (ANSSI), Play trader status, developer
+      verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets
 - [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
       with the workflow token triggers nothing, but `workflow_dispatch` does),

@@ -19,6 +19,9 @@ A new Flutter FFI plugin project.
   # `../src/*` so that the C sources can be shared among all target platforms.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*'
+  # Apple: each framework that uses required-reason APIs ships its own
+  # privacy manifest (checked in CI by .github/scripts/check-privacy-manifest.py).
+  s.resource_bundles = { 'hoplens_bridge_privacy' => ['Resources/PrivacyInfo.xcprivacy'] }
   s.dependency 'Flutter'
   s.platform = :ios, '11.0'
 

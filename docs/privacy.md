@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 12 December 2026 (updated for v0.5)_
+_Effective: 12 December 2026 (updated for v0.6)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -11,7 +11,9 @@ does not send any data to servers run by the developer.
 ## Data stored on your device
 
 HopLens keeps results (pings, traceroutes, lookups) only in memory while the
-screen is open. Nothing is written to storage, and nothing is backed up.
+screen is open. The only thing it writes to storage is one setting on iOS:
+that it has already explained the Local Network permission (below), so the
+explanation is not repeated. No personal data is stored.
 
 ## Network traffic the app sends
 
@@ -36,7 +38,12 @@ These requests are made only when you open a tool or press Start / Search.
 - Android: `INTERNET` — required to send the diagnostics above.
 - iOS: **Local Network** — iOS asks once before the app can reach devices on
   your local network (for example pinging your router or testing against an
-  xfr server at home). Declining only blocks local addresses.
+  xfr server at home). HopLens explains this just before iOS asks. Declining
+  only blocks local addresses; you can change it in Settings › Privacy &
+  Security › Local Network.
+
+Links in the app (this policy, the source code, issue reports) open in your
+browser; the app itself does not load web pages.
 
 The app does not access your location, contacts, files, camera, microphone,
 or hardware identifiers (MAC addresses are not read).

@@ -58,7 +58,26 @@ ping,traceroute,dns,whois,asn,network,ip,latency,mtr,diagnostics,bgp,lookup
 ## Links
 
 - Privacy policy: https://github.com/rusnino/hoplens/blob/main/docs/privacy.md
+  (App Store Connect › App Privacy › Privacy Policy URL; Play Console › Policy
+  › App content › Privacy policy). The app links to it from About.
 - Source / support: https://github.com/rusnino/hoplens
+
+## Questionnaires
+
+Answers for the store forms; see [compliance.md](compliance.md) for why.
+
+- **App Privacy (App Store)**: Data Not Collected. **Data safety (Play)**: no
+  data collected or shared — details in [data-safety.md](data-safety.md).
+- **Age rating**: none of the content descriptors apply (no user-generated
+  content, chat, web browsing, gambling, purchases or location sharing) →
+  4+ (App Store, 2026 questionnaire) / IARC "Everyone" (Play).
+- **Export compliance (App Store)**: proprietary algorithms — No; standard
+  algorithms instead of, or in addition to, Apple's — Yes (TLS 1.3 / QUIC,
+  ChaCha20-Poly1305 in bandwidth tests). France: see compliance.md.
+- **Play Console**: trader status (EEA / UK, required from February 2027) —
+  most likely non-trader for a free app with no monetisation run as a
+  hobby, but it is the developer's own legal call; ads — No; target
+  audience — 18+, not designed for children.
 
 ## Graphics
 

@@ -278,7 +278,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
             AdaptiveTile(
               icon: const AdaptiveIcon(
                 Icons.lan_outlined,
-                CupertinoIcons.info_circle,
+                CupertinoIcons.list_bullet,
               ),
               title: 'Network details',
               subtitle: 'Interfaces and first hop',
