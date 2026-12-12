@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tags the commit that set a version and publishes its GitHub Release with the
-# notes from docs/releases/vX.Y.Z.md. Used by the tag-release and
-# backfill-releases workflows; see docs/release.md.
+# notes from docs/releases/vX.Y.Z.md. Used by the tag-release workflow;
+# see docs/release.md.
 #
 #   tag-release.sh [COMMIT]   COMMIT defaults to the commit that last changed
 #                             the version line of app/pubspec.yaml on HEAD.
