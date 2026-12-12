@@ -1,11 +1,12 @@
 //! API exposed to Dart. Everything here is a thin adapter over `core/`:
 //! no networking logic lives in the bridge crate.
 
-use std::net::{IpAddr, Ipv4Addr, ToSocketAddrs};
+use std::io;
+use std::net::IpAddr;
 use std::time::Duration;
 
 use anyhow::{anyhow, Context};
-use hoplens_probe::{ping_v4, probe_hop, Outcome, TraceOptions};
+use hoplens_probe::{probe_hop, Outcome, TraceOptions};
 use hoplens_stats::HopStats;
 
 #[flutter_rust_bridge::frb(init)]
@@ -31,39 +32,64 @@ pub struct ProbeResult {
     pub icmp_code: Option<u8>,
 }
 
-/// Resolve a host name or IPv4 literal to an IPv4 address string.
-pub fn resolve_ipv4(host: String) -> anyhow::Result<String> {
-    let host = host.trim();
-    if host.is_empty() {
-        return Err(anyhow!("enter a host name or IP address"));
-    }
-    if let Ok(ip) = host.parse::<Ipv4Addr>() {
-        return Ok(ip.to_string());
-    }
-    let addrs = (host, 0)
-        .to_socket_addrs()
-        .with_context(|| format!("cannot resolve {host}"))?;
-    addrs
-        .map(|a| a.ip())
-        .find_map(|ip| match ip {
-            IpAddr::V4(v4) => Some(v4.to_string()),
-            IpAddr::V6(_) => None,
-        })
-        .ok_or_else(|| anyhow!("{host} has no IPv4 address (IPv6 is not supported yet)"))
+/// Resolve a host name or IP literal to the address to probe: the system
+/// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
+/// IPv6-only network goes through the network's NAT64 prefix.
+pub fn resolve_host(host: String) -> anyhow::Result<String> {
+    Ok(hoplens_probe::resolve(&host)?.to_string())
 }
 
-/// Send one ICMP Echo Request. Runs on a Rust worker thread, not the UI thread.
+fn parse_target(target: &str) -> anyhow::Result<IpAddr> {
+    target
+        .trim()
+        .parse()
+        .with_context(|| format!("not an IP address: {target}"))
+}
+
+/// Plain-language socket errors: the user should learn what to do next.
+fn probe_error(target: IpAddr, e: io::Error) -> anyhow::Error {
+    let family = if target.is_ipv6() { "IPv6" } else { "IPv4" };
+    let other = if target.is_ipv6() { "IPv4" } else { "IPv6" };
+    match e.raw_os_error() {
+        Some(code) if code == libc_enetunreach() => anyhow!(
+            "This network has no {family} route. Try a host name or an {other} address."
+        ),
+        Some(code) if code == libc_eafnosupport() => {
+            anyhow!("{family} is not available on this device")
+        }
+        _ => anyhow::Error::new(e).context("cannot send ICMP probes"),
+    }
+}
+
+// ENETUNREACH / EAFNOSUPPORT differ between Linux/Android and Darwin.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const fn libc_enetunreach() -> i32 {
+    51
+}
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+const fn libc_enetunreach() -> i32 {
+    101
+}
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const fn libc_eafnosupport() -> i32 {
+    47
+}
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+const fn libc_eafnosupport() -> i32 {
+    97
+}
+
+/// Send one ICMP / ICMPv6 Echo Request. Runs on a Rust worker thread, not
+/// the UI thread.
 pub fn ping(
     target: String,
     seq: u16,
     ttl: Option<u32>,
     timeout_ms: u32,
 ) -> anyhow::Result<ProbeResult> {
-    let ip: Ipv4Addr = target
-        .parse()
-        .with_context(|| format!("not an IPv4 address: {target}"))?;
-    let outcome = ping_v4(ip, seq, ttl, Duration::from_millis(timeout_ms.into()))
-        .context("cannot open an ICMP socket")?;
+    let ip = parse_target(&target)?;
+    let outcome = hoplens_probe::ping(ip, seq, ttl, Duration::from_millis(timeout_ms.into()))
+        .map_err(|e| probe_error(ip, e))?;
     Ok(to_result(seq, outcome))
 }
 
@@ -89,15 +115,13 @@ pub fn trace_hop(
     probes: u8,
     timeout_ms: u32,
 ) -> anyhow::Result<TraceHop> {
-    let ip: Ipv4Addr = target
-        .parse()
-        .with_context(|| format!("not an IPv4 address: {target}"))?;
+    let ip = parse_target(&target)?;
     let opts = TraceOptions {
         max_hops: ttl,
         probes_per_hop: probes,
         timeout: Duration::from_millis(timeout_ms.into()),
     };
-    let hop = probe_hop(ip, ttl, first_seq, &opts).context("cannot open an ICMP socket")?;
+    let hop = probe_hop(ip, ttl, first_seq, &opts).map_err(|e| probe_error(ip, e))?;
     Ok(TraceHop {
         ttl: hop.ttl,
         responders: hop.responders().iter().map(ToString::to_string).collect(),

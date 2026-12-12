@@ -7,13 +7,16 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `to_result`
+// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `probe_error`, `to_result`
 
-/// Resolve a host name or IPv4 literal to an IPv4 address string.
-Future<String> resolveIpv4({required String host}) =>
-    RustLib.instance.api.crateApiProbeResolveIpv4(host: host);
+/// Resolve a host name or IP literal to the address to probe: the system
+/// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
+/// IPv6-only network goes through the network's NAT64 prefix.
+Future<String> resolveHost({required String host}) =>
+    RustLib.instance.api.crateApiProbeResolveHost(host: host);
 
-/// Send one ICMP Echo Request. Runs on a Rust worker thread, not the UI thread.
+/// Send one ICMP / ICMPv6 Echo Request. Runs on a Rust worker thread, not
+/// the UI thread.
 Future<ProbeResult> ping({
   required String target,
   required int seq,

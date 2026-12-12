@@ -168,7 +168,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
           AdaptiveTextField(
             controller: _host,
             enabled: !_running,
-            label: 'Host or IPv4 address',
+            label: 'Host or IP address',
             onSubmitted: (_) => _running ? null : _start(),
           ),
           const SizedBox(height: 12),

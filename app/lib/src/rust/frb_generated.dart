@@ -73,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -631110276;
+  int get rustContentHash => -310623994;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -144,7 +144,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<PublicIp> crateApiNetinfoPublicIp({required bool ipv6});
 
-  Future<String> crateApiProbeResolveIpv4({required String host});
+  Future<String> crateApiProbeResolveHost({required String host});
 
   PingSummary crateApiProbeSummarize({required List<double?> rttsMs});
 
@@ -674,7 +674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "public_ip", argNames: ["ipv6"]);
 
   @override
-  Future<String> crateApiProbeResolveIpv4({required String host}) {
+  Future<String> crateApiProbeResolveHost({required String host}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -691,15 +691,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_AnyhowException,
         ),
-        constMeta: kCrateApiProbeResolveIpv4ConstMeta,
+        constMeta: kCrateApiProbeResolveHostConstMeta,
         argValues: [host],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiProbeResolveIpv4ConstMeta =>
-      const TaskConstMeta(debugName: "resolve_ipv4", argNames: ["host"]);
+  TaskConstMeta get kCrateApiProbeResolveHostConstMeta =>
+      const TaskConstMeta(debugName: "resolve_host", argNames: ["host"]);
 
   @override
   PingSummary crateApiProbeSummarize({required List<double?> rttsMs}) {

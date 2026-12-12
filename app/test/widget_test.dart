@@ -117,9 +117,28 @@ void main() {
     if (apple) expect(find.text('Cancel'), findsOneWidget);
   }, variant: both);
 
+  testWidgets('IPv6-only network: overview, NAT64 trace, plain error', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()..noIpv4 = true;
+    await pumpApp(tester, engine);
+    await tester.pumpAndSettle();
+
+    // No public IPv4, but IPv6 and the router (found over IPv6) are shown.
+    expect(find.textContaining('no IPv4 connectivity'), findsOneWidget);
+    expect(find.textContaining('2001:db8:4a:1::23 · AS'), findsOneWidget);
+    expect(find.textContaining('2001:db8:4a::1'), findsWidgets);
+
+    // An IPv4 target is reached through NAT64.
+    await tester.tap(find.text('Trace to 1.1.1.1'));
+    await tester.pumpAndSettle();
+    expect(find.text('64:ff9b::101:101 reached in 7 hops'), findsOneWidget);
+    expect(find.text('2001:db8:200::17'), findsOneWidget);
+  }, variant: both);
+
   testWidgets('ping runs, shows stats and stops', (tester) async {
     await openTool(tester, 'Ping', engine: FakeNetEngine(lossEvery: 4));
-    expect(find.text('Host or IPv4 address'), findsOneWidget);
+    expect(find.text('Host or IP address'), findsOneWidget);
 
     await tester.enterText(field, 'example.com');
     await tester.tap(find.text('Start'));

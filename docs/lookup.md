@@ -8,7 +8,9 @@ worker thread behind flutter_rust_bridge.
 - Own stub resolver on top of `hickory-proto` (encoding/decoding only):
   UDP, retried over TCP when the reply is truncated; replies with a foreign
   ID are ignored.
-- Servers are explicit: **1.1.1.1, then 8.8.8.8** by default, or one server
+- Servers are explicit: **1.1.1.1, 8.8.8.8, then their IPv6 addresses**
+  (2606:4700:4700::1111, 2001:4860:4860::8888, so lookups work on IPv6-only
+  networks — an unreachable family fails fast) by default, or one server
   given in the UI. Mobile platforms have no `/etc/resolv.conf`, and the
   system resolver only answers A/AAAA — not MX, TXT, NS, SOA, CAA, SRV or PTR.
 - Host names for ping/traceroute still go through the system resolver

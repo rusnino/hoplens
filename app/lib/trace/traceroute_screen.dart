@@ -168,7 +168,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
           AdaptiveTextField(
             controller: _host,
             enabled: !running,
-            label: 'Host or IPv4 address',
+            label: 'Host or IP address',
             onSubmitted: (_) => running ? null : _start(),
           ),
           const SizedBox(height: 12),

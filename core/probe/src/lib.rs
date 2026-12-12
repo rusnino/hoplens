@@ -1,4 +1,5 @@
-//! Unprivileged ICMP probing over "ping sockets" (`SOCK_DGRAM` + `IPPROTO_ICMP`).
+//! Unprivileged ICMP probing over "ping sockets" (`SOCK_DGRAM` + `IPPROTO_ICMP`,
+//! and `IPPROTO_ICMPV6` for IPv6).
 //!
 //! Raw sockets (what `ttl`, `mtr` and `traceroute` use) need root or
 //! `CAP_NET_RAW`, which mobile apps never get. Datagram ICMP sockets work
@@ -6,25 +7,38 @@
 //! - iOS / macOS: always. Received packets include the IPv4 header, and ICMP
 //!   errors (Time Exceeded, Unreachable) are delivered to the socket.
 //! - Android / Linux: when the app's GID is in `net.ipv4.ping_group_range`
-//!   (Android allows it for apps). Received packets have no IP header, the
-//!   kernel rewrites the ICMP identifier, and ICMP errors arrive only on the
-//!   socket error queue (see the `errqueue` module).
+//!   (Android allows it for apps; the same range covers ICMPv6). Received
+//!   packets have no IP header, the kernel rewrites the ICMP identifier, and
+//!   ICMP errors arrive only on the socket error queue (see the `errqueue`
+//!   module).
+//!
+//! IPv6 replies never include the IPv6 header, and the kernel fills in the
+//! ICMPv6 checksum (it covers a pseudo-header with the source address).
 //!
 //! See docs/probing.md for details.
 
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, Socket, Type};
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod errqueue;
+mod target;
+
+pub use target::{nat64_prefix_from, resolve, synthesize_nat64};
 
 const ICMP_ECHO_REPLY: u8 = 0;
 const ICMP_DEST_UNREACHABLE: u8 = 3;
 const ICMP_ECHO_REQUEST: u8 = 8;
 const ICMP_TIME_EXCEEDED: u8 = 11;
+const ICMP6_DEST_UNREACHABLE: u8 = 1;
+const ICMP6_TIME_EXCEEDED: u8 = 3;
+const ICMP6_ECHO_REQUEST: u8 = 128;
+const ICMP6_ECHO_REPLY: u8 = 129;
+const IPV6_HEADER_LEN: usize = 40;
+const NEXT_HEADER_ICMPV6: u8 = 58;
 const PAYLOAD: &[u8; 16] = b"hoplens-probe-v1";
 
 /// What came back for one probe.
@@ -73,32 +87,51 @@ pub enum ReplyKind {
     Unreachable(u8),
 }
 
-/// Send one ICMP Echo Request to `target` and wait for the matching reply.
+/// Send one ICMP (IPv4) or ICMPv6 (IPv6) Echo Request to `target` and wait
+/// for the matching reply.
 ///
-/// `ttl` limits the hop count (for traceroute-style probing);
-/// `None` keeps the OS default.
+/// `ttl` limits the hop count (IPv4 TTL / IPv6 hop limit, for traceroute-style
+/// probing); `None` keeps the OS default.
+pub fn ping(target: IpAddr, seq: u16, ttl: Option<u32>, timeout: Duration) -> io::Result<Outcome> {
+    let v6 = target.is_ipv6();
+    let sock = open(v6, ttl)?;
+    let packet = if v6 {
+        build_echo_request_v6(0, seq)
+    } else {
+        build_echo_request(0, seq)
+    };
+    let started = Instant::now();
+    sock.send_to(&packet, SocketAddr::new(target, 0))?;
+    wait_reply(&sock, v6, seq, started, timeout)
+}
+
+/// [`ping`] for an IPv4 target.
 pub fn ping_v4(
     target: Ipv4Addr,
     seq: u16,
     ttl: Option<u32>,
     timeout: Duration,
 ) -> io::Result<Outcome> {
-    let sock = open_v4(ttl)?;
-    let packet = build_echo_request(0, seq);
-    let started = Instant::now();
-    sock.send_to(&packet, SocketAddr::V4(SocketAddrV4::new(target, 0)))?;
-    wait_reply(&sock, seq, started, timeout)
+    ping(IpAddr::V4(target), seq, ttl, timeout)
 }
 
-fn open_v4(ttl: Option<u32>) -> io::Result<UdpSocket> {
-    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4))?;
+fn open(v6: bool, ttl: Option<u32>) -> io::Result<UdpSocket> {
+    let socket = if v6 {
+        Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))?
+    } else {
+        Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4))?
+    };
     if let Some(ttl) = ttl {
-        socket.set_ttl(ttl)?;
+        if v6 {
+            socket.set_unicast_hops_v6(ttl)?;
+        } else {
+            socket.set_ttl(ttl)?;
+        }
     }
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         use std::os::fd::AsRawFd;
-        errqueue::enable(socket.as_raw_fd())?;
+        errqueue::enable(socket.as_raw_fd(), v6)?;
         socket.set_nonblocking(true)?;
     }
     // A ping socket behaves like a UDP socket at the syscall level,
@@ -110,6 +143,7 @@ fn open_v4(ttl: Option<u32>) -> io::Result<UdpSocket> {
 #[cfg(any(target_os = "linux", target_os = "android"))]
 fn wait_reply(
     sock: &UdpSocket,
+    v6: bool,
     seq: u16,
     started: Instant,
     timeout: Duration,
@@ -131,17 +165,20 @@ fn wait_reply(
                 }
                 let Some(from) = err.offender else { continue };
                 let rtt = started.elapsed();
-                let from = IpAddr::V4(from);
-                match err.icmp_type {
-                    ICMP_TIME_EXCEEDED => return Ok(Outcome::TimeExceeded { from, rtt }),
-                    ICMP_DEST_UNREACHABLE => {
-                        return Ok(Outcome::Unreachable {
-                            from,
-                            code: err.icmp_code,
-                            rtt,
-                        })
-                    }
-                    _ => continue,
+                let (time_exceeded, unreachable) = if v6 {
+                    (ICMP6_TIME_EXCEEDED, ICMP6_DEST_UNREACHABLE)
+                } else {
+                    (ICMP_TIME_EXCEEDED, ICMP_DEST_UNREACHABLE)
+                };
+                if err.icmp_type == time_exceeded {
+                    return Ok(Outcome::TimeExceeded { from, rtt });
+                }
+                if err.icmp_type == unreachable {
+                    return Ok(Outcome::Unreachable {
+                        from,
+                        code: err.icmp_code,
+                        rtt,
+                    });
                 }
             }
         }
@@ -149,7 +186,7 @@ fn wait_reply(
             match sock.recv_from(&mut buf) {
                 Ok((n, from)) => {
                     let rtt = started.elapsed();
-                    if let Some(outcome) = classify(&buf[..n], seq, from.ip(), rtt) {
+                    if let Some(outcome) = classify(&buf[..n], v6, seq, from.ip(), rtt) {
                         return Ok(outcome);
                     }
                 }
@@ -175,6 +212,7 @@ fn is_icmp_errno(e: &io::Error) -> bool {
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn wait_reply(
     sock: &UdpSocket,
+    v6: bool,
     seq: u16,
     started: Instant,
     timeout: Duration,
@@ -199,14 +237,19 @@ fn wait_reply(
             Err(e) => return Err(e),
         };
         let rtt = started.elapsed();
-        if let Some(outcome) = classify(&buf[..n], seq, from.ip(), rtt) {
+        if let Some(outcome) = classify(&buf[..n], v6, seq, from.ip(), rtt) {
             return Ok(outcome);
         }
     }
 }
 
-fn classify(buf: &[u8], seq: u16, from: IpAddr, rtt: Duration) -> Option<Outcome> {
-    Some(match parse_reply(buf, seq)? {
+fn classify(buf: &[u8], v6: bool, seq: u16, from: IpAddr, rtt: Duration) -> Option<Outcome> {
+    let kind = if v6 {
+        parse_reply_v6(buf, seq)?
+    } else {
+        parse_reply(buf, seq)?
+    };
+    Some(match kind {
         ReplyKind::EchoReply => Outcome::EchoReply { from, rtt },
         ReplyKind::TimeExceeded => Outcome::TimeExceeded { from, rtt },
         ReplyKind::Unreachable(code) => Outcome::Unreachable { from, code, rtt },
@@ -264,6 +307,67 @@ fn strip_ipv4_header(buf: &[u8]) -> Option<&[u8]> {
             return None;
         }
         Some(&buf[ihl..])
+    } else {
+        Some(buf)
+    }
+}
+
+/// Build an ICMPv6 Echo Request. The checksum is left zero: for ICMPv6
+/// sockets the kernel computes it (it covers an IPv6 pseudo-header).
+pub fn build_echo_request_v6(id: u16, seq: u16) -> Vec<u8> {
+    let mut p = Vec::with_capacity(8 + PAYLOAD.len());
+    p.extend_from_slice(&[ICMP6_ECHO_REQUEST, 0, 0, 0]);
+    p.extend_from_slice(&id.to_be_bytes());
+    p.extend_from_slice(&seq.to_be_bytes());
+    p.extend_from_slice(PAYLOAD);
+    p
+}
+
+/// Match a received ICMPv6 datagram against our probe sequence number.
+///
+/// ICMPv6 sockets deliver the bare ICMPv6 message; an IPv6 header in front
+/// is skipped anyway. Errors carry the original IPv6 header followed by our
+/// Echo Request.
+pub fn parse_reply_v6(buf: &[u8], seq: u16) -> Option<ReplyKind> {
+    let icmp = strip_ipv6_header(buf)?;
+    if icmp.len() < 8 {
+        return None;
+    }
+    match icmp[0] {
+        ICMP6_ECHO_REPLY => {
+            (u16::from_be_bytes([icmp[6], icmp[7]]) == seq).then_some(ReplyKind::EchoReply)
+        }
+        t @ (ICMP6_TIME_EXCEEDED | ICMP6_DEST_UNREACHABLE) => {
+            let inner = &icmp[8..];
+            // The embedded header must be IPv6 carrying ICMPv6 directly.
+            if inner.len() < IPV6_HEADER_LEN + 8
+                || inner[0] >> 4 != 6
+                || inner[6] != NEXT_HEADER_ICMPV6
+            {
+                return None;
+            }
+            let probe = &inner[IPV6_HEADER_LEN..];
+            let ours =
+                probe[0] == ICMP6_ECHO_REQUEST && u16::from_be_bytes([probe[6], probe[7]]) == seq;
+            ours.then_some(if t == ICMP6_TIME_EXCEEDED {
+                ReplyKind::TimeExceeded
+            } else {
+                ReplyKind::Unreachable(icmp[1])
+            })
+        }
+        _ => None,
+    }
+}
+
+/// If `buf` starts with an IPv6 header carrying ICMPv6, return what follows.
+fn strip_ipv6_header(buf: &[u8]) -> Option<&[u8]> {
+    let first = *buf.first()?;
+    // No ICMPv6 type we parse has 6 in its high nibble, so this is a header.
+    if first >> 4 == 6 {
+        if buf.len() < IPV6_HEADER_LEN || buf[6] != NEXT_HEADER_ICMPV6 {
+            return None;
+        }
+        Some(&buf[IPV6_HEADER_LEN..])
     } else {
         Some(buf)
     }
@@ -346,20 +450,15 @@ impl Hop {
 ///
 /// Parallel probes keep a silent hop at one timeout instead of N. Callers
 /// driving a trace hop by hop (e.g. a UI that can stop between hops) use this
-/// directly; [`traceroute_v4`] is the blocking all-in-one variant.
-pub fn probe_hop(
-    target: Ipv4Addr,
-    ttl: u8,
-    first_seq: u16,
-    opts: &TraceOptions,
-) -> io::Result<Hop> {
+/// directly; [`traceroute`] is the blocking all-in-one variant.
+pub fn probe_hop(target: IpAddr, ttl: u8, first_seq: u16, opts: &TraceOptions) -> io::Result<Hop> {
     let seqs: Vec<u16> = (0..opts.probes_per_hop)
         .map(|i| first_seq.wrapping_add(i.into()))
         .collect();
     let probes = std::thread::scope(|s| {
         let handles: Vec<_> = seqs
             .iter()
-            .map(|&seq| s.spawn(move || ping_v4(target, seq, Some(ttl.into()), opts.timeout)))
+            .map(|&seq| s.spawn(move || ping(target, seq, Some(ttl.into()), opts.timeout)))
             .collect();
         handles
             .into_iter()
@@ -369,9 +468,14 @@ pub fn probe_hop(
     Ok(Hop { ttl, probes })
 }
 
-/// Classic ICMP traceroute: Echo Requests with TTL 1, 2, 3, … until the
-/// target answers or `max_hops` is reached.
+/// [`traceroute`] for an IPv4 target.
 pub fn traceroute_v4(target: Ipv4Addr, opts: &TraceOptions) -> io::Result<Vec<Hop>> {
+    traceroute(IpAddr::V4(target), opts)
+}
+
+/// Classic ICMP traceroute: Echo Requests with TTL (hop limit) 1, 2, 3, …
+/// until the target answers or `max_hops` is reached.
+pub fn traceroute(target: IpAddr, opts: &TraceOptions) -> io::Result<Vec<Hop>> {
     let mut hops = Vec::new();
     let mut seq: u16 = 1;
     for ttl in 1..=opts.max_hops {
@@ -450,6 +554,66 @@ mod tests {
         assert_eq!(parse_reply(&[3, 3, 0, 0, 0, 0, 0, 1], 1), None);
     }
 
+    fn ipv6_header() -> Vec<u8> {
+        let mut h = vec![0u8; IPV6_HEADER_LEN];
+        h[0] = 0x60;
+        h[6] = NEXT_HEADER_ICMPV6;
+        h[7] = 64;
+        h
+    }
+
+    fn icmp6_error(t: u8, code: u8, seq: u16) -> Vec<u8> {
+        let mut p = vec![t, code, 0, 0, 0, 0, 0, 0];
+        p.extend(ipv6_header());
+        p.extend_from_slice(&build_echo_request_v6(1, seq));
+        p
+    }
+
+    #[test]
+    fn echo_request_v6_layout() {
+        let p = build_echo_request_v6(0x1234, 7);
+        assert_eq!(p[0], ICMP6_ECHO_REQUEST);
+        assert_eq!(&p[2..4], &[0, 0], "kernel fills the ICMPv6 checksum");
+        assert_eq!(&p[6..8], &7u16.to_be_bytes());
+    }
+
+    #[test]
+    fn parses_v6_echo_reply() {
+        let mut p = build_echo_request_v6(99, 42);
+        p[0] = ICMP6_ECHO_REPLY;
+        assert_eq!(parse_reply_v6(&p, 42), Some(ReplyKind::EchoReply));
+        assert_eq!(parse_reply_v6(&p, 43), None);
+        // An IPv4 echo reply is not an ICMPv6 one.
+        assert_eq!(parse_reply_v6(&build_echo_request(1, 42), 42), None);
+    }
+
+    #[test]
+    fn parses_v6_echo_reply_behind_ipv6_header() {
+        let mut p = ipv6_header();
+        let mut icmp = build_echo_request_v6(1, 5);
+        icmp[0] = ICMP6_ECHO_REPLY;
+        p.extend(icmp);
+        assert_eq!(parse_reply_v6(&p, 5), Some(ReplyKind::EchoReply));
+    }
+
+    #[test]
+    fn parses_v6_time_exceeded_and_unreachable() {
+        let p = icmp6_error(ICMP6_TIME_EXCEEDED, 0, 9);
+        assert_eq!(parse_reply_v6(&p, 9), Some(ReplyKind::TimeExceeded));
+        assert_eq!(parse_reply_v6(&p, 10), None);
+        let p = icmp6_error(ICMP6_DEST_UNREACHABLE, 4, 3);
+        assert_eq!(parse_reply_v6(&p, 3), Some(ReplyKind::Unreachable(4)));
+    }
+
+    #[test]
+    fn rejects_v6_error_without_our_probe() {
+        let mut p = icmp6_error(ICMP6_TIME_EXCEEDED, 0, 9);
+        p[8 + 6] = 17; // embedded packet is UDP, not ICMPv6
+        assert_eq!(parse_reply_v6(&p, 9), None);
+        assert_eq!(parse_reply_v6(&p[..20], 9), None);
+        assert_eq!(parse_reply_v6(&[], 9), None);
+    }
+
     #[test]
     fn hop_responders_dedup() {
         let a: IpAddr = "10.0.0.1".parse().unwrap();
@@ -480,6 +644,22 @@ mod tests {
         assert_eq!(hop.loss_pct(), 100.0);
         assert_eq!(hop.avg_rtt(), None);
         assert!(!hop.is_final());
+    }
+
+    /// Live check against IPv6 loopback. Skipped where IPv6 or ping sockets
+    /// are unavailable (containers without IPv6, restrictive ping range).
+    #[test]
+    fn live_ping_loopback_v6() {
+        match ping(
+            IpAddr::V6(std::net::Ipv6Addr::LOCALHOST),
+            1,
+            None,
+            Duration::from_secs(2),
+        ) {
+            Ok(Outcome::EchoReply { rtt, .. }) => assert!(rtt < Duration::from_secs(2)),
+            Ok(other) => panic!("unexpected outcome: {other:?}"),
+            Err(e) => eprintln!("skipping: IPv6 ping not available here ({e})"),
+        }
     }
 
     /// Live check against loopback. Skipped where ping sockets are not

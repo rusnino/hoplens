@@ -1,6 +1,6 @@
 //! Linux / Android: ICMP errors for ping sockets arrive on the socket error
-//! queue, not through `recvfrom`. Enable `IP_RECVERR`, wait for `POLLERR`,
-//! then read with `recvmsg(MSG_ERRQUEUE)`.
+//! queue, not through `recvfrom`. Enable `IP_RECVERR` (`IPV6_RECVERR` for
+//! ICMPv6), wait for `POLLERR`, then read with `recvmsg(MSG_ERRQUEUE)`.
 //!
 //! The queued message carries:
 //! - a `sock_extended_err` control message with the ICMP type/code and the
@@ -9,7 +9,7 @@
 
 use std::io;
 use std::mem::{size_of, zeroed};
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::fd::RawFd;
 use std::time::Duration;
 
@@ -18,19 +18,24 @@ use std::time::Duration;
 pub struct QueuedIcmpError {
     pub icmp_type: u8,
     pub icmp_code: u8,
-    pub offender: Option<Ipv4Addr>,
+    pub offender: Option<IpAddr>,
     /// Sequence number of the probe that triggered the error.
     pub seq: Option<u16>,
 }
 
-pub fn enable(fd: RawFd) -> io::Result<()> {
+pub fn enable(fd: RawFd, v6: bool) -> io::Result<()> {
     let on: libc::c_int = 1;
+    let (level, name) = if v6 {
+        (libc::IPPROTO_IPV6, libc::IPV6_RECVERR)
+    } else {
+        (libc::IPPROTO_IP, libc::IP_RECVERR)
+    };
     // SAFETY: valid fd, pointer and length describe a live c_int.
     let rc = unsafe {
         libc::setsockopt(
             fd,
-            libc::IPPROTO_IP,
-            libc::IP_RECVERR,
+            level,
+            name,
             (&on as *const libc::c_int).cast(),
             size_of::<libc::c_int>() as libc::socklen_t,
         )
@@ -110,16 +115,20 @@ pub fn recv(fd: RawFd) -> io::Result<Option<QueuedIcmpError>> {
         let mut cmsg = libc::CMSG_FIRSTHDR(&msg);
         while !cmsg.is_null() {
             let c = &*cmsg;
-            if c.cmsg_level == libc::IPPROTO_IP && c.cmsg_type == libc::IP_RECVERR {
+            let v4 = c.cmsg_level == libc::IPPROTO_IP && c.cmsg_type == libc::IP_RECVERR;
+            let v6 = c.cmsg_level == libc::IPPROTO_IPV6 && c.cmsg_type == libc::IPV6_RECVERR;
+            if v4 || v6 {
                 let ee = libc::CMSG_DATA(cmsg) as *const libc::sock_extended_err;
                 let ee_val = std::ptr::read_unaligned(ee);
-                if ee_val.ee_origin != libc::SO_EE_ORIGIN_ICMP {
+                let icmp = if v6 {
+                    libc::SO_EE_ORIGIN_ICMP6
+                } else {
+                    libc::SO_EE_ORIGIN_ICMP
+                };
+                if ee_val.ee_origin != icmp {
                     return Ok(None);
                 }
-                let sa = libc::SO_EE_OFFENDER(ee) as *const libc::sockaddr_in;
-                let sa_val = std::ptr::read_unaligned(sa);
-                let offender = (sa_val.sin_family == libc::AF_INET as libc::sa_family_t)
-                    .then(|| Ipv4Addr::from(u32::from_be(sa_val.sin_addr.s_addr)));
+                let offender = offender(libc::SO_EE_OFFENDER(ee));
                 return Ok(Some(QueuedIcmpError {
                     icmp_type: ee_val.ee_type,
                     icmp_code: ee_val.ee_code,
@@ -131,4 +140,22 @@ pub fn recv(fd: RawFd) -> io::Result<Option<QueuedIcmpError>> {
         }
     }
     Ok(None)
+}
+
+/// The router that sent the ICMP error (`SO_EE_OFFENDER`), IPv4 or IPv6.
+///
+/// # Safety
+/// `sa` must point into a control message the kernel filled (it is followed
+/// by a full `sockaddr_in6`-sized area for IPv6 errors).
+unsafe fn offender(sa: *const libc::sockaddr) -> Option<IpAddr> {
+    let family = std::ptr::read_unaligned(sa).sa_family;
+    if family == libc::AF_INET as libc::sa_family_t {
+        let v4 = std::ptr::read_unaligned(sa as *const libc::sockaddr_in);
+        Some(IpAddr::V4(Ipv4Addr::from(u32::from_be(v4.sin_addr.s_addr))))
+    } else if family == libc::AF_INET6 as libc::sa_family_t {
+        let v6 = std::ptr::read_unaligned(sa as *const libc::sockaddr_in6);
+        Some(IpAddr::V6(Ipv6Addr::from(v6.sin6_addr.s6_addr)))
+    } else {
+        None
+    }
 }

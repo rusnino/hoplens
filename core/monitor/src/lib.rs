@@ -11,10 +11,10 @@
 
 use std::collections::VecDeque;
 use std::io;
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::IpAddr;
 use std::time::Duration;
 
-use hoplens_probe::{ping_v4, Outcome};
+use hoplens_probe::{ping, Outcome};
 use hoplens_stats::HopStats;
 use serde::Serialize;
 
@@ -81,7 +81,7 @@ pub enum PathEvent {
 }
 
 pub struct Monitor {
-    target: Ipv4Addr,
+    target: IpAddr,
     opts: MonitorOptions,
     hops: Vec<HopTrack>,
     /// TTLs probed in the next round: 1..=probe_len.
@@ -94,7 +94,7 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn new(target: Ipv4Addr, opts: MonitorOptions) -> Self {
+    pub fn new(target: IpAddr, opts: MonitorOptions) -> Self {
         let max = opts.max_hops.max(1);
         Self {
             target,
@@ -111,7 +111,7 @@ impl Monitor {
         }
     }
 
-    pub fn target(&self) -> Ipv4Addr {
+    pub fn target(&self) -> IpAddr {
         self.target
     }
 
@@ -136,7 +136,7 @@ impl Monitor {
     pub fn round(&mut self) -> io::Result<()> {
         let target = self.target;
         let timeout = self.opts.timeout;
-        self.round_with(|ttl, seq| ping_v4(target, seq, Some(ttl.into()), timeout))
+        self.round_with(|ttl, seq| ping(target, seq, Some(ttl.into()), timeout))
     }
 
     /// Like [`round`](Self::round) with a custom prober `(ttl, seq) -> Outcome`.
@@ -266,7 +266,7 @@ impl Monitor {
 #[derive(Serialize)]
 struct SessionJson<'a> {
     format: &'static str,
-    target: Ipv4Addr,
+    target: IpAddr,
     rounds: u64,
     target_ttl: Option<u8>,
     hops: Vec<HopJson>,
@@ -340,7 +340,7 @@ mod tests {
     fn first_round_finds_the_target_and_shrinks_the_probe_range() {
         let round = AtomicUsize::new(0);
         let probed = AtomicUsize::new(0);
-        let mut m = Monitor::new(ip_v4("192.0.2.9"), opts());
+        let mut m = Monitor::new(ip("192.0.2.9"), opts());
         m.round_with(|ttl, seq| {
             probed.fetch_add(1, Ordering::SeqCst);
             path(&round)(ttl, seq)
@@ -370,7 +370,7 @@ mod tests {
     #[test]
     fn stats_history_and_loss_per_hop() {
         let round = AtomicUsize::new(0);
-        let mut m = Monitor::new(ip_v4("192.0.2.9"), opts());
+        let mut m = Monitor::new(ip("192.0.2.9"), opts());
         for r in 0..6 {
             round.store(r, Ordering::SeqCst);
             m.round_with(path(&round)).unwrap();
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn route_change_and_path_length_events() {
-        let mut m = Monitor::new(ip_v4("192.0.2.9"), opts());
+        let mut m = Monitor::new(ip("192.0.2.9"), opts());
         m.round_with(|ttl, _| {
             Ok(if ttl < 3 {
                 te(&format!("10.0.0.{ttl}"), 1)
@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn json_export_shape() {
         let round = AtomicUsize::new(0);
-        let mut m = Monitor::new(ip_v4("192.0.2.9"), opts());
+        let mut m = Monitor::new(ip("192.0.2.9"), opts());
         m.round_with(path(&round)).unwrap();
         let v: serde_json::Value = serde_json::from_str(&m.to_json()).unwrap();
         assert_eq!(v["format"], "hoplens-monitor/1");
@@ -463,9 +463,5 @@ mod tests {
         assert_eq!(v["hops"][0]["address"], "10.0.0.1");
         assert_eq!(v["hops"][2]["avg_ms"], 10.0);
         assert_eq!(v["hops"][0]["history_ms"][0], 1.0);
-    }
-
-    fn ip_v4(s: &str) -> Ipv4Addr {
-        s.parse().unwrap()
     }
 }

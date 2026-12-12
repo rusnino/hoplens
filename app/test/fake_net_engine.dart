@@ -11,9 +11,29 @@ class FakeNetEngine implements NetEngine {
   /// Every n-th probe times out (0 = never).
   final int lossEvery;
 
+  /// IPv6-only network with NAT64 (like App Review's test network).
+  bool noIpv4 = false;
+
+  static const noIpv4Route =
+      'This network has no IPv4 route. Try a host name or an IPv6 address.';
+
   @override
-  Future<String> resolve(String host) async =>
-      host == 'example.com' ? '93.184.215.14' : host;
+  Future<String> resolve(String host) async {
+    final ip = host == 'example.com' ? '93.184.215.14' : host;
+    if (noIpv4 && !ip.contains(':')) return nat64(ip);
+    return ip;
+  }
+
+  /// The well-known NAT64 prefix 64:ff9b::/96 in front of [v4].
+  static String nat64(String v4) {
+    final o = v4.split('.').map(int.parse).toList();
+    String h(int a, int b) => ((a << 8) | b).toRadixString(16);
+    return '64:ff9b::${h(o[0], o[1])}:${h(o[2], o[3])}';
+  }
+
+  void _checkRoute(String ip) {
+    if (noIpv4 && !ip.contains(':')) throw Exception(noIpv4Route);
+  }
 
   @override
   Future<ProbeResult> ping(
@@ -21,7 +41,10 @@ class FakeNetEngine implements NetEngine {
     required int seq,
     int? ttl,
     Duration timeout = const Duration(seconds: 1),
-  }) async => sample(ip, seq, lossEvery: lossEvery);
+  }) async {
+    _checkRoute(ip);
+    return sample(ip, seq, lossEvery: lossEvery);
+  }
 
   static ProbeResult sample(String ip, int seq, {int lossEvery = 0}) {
     if (lossEvery > 0 && seq % lossEvery == 0) {
@@ -86,6 +109,14 @@ class FakeNetEngine implements NetEngine {
     ['203.0.113.9'],
     ['203.0.113.130'],
   ];
+  static const _path6 = <List<String>>[
+    ['2001:db8:4a::1'],
+    ['2001:db8:100::1'],
+    [],
+    ['2001:db8:200::17', '2001:db8:200::21'],
+    ['2001:db8:300::9'],
+    ['2001:db8:300::130'],
+  ];
   static const _baseMs = [1.1, 4.6, 0.0, 11.8, 19.5, 23.9];
 
   @override
@@ -95,11 +126,15 @@ class FakeNetEngine implements NetEngine {
     required int firstSeq,
     int probes = 3,
     Duration timeout = const Duration(seconds: 1),
-  }) async => hop(ip, ttl, firstSeq: firstSeq, probes: probes);
+  }) async {
+    _checkRoute(ip);
+    return hop(ip, ttl, firstSeq: firstSeq, probes: probes);
+  }
 
   static TraceHop hop(String ip, int ttl, {int firstSeq = 1, int probes = 3}) {
     final isTarget = ttl > _path.length;
-    final responders = isTarget ? [ip] : _path[ttl - 1];
+    final path = ip.contains(':') ? _path6 : _path;
+    final responders = isTarget ? [ip] : path[ttl - 1];
     final base = isTarget ? 24.6 : _baseMs[ttl - 1];
     final results = <ProbeResult>[];
     for (var i = 0; i < probes; i++) {
@@ -293,6 +328,7 @@ class FakeNetEngine implements NetEngine {
   @override
   Future<PublicIp> publicIp({required bool ipv6}) async {
     if (ipv6 && noIpv6) throw Exception('no IPv6 connectivity');
+    if (!ipv6 && noIpv4) throw Exception('no IPv4 connectivity');
     return ipv6
         ? PublicIp(
             ip: '2001:db8:4a:1::23',

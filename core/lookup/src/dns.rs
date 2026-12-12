@@ -4,7 +4,7 @@ use std::collections::hash_map::RandomState;
 use std::fmt;
 use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, UdpSocket};
 use std::time::{Duration, Instant};
 
 use hickory_proto::op::{Message, Query};
@@ -21,12 +21,22 @@ pub struct DnsConfig {
 }
 
 impl Default for DnsConfig {
-    /// Cloudflare, then Google public DNS.
+    /// Cloudflare, then Google public DNS; over IPv4 first, then IPv6, so
+    /// lookups also work on IPv6-only networks (an unreachable family fails
+    /// fast with "network unreachable" and the next server is tried).
     fn default() -> Self {
         Self {
             servers: vec![
                 SocketAddr::from((Ipv4Addr::new(1, 1, 1, 1), 53)),
                 SocketAddr::from((Ipv4Addr::new(8, 8, 8, 8), 53)),
+                SocketAddr::from((
+                    Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111),
+                    53,
+                )),
+                SocketAddr::from((
+                    Ipv6Addr::new(0x2001, 0x4860, 0x4860, 0, 0, 0, 0, 0x8888),
+                    53,
+                )),
             ],
             timeout: Duration::from_millis(1500),
         }

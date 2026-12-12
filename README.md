@@ -11,10 +11,10 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.4. Ping, traceroute (with reverse DNS and ASN per hop),
+> Status: v0.5. Ping, traceroute (with reverse DNS and ASN per hop),
 > continuous path monitoring, bandwidth tests against your own xfr server,
 > DNS / WHOIS / ASN lookups and network info work end to end (Flutter → Rust
-> core → network), tested in CI against real Linux routers, a real xfr server
+> core → network) over IPv4 and IPv6, tested in CI against real Linux routers, a real xfr server
 > and the live internet; not yet tried on a physical phone. The UI follows
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
 
@@ -78,7 +78,8 @@ and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 | v0.2 ✅ | Continuous path monitor with per-hop timeline graphs, JSON export |
 | v0.3 ✅ | Bandwidth tests against your own `xfr` server (TCP / UDP / QUIC, up / down / both, PSK) |
 | v0.4 ✅ | Platform-native UI (Apple HIG on iOS, Material 3 on Android); Overview home with target-first flow (Ping / Trace / Monitor / Info for one host); hop actions; Android predictive back and edge-to-edge |
-| v0.5 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
+| v0.5 ✅ | IPv6 ping, traceroute and path monitor; IPv6-only / NAT64 networks (App Review): NAT64 for IPv4 literals, IPv6 first hop and DNS, plain-language errors |
+| v0.6 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
 
 ### Backlog
 
@@ -93,9 +94,12 @@ Play review if left undone. UX items come from the
       (`CupertinoSliverNavigationBar`), pull-to-refresh on Overview and
       Network info, long-press context menu with ASN preview on hops,
       haptics on verdicts
-- [ ] ⛔ IPv6-only / NAT64 networks (App Review tests there): clear state
-      instead of a socket error, lookups keep working, hostname as default
-      target (§8 #1); IPv6 ping and traceroute — [docs/probing.md](docs/probing.md)
+- [ ] Test on a real IPv6-only network with NAT64 (macOS Internet Sharing
+      "Create NAT64 Network" reproduces App Review's setup) and confirm iOS
+      delivers ICMPv6 Time Exceeded to datagram sockets —
+      [docs/probing.md](docs/probing.md)
+- [ ] IPv4 / IPv6 choice per target (today: the system's preference order),
+      and NAT64 prefixes other than /96 — [docs/probing.md](docs/probing.md)
 - [ ] ⛔ iOS Local Network: pre-prompt and a "denied" state (the usage
       string is in place since v0.3)
 - [ ] Check predictive back and edge-to-edge on a physical Android 15+

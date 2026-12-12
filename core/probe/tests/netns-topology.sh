@@ -4,6 +4,10 @@
 #
 #   hl-client 10.99.1.2 ── 10.99.1.1 hl-r1 10.99.2.1 ── 10.99.2.2 hl-r2 10.99.3.1 ── 10.99.3.2 hl-server
 #
+# and the same path over IPv6 (when the kernel has IPv6):
+#
+#   fd99:1::2 ── fd99:1::1 r1 fd99:2::1 ── fd99:2::2 r2 fd99:3::1 ── fd99:3::2
+#
 # Usage (root):  netns-topology.sh up | down
 # Then run tests inside the client namespace, e.g.:
 #   ip netns exec hl-client env HOPLENS_NETNS=1 cargo test -p hoplens-probe --test netns
@@ -56,7 +60,26 @@ up() {
     ns "$r" sysctl -qw net.ipv4.icmp_msgs_per_sec=100000 2>/dev/null || true
     ns "$r" sysctl -qw net.ipv4.icmp_msgs_burst=100000 2>/dev/null || true
   done
-  # Unprivileged ping sockets for every group, like Android allows apps.
+  if [ -d /proc/sys/net/ipv6 ]; then
+    a6() { ns "$1" ip -6 addr add "$2" dev "$3" nodad; }
+    a6 hl-client fd99:1::2/64 c0
+    a6 hl-r1 fd99:1::1/64 r1a
+    a6 hl-r1 fd99:2::1/64 r1b
+    a6 hl-r2 fd99:2::2/64 r2a
+    a6 hl-r2 fd99:3::1/64 r2b
+    a6 hl-server fd99:3::2/64 s0
+    ns hl-client ip -6 route add default via fd99:1::1
+    ns hl-r1 ip -6 route add fd99:3::/64 via fd99:2::2
+    ns hl-r2 ip -6 route add default via fd99:2::1
+    ns hl-server ip -6 route add default via fd99:3::1
+    for r in hl-r1 hl-r2; do
+      ns "$r" sysctl -qw net.ipv6.conf.all.forwarding=1
+      ns "$r" sysctl -qw net.ipv6.icmp.ratelimit=0
+    done
+  fi
+
+  # Unprivileged ping sockets for every group, like Android allows apps
+  # (the same range also covers ICMPv6 ping sockets).
   ns hl-client sysctl -qw net.ipv4.ping_group_range="0 2147483647"
 }
 

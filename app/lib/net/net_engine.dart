@@ -17,7 +17,8 @@ export '../src/rust/api/probe.dart'
 /// Networking backend used by the UI. The real one calls the Rust core;
 /// tests and screenshots use a fake so they run without the native library.
 abstract class NetEngine {
-  /// Host name or IPv4 literal → IPv4 address string.
+  /// Host name or IP literal → the address to probe (IPv4 or IPv6, in the
+  /// system's preference order; NAT64-translated IPv4 on IPv6-only networks).
   Future<String> resolve(String host);
 
   Future<probe.ProbeResult> ping(
@@ -72,7 +73,7 @@ abstract class NetEngine {
     String? psk,
   });
 
-  /// Start a continuous path monitor toward an IPv4 address.
+  /// Start a continuous path monitor toward an IPv4 or IPv6 address.
   MonitorSession openMonitor(
     String ip, {
     int maxHops = 30,
@@ -135,7 +136,7 @@ class RustNetEngine implements NetEngine {
   const RustNetEngine();
 
   @override
-  Future<String> resolve(String host) => probe.resolveIpv4(host: host);
+  Future<String> resolve(String host) => probe.resolveHost(host: host);
 
   @override
   Future<probe.ProbeResult> ping(
@@ -232,6 +233,19 @@ class RustNetEngine implements NetEngine {
 }
 
 /// Text of an error thrown across the bridge, without the wrapper.
+/// The router on the first hop: a TTL 1 probe toward a public address, over
+/// IPv4 first and IPv6 when the network has no IPv4 (IPv6-only / NAT64).
+Future<probe.TraceHop> probeFirstHop(
+  NetEngine engine, {
+  int firstSeq = 0xf000,
+}) async {
+  try {
+    return await engine.traceHop('1.1.1.1', ttl: 1, firstSeq: firstSeq);
+  } catch (_) {
+    return engine.traceHop('2606:4700:4700::1111', ttl: 1, firstSeq: firstSeq);
+  }
+}
+
 String errorText(Object e) {
   final s = e.toString();
   return s.startsWith('AnyhowException(') ? s.substring(16, s.length - 1) : s;

@@ -97,6 +97,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
   final _target = TextEditingController();
   PublicIp? _v4;
   String? _v4Error;
+  PublicIp? _v6;
+  String? _v6Error;
   _Router? _router;
   bool _loading = true;
   int _run = 0;
@@ -120,6 +122,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
       _loading = true;
       _v4 = null;
       _v4Error = null;
+      _v6 = null;
+      _v6Error = null;
       _router = null;
     });
     final e = widget.engine;
@@ -129,14 +133,18 @@ class _OverviewScreenState extends State<OverviewScreen> {
           (v) => _v4 = v,
           onError: (Object err) => _v4Error = errorText(err),
         );
-    final hop = e.traceHop('1.1.1.1', ttl: 1, firstSeq: 0xf100).then<void>((
-      h,
-    ) async {
+    final v6 = e
+        .publicIp(ipv6: true)
+        .then<void>(
+          (v) => _v6 = v,
+          onError: (Object err) => _v6Error = errorText(err),
+        );
+    final hop = probeFirstHop(e, firstSeq: 0xf100).then<void>((h) async {
       final ip = h.responders.firstOrNull;
       final info = ip == null ? null : await e.hopInfo(ip);
       _router = (ip: ip, ms: h.avgMs, info: info);
     }, onError: (Object _) => _router = (ip: null, ms: null, info: null));
-    await Future.wait([v4, hop]);
+    await Future.wait([v4, v6, hop]);
     if (mounted && run == _run) setState(() => _loading = false);
   }
 
@@ -160,6 +168,34 @@ class _OverviewScreenState extends State<OverviewScreen> {
     openTarget(context, engine: widget.engine, host: q);
   }
 
+  Widget _publicTile(String family, PublicIp? p, String? error) {
+    final asn = p?.asn;
+    return AdaptiveTile(
+      icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),
+      title: 'Public $family',
+      subtitle: p != null
+          ? [
+              p.ip,
+              if (asn != null)
+                'AS${asn.asn}${asn.asName == null ? '' : ' ${asn.asName}'}',
+            ].join(' · ')
+          : _loading && error == null
+          ? 'Detecting…'
+          : (error ?? 'Unavailable'),
+      trailing: _loading && p == null && error == null
+          ? const AdaptiveSpinner()
+          : null,
+      onTap: p == null
+          ? null
+          : () => openTarget(
+              context,
+              engine: widget.engine,
+              host: p.ip,
+              tool: TargetTool.info,
+            ),
+    );
+  }
+
   String? _ms(double? v) =>
       v == null ? null : '${v.toStringAsFixed(v < 10 ? 1 : 0)} ms';
 
@@ -167,7 +203,6 @@ class _OverviewScreenState extends State<OverviewScreen> {
   Widget build(BuildContext context) {
     final e = widget.engine;
     final v4 = _v4;
-    final asn = v4?.asn;
     final router = _router;
     final routerIp = router?.ip;
 
@@ -192,28 +227,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
         AdaptiveSection(
           header: 'This network',
           children: [
-            AdaptiveTile(
-              icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),
-              title: 'Public IPv4',
-              subtitle: v4 != null
-                  ? [
-                      v4.ip,
-                      if (asn != null)
-                        'AS${asn.asn}${asn.asName == null ? '' : ' ${asn.asName}'}',
-                    ].join(' · ')
-                  : _loading
-                  ? 'Detecting…'
-                  : (_v4Error ?? 'Unavailable'),
-              trailing: _loading && v4 == null ? const AdaptiveSpinner() : null,
-              onTap: v4 == null
-                  ? null
-                  : () => openTarget(
-                      context,
-                      engine: e,
-                      host: v4.ip,
-                      tool: TargetTool.info,
-                    ),
-            ),
+            _publicTile('IPv4', v4, _v4Error),
+            _publicTile('IPv6', _v6, _v6Error),
             AdaptiveTile(
               icon: const AdaptiveIcon(
                 Icons.router_outlined,
@@ -255,7 +270,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
                 CupertinoIcons.info_circle,
               ),
               title: 'Network details',
-              subtitle: 'IPv6, interfaces, first hop',
+              subtitle: 'Interfaces and first hop',
               onTap: () => pushPage(
                 context,
                 title: 'Network info',

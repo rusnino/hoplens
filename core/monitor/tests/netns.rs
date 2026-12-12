@@ -3,7 +3,7 @@
 
 #![cfg(any(target_os = "linux", target_os = "android"))]
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use hoplens_monitor::{Monitor, MonitorOptions};
@@ -16,7 +16,7 @@ fn monitor_tracks_every_hop_of_the_path() {
     }
     let server = Ipv4Addr::new(10, 99, 3, 2);
     let mut m = Monitor::new(
-        server,
+        IpAddr::V4(server),
         MonitorOptions {
             max_hops: 10,
             timeout: Duration::from_millis(500),
@@ -56,4 +56,36 @@ fn monitor_tracks_every_hop_of_the_path() {
         );
     }
     assert!(m.events().is_empty(), "{:?}", m.events());
+}
+
+#[test]
+fn monitor_tracks_an_ipv6_path() {
+    if std::env::var("HOPLENS_NETNS").as_deref() != Ok("1")
+        || !std::path::Path::new("/proc/net/if_inet6").exists()
+    {
+        eprintln!("skipping: needs HOPLENS_NETNS=1 and a kernel with IPv6");
+        return;
+    }
+    let server: Ipv6Addr = "fd99:3::2".parse().unwrap();
+    let mut m = Monitor::new(
+        IpAddr::V6(server),
+        MonitorOptions {
+            max_hops: 10,
+            timeout: Duration::from_millis(500),
+            history: 50,
+        },
+    );
+    for _ in 0..3 {
+        m.round().unwrap();
+    }
+    assert_eq!(m.target_ttl(), Some(3));
+    let addrs: Vec<_> = m.hops().iter().map(|h| h.address()).collect();
+    assert_eq!(
+        addrs,
+        vec![
+            Some("fd99:1::1".parse().unwrap()),
+            Some("fd99:2::2".parse().unwrap()),
+            Some(IpAddr::V6(server)),
+        ]
+    );
 }

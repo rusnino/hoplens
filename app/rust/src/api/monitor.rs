@@ -1,6 +1,6 @@
 //! Path monitor API for Dart — a stateful session over `hoplens-monitor`.
 
-use std::net::Ipv4Addr;
+use std::net::IpAddr;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -49,13 +49,13 @@ pub struct MonitorSnapshot {
 }
 
 impl PathMonitor {
-    /// Start a session for an IPv4 `target`.
+    /// Start a session for an IPv4 or IPv6 `target`.
     #[frb(sync)]
     pub fn new(target: String, max_hops: u8, timeout_ms: u32) -> anyhow::Result<PathMonitor> {
-        let ip: Ipv4Addr = target
+        let ip: IpAddr = target
             .trim()
             .parse()
-            .with_context(|| format!("not an IPv4 address: {target}"))?;
+            .with_context(|| format!("not an IP address: {target}"))?;
         Ok(PathMonitor {
             inner: Monitor::new(
                 ip,

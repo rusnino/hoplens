@@ -62,7 +62,7 @@ pub fn public_ip(ipv6: bool) -> anyhow::Result<PublicIp> {
         if ipv6 {
             "no IPv6 connectivity"
         } else {
-            "cannot determine the public IPv4 address"
+            "no IPv4 connectivity (or DNS to Google / OpenDNS is blocked)"
         }
     })?;
     let asn = lookup::asn_for_ip(ip, &DnsConfig::default())

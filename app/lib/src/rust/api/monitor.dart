@@ -14,7 +14,7 @@ abstract class PathMonitor implements RustOpaqueInterface {
   /// The whole session as JSON (format `hoplens-monitor/1`, see docs/monitor.md).
   String exportJson();
 
-  /// Start a session for an IPv4 `target`.
+  /// Start a session for an IPv4 or IPv6 `target`.
   factory PathMonitor({
     required String target,
     required int maxHops,

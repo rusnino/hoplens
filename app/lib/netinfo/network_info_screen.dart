@@ -35,9 +35,6 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
   _Load<List<NetInterface>> _ifaces = const _Load.loading();
   int _run = 0;
 
-  /// Any public address works as a target: only TTL 1 matters.
-  static const _probeTarget = '1.1.1.1';
-
   @override
   void initState() {
     super.initState();
@@ -78,11 +75,7 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
   }
 
   Future<_FirstHop> _firstHop() async {
-    final hop = await widget.engine.traceHop(
-      _probeTarget,
-      ttl: 1,
-      firstSeq: 0xf000,
-    );
+    final hop = await probeFirstHop(widget.engine);
     final ip = hop.responders.firstOrNull;
     final info = ip == null ? null : await widget.engine.hopInfo(ip);
     return (hop: hop, info: info);
