@@ -13,6 +13,11 @@ cd app && flutter analyze && flutter test
 After changing `app/rust/src/api/*.rs`, regenerate bindings and commit them:
 `cd app && flutter_rust_bridge_codegen generate` (CI fails on drift).
 Screenshots: `cd app && flutter test screenshots --update-goldens`.
+After a dependency change in `app/rust/Cargo.lock`, regenerate the Open-source
+licenses data and commit it: `python3 app/tool/rust_licenses.py` (needs
+`cargo install cargo-about --version 0.9.3 --locked --features cli`; CI fails
+on drift). A crate whose licence cargo-about cannot read needs a `clarify`
+entry in `app/rust/about.toml`; never add GPL or AGPL to its accepted list.
 
 Run both before every commit. CI (`.github/workflows/`) runs the same checks
 plus Android APK and unsigned iOS builds on GitHub-hosted runners.

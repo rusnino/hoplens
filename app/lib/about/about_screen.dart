@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
 import '../ui/links.dart';
+import 'licenses_screen.dart';
 
 /// Version, privacy policy, source code and support.
 class AboutScreen extends StatelessWidget {
@@ -70,6 +71,18 @@ class AboutScreen extends StatelessWidget {
               title: 'Source code',
               subtitle: 'github.com/rusnino/hoplens',
               onTap: () => openLink(AppLinks.source),
+            ),
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.description_outlined,
+                CupertinoIcons.doc_text,
+              ),
+              title: 'Open-source licenses',
+              onTap: () => pushPage<void>(
+                context,
+                title: 'Open-source licenses',
+                builder: (_) => const LicensesScreen(),
+              ),
             ),
             AdaptiveTile(
               icon: const AdaptiveIcon(

@@ -51,6 +51,7 @@ updated with the guard run above.
 | Privacy policy | ✅ [docs/privacy.md](../privacy.md), linked from the About screen; set the URL in both consoles. |
 | Android 16 KB memory pages (Play, apps targeting Android 15+) | ✅ `libhoplens_bridge.so` and `libflutter.so` have 16 KB-aligned LOAD segments on arm64-v8a and x86_64 (checked on the v0.5.0 debug APK with `readelf -lW`). |
 | R8 shrinking (Play technical quality, February 2027) | ✅ On for release builds. |
+| Open-source notices | ✅ Since v0.6.1, About → Open-source licenses: the Rust crates of the network core with their licence texts (cargo-about from `app/rust/Cargo.lock`, `app/tool/rust_licenses.py`; CI fails when stale) and Flutter's licence registry (engine, framework, Dart packages). One MPL-2.0 crate (`option-ext`, via xfr) is used unmodified. |
 | Accounts, account deletion, sign-in | Not applicable: no accounts. |
 | Purchases, ads, tracking (ATT) | Not applicable: none. |
 | Web content | Links open in the system browser, so HopLens is not a web browser (the age-rating question on unrestricted web access stays "No"). |

@@ -3,9 +3,9 @@ name: core
 on:
   push:
     branches: [main]
-    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", ".github/workflows/core.yml"]
+    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", "app/assets/licenses/**", "app/tool/**", ".github/workflows/core.yml"]
   pull_request:
-    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", ".github/workflows/core.yml"]
+    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", "app/assets/licenses/**", "app/tool/**", ".github/workflows/core.yml"]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +63,19 @@ jobs:
           flutter pub get
           flutter_rust_bridge_codegen generate
           git diff --exit-code -- lib/src/rust rust/src
+
+  licenses:
+    name: Rust licenses (Open-source licenses screen) up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Same version as app/tool/rust_licenses.py, so the output matches.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - name: Regenerate app/assets/licenses/rust.json and fail on drift
+        run: python3 app/tool/rust_licenses.py --check
 
   live:
     name: Live DNS / ASN / WHOIS against the real internet

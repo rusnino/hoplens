@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/ui/links.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,7 +74,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.6.0'), findsOneWidget);
+    expect(find.text('Version 0.6.1'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -79,6 +82,83 @@ void main() {
       Uri.parse('https://github.com/rusnino/hoplens/blob/main/docs/privacy.md'),
       Uri.parse('https://github.com/rusnino/hoplens'),
     ]);
+  }, variant: both);
+
+  test('Rust licenses asset covers the crates linked into the app', () {
+    final crates = parseRustLicenses(
+      File('assets/licenses/rust.json').readAsStringSync(),
+    );
+    final names = {for (final c in crates) c.name};
+    expect(
+      names,
+      containsAll(['rustls', 'ring', 'quinn', 'xfr', 'flutter_rust_bridge']),
+    );
+    // HopLens's own crates are under HopLens's licence, not listed.
+    expect(names.where((n) => n.startsWith('hoplens')), isEmpty);
+    for (final crate in crates) {
+      expect(crate.licenses, isNotEmpty, reason: crate.name);
+      for (final license in crate.licenses) {
+        expect(license.entry.paragraphs, isNotEmpty, reason: crate.name);
+      }
+    }
+    final ring = crates.singleWhere((c) => c.name == 'ring');
+    expect({for (final l in ring.licenses) l.id}, {'Apache-2.0', 'ISC'});
+  });
+
+  testWidgets('about: open-source licenses of the Rust crates', (tester) async {
+    LicenseRegistry.reset();
+    LicenseRegistry.addLicense(
+      () => Stream.value(
+        const LicenseEntryWithLineBreaks(['flutter'], 'Flutter licence.'),
+      ),
+    );
+    addTearDown(LicenseRegistry.reset);
+    await pumpApp(tester, FakeNetEngine());
+    await tapAction(tester, 'About HopLens');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open-source licenses'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(apple ? 'RUST CORE' : 'Rust core'), findsOneWidget);
+    // The real asset: crates in alphabetical order, opened one by one.
+    await tester.scrollUntilVisible(find.text('rustls'), 400);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('rustls'));
+    await tester.pumpAndSettle();
+    expect(find.text('MIT'), findsOneWidget);
+    expect(find.textContaining('Permission is hereby granted'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('licenses: crate versions, licence ids and Flutter packages', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      HopLensApp(
+        engine: FakeNetEngine(),
+        home: LicensesScreen(
+          rust: () async => parseRustLicenses(
+            '{"licenses": ['
+            '{"id": "Apache-2.0", "crates": ["ring 0.17.14"], "text": "A"},'
+            '{"id": "ISC", "crates": ["ring 0.17.14"], "text": "I"}]}',
+          ),
+          flutter: () => Stream.fromIterable(const [
+            LicenseEntryWithLineBreaks(['flutter', 'engine'], 'BSD text.'),
+            LicenseEntryWithLineBreaks(['flutter'], 'Second text.'),
+          ]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('0.17.14 · Apache-2.0, ISC'), findsOneWidget);
+    expect(find.text('2 licenses'), findsOneWidget);
+    await tester.tap(find.text('flutter'));
+    await tester.pumpAndSettle();
+    expect(find.text('BSD text.'), findsOneWidget);
+    expect(find.text('Second text.'), findsOneWidget);
   }, variant: both);
 
   testWidgets('tools tab links to About', (tester) async {

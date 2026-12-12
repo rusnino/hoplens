@@ -79,7 +79,7 @@ and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 | v0.3 ✅ | Bandwidth tests against your own `xfr` server (TCP / UDP / QUIC, up / down / both, PSK) |
 | v0.4 ✅ | Platform-native UI (Apple HIG on iOS, Material 3 on Android); Overview home with target-first flow (Ping / Trace / Monitor / Info for one host); hop actions; Android predictive back and edge-to-edge |
 | v0.5 ✅ | IPv6 ping, traceroute and path monitor; IPv6-only / NAT64 networks (App Review): NAT64 for IPv4 literals, IPv6 first hop and DNS, plain-language errors |
-| v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8 |
+| v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8. v0.6.1: Open-source licenses screen (Rust crates via cargo-about, Flutter and Dart packages) |
 | v0.7 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
 
 ### Backlog
@@ -104,9 +104,6 @@ Play review if left undone. UX items come from the
 - [ ] On a real iPhone: the Local Network alert and the "access is off"
       message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
       [docs/store/compliance.md](docs/store/compliance.md)
-- [ ] Open-source notices for the Rust crates (Apache-2.0 / MIT require
-      them in binaries): generate with `cargo about` and add to an in-app
-      licenses page next to Flutter's
 - [ ] Check predictive back and edge-to-edge on a physical Android 15+
       device (enabled in v0.4, so far verified only in tests)
 - [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /

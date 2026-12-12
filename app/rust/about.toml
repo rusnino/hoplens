@@ -1,0 +1,53 @@
+# cargo-about settings for the Open-source licenses screen.
+# Regenerate with `python3 app/tool/rust_licenses.py` after dependency changes.
+
+# Accepted licenses, in order of preference: for "A OR B" crates the first
+# accepted one is shown.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "Unicode-DFS-2016",
+    # option-ext (via xfr's dirs): file-level copyleft, used unmodified.
+    "MPL-2.0",
+]
+
+# Only what ships in the app: the mobile targets, no build or dev dependencies.
+targets = [
+    "aarch64-apple-ios",
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Declares only `license-file` (Apache-2.0) in its Cargo.toml.
+[allo-isolate.clarify]
+license = "Apache-2.0"
+
+[[allo-isolate.clarify.files]]
+path = "LICENSE"
+license = "Apache-2.0"
+checksum = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+
+# ring's crawl picks up C sources with ISC headers; point it at the two
+# licence files instead (see ring's LICENSE).
+[ring.clarify]
+license = "Apache-2.0 AND ISC"
+
+[[ring.clarify.files]]
+path = "LICENSE-BoringSSL"
+license = "Apache-2.0"
+checksum = "005fc765ddc5115da796cca915baa9557abae13ff35e0a47c47affc56f6c414d"
+
+[[ring.clarify.files]]
+path = "LICENSE-other-bits"
+license = "ISC"
+checksum = "f025ccfb7dfb6bdfedc75ca0f67acc69e6fb4998143d834f7c2f38a29989680f"

@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/bandwidth_screen.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/main.dart';
@@ -157,6 +158,17 @@ void main() {
         initialQuery: '1.1.1.1',
         initialMode: LookupMode.asn,
         autoRun: true,
+      ),
+      null,
+    ),
+    // Rust crates from the bundled asset; Flutter's own list is long and
+    // below the fold, so it is left empty here.
+    'licenses': (LicensesScreen(flutter: () => const Stream.empty()), null),
+    'license-detail': (
+      LicenseDetailScreen(
+        package: parseRustLicenses(
+          File('assets/licenses/rust.json').readAsStringSync(),
+        ).firstWhere((p) => p.name == 'rustls'),
       ),
       null,
     ),
