@@ -1,8 +1,10 @@
 name: advisories
 
-# RustSec advisories for the crates that ship in the app (app/rust/deny.toml):
-# daily, and whenever the Rust dependencies change. A scheduled run that finds
-# something opens an issue, or comments on the open one. How to triage:
+# Security advisories for the app's dependencies: RustSec for the Rust crates
+# that ship (app/rust/deny.toml), OSV for the Dart packages (app/pubspec.lock).
+# Daily, and whenever those dependencies change. A scheduled run that finds
+# something opens an issue per ecosystem, or comments on the open one. Agents
+# read these issues (their tokens cannot read Dependabot alerts). Triage:
 # docs/dependencies.md.
 
 on:
@@ -13,6 +15,7 @@ on:
       - "app/rust/Cargo.toml"
       - "app/rust/deny.toml"
       - "core/**/Cargo.toml"
+      - "app/pubspec.lock"
       - ".github/workflows/advisories.yml"
   pull_request:
     paths:
@@ -20,6 +23,7 @@ on:
       - "app/rust/Cargo.toml"
       - "app/rust/deny.toml"
       - "core/**/Cargo.toml"
+      - "app/pubspec.lock"
       - ".github/workflows/advisories.yml"
   schedule:
     - cron: "17 2 * * *" # 07:17 in Almaty
@@ -49,10 +53,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          title="Security advisories in the app's Rust crates"
+          title="Security advisories: Rust crates"
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           findings=$(grep -E '^(error|warning)\[|ID: |Solution: ' deny.log | head -80)
           body=$(printf 'The daily RustSec check found something: %s\n\nTriage per docs/dependencies.md (exposure decides, not CVSS alone).\n\n```\n%s\n```\n' "$run_url" "$findings")
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+  pub:
+    name: OSV advisories (Dart packages)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: osv-scanner
+      - name: osv-scanner on app/pubspec.lock
+        run: |
+          set -o pipefail
+          osv-scanner scan source --lockfile=app/pubspec.lock 2>&1 | tee osv.log
+      - name: Open or update the advisories issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Security advisories: Dart packages"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          findings=$(tail -60 osv.log)
+          body=$(printf 'The daily OSV check found something: %s\n\nTriage per docs/dependencies.md (exposure decides, not CVSS alone).\n\n```\n%s\n```\n' "$run_url" "$findings")
           number=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "$body"

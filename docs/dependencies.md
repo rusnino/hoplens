@@ -46,11 +46,17 @@ one a day. Counted with today's crate list against the RustSec database.
 
 **Detection**
 
-- Workflow `advisories`: `cargo deny check advisories` on the shipped crate
-  graph (`app/rust/deny.toml`) daily and on every Rust dependency change; a
-  scheduled run that finds something opens an issue.
-- Dependabot alerts for Cargo and pub: a repository setting (Settings → Code
-  security), off today.
+- Workflow `advisories`, daily and on every dependency change:
+  `cargo deny check advisories` on the shipped crate graph
+  (`app/rust/deny.toml`) and OSV-Scanner on `app/pubspec.lock`. A scheduled
+  run that finds something opens an issue per ecosystem — the channel for
+  agents, whose GitHub tokens cannot read Dependabot alerts.
+- Dependabot alerts (on since 13 December 2026): Cargo, pub and GitHub
+  Actions from the dependency graph, by email and on the Security tab — the
+  channel for people. Dependabot security update PRs stay off: a Cargo PR
+  without regenerated licences fails CI; the weekly task updates instead.
+- GitHub Actions versions: Dependabot version updates, weekly, grouped
+  (`.github/dependabot.yml`).
 - Flutter engine and framework: security fixes come with SDK releases, picked
   up by the weekly update.
 

@@ -1,0 +1,17 @@
+# Version updates for GitHub Actions only. Rust crates and Dart packages are
+# updated by the weekly agent task (docs/dependencies.md), which also
+# regenerates the licences data and runs the device tests.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Almaty
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
