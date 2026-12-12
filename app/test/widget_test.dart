@@ -111,4 +111,39 @@ void main() {
     expect(find.text('whois.verisign-grs.com'), findsOneWidget);
     expect(find.textContaining('Domain Name: EXAMPLE.COM'), findsOneWidget);
   });
+
+  testWidgets('network info shows public IPs, first hop and interfaces', (
+    tester,
+  ) async {
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
+    await tester.tap(find.text('Network info'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('203.0.113.77'), findsOneWidget);
+    expect(find.text('203.0.113.0/24 · KZ'), findsOneWidget);
+    expect(find.text('2001:db8:4a:1::23'), findsOneWidget); // public IPv6
+    expect(find.text('2001:db8:4a::/48 · KZ'), findsOneWidget);
+    expect(find.text('192.168.1.1'), findsOneWidget); // first hop
+    expect(find.text('wlan0'), findsOneWidget);
+    expect(find.text('192.168.1.23/24'), findsOneWidget);
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('carrier NAT'),
+      200,
+      scrollable: list,
+    );
+    expect(find.text('100.72.14.9/30'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('lo'), 200, scrollable: list);
+    expect(find.text('127.0.0.1/8'), findsOneWidget);
+  });
+
+  testWidgets('network info without IPv6', (tester) async {
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()..noIpv6 = true));
+    await tester.tap(find.text('Network info'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('no IPv6 connectivity'), findsOneWidget);
+    expect(find.text('203.0.113.77'), findsOneWidget);
+  });
 }

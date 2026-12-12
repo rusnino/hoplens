@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'lookup/lookup_screen.dart';
 import 'net/net_engine.dart';
+import 'netinfo/network_info_screen.dart';
 import 'ping/ping_screen.dart';
 import 'src/rust/frb_generated.dart';
 import 'trace/traceroute_screen.dart';
@@ -59,6 +60,12 @@ class Tool {
 }
 
 final tools = <Tool>[
+  Tool(
+    'Network info',
+    'Public IP, interfaces, first hop',
+    Icons.public,
+    open: (engine) => NetworkInfoScreen(engine: engine),
+  ),
   Tool(
     'Ping',
     'Latency and loss to a host',

@@ -1,8 +1,10 @@
 import '../src/rust/api/lookup.dart' as lookup;
+import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
 
 export '../src/rust/api/lookup.dart'
     show AsnResult, DnsRecord, DnsResult, HopInfo, WhoisPart;
+export '../src/rust/api/netinfo.dart' show IfAddress, NetInterface, PublicIp;
 export '../src/rust/api/probe.dart'
     show PingSummary, ProbeKind, ProbeResult, TraceHop;
 
@@ -44,6 +46,13 @@ abstract class NetEngine {
 
   /// Reverse DNS + ASN for a traceroute hop. Never throws.
   Future<lookup.HopInfo> hopInfo(String ip);
+
+  /// Local interfaces with IP addresses; active non-loopback first.
+  Future<List<netinfo.NetInterface>> interfaces();
+
+  /// Public address the internet sees (asked over DNS) plus its ASN.
+  /// Throws when there is no connectivity for that family.
+  Future<netinfo.PublicIp> publicIp({required bool ipv6});
 }
 
 class RustNetEngine implements NetEngine {
@@ -103,6 +112,13 @@ class RustNetEngine implements NetEngine {
 
   @override
   Future<lookup.HopInfo> hopInfo(String ip) => lookup.hopInfo(ip: ip);
+
+  @override
+  Future<List<netinfo.NetInterface>> interfaces() => netinfo.localInterfaces();
+
+  @override
+  Future<netinfo.PublicIp> publicIp({required bool ipv6}) =>
+      netinfo.publicIp(ipv6: ipv6);
 }
 
 /// Text of an error thrown across the bridge, without the wrapper.

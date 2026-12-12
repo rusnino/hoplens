@@ -7,6 +7,7 @@
 //!   and the system resolver only answers A/AAAA, so we pick the server.
 //! - [`asn`]: origin AS, prefix and AS name via Team Cymru's DNS interface.
 //! - [`whois`]: WHOIS over TCP/43 starting at IANA and following referrals.
+//! - [`myip`]: the public IPv4/IPv6 address, asked over DNS.
 
 use std::fmt;
 use std::io;
@@ -16,10 +17,12 @@ use critical_section as _;
 
 pub mod asn;
 pub mod dns;
+pub mod myip;
 pub mod whois;
 
 pub use asn::{asn_for_ip, is_public, AsnInfo};
 pub use dns::{ptr, query, reverse_name, DnsAnswer, DnsConfig, Record, RecordType};
+pub use myip::{public_ip, Family};
 pub use whois::{whois, whois_from, WhoisResponse};
 
 #[derive(Debug)]

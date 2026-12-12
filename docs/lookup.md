@@ -29,6 +29,27 @@ looked up.
 Traceroute hops are enriched with reverse DNS and ASN in parallel; results
 are cached per address for the session and failures are silent.
 
+## Public IP
+
+Asked over DNS, no HTTP service involved:
+
+1. `o-o.myaddr.l.google.com TXT` sent straight to ns1.google.com
+   (216.239.32.10 / 2001:4860:4802:32::a) — the answer is the querier's address;
+2. fallback: `myip.opendns.com A/AAAA` at resolver1.opendns.com
+   (208.67.222.222 / 2620:119:35::35).
+
+Querying the IPv6 server addresses also answers "does IPv6 work at all":
+an error there is shown as "no IPv6 connectivity". The ASN of the public
+address comes from the same Team Cymru lookup.
+
+## Local interfaces and first hop
+
+`core/netinfo` reads interfaces with `getifaddrs` (iOS; Android API 24+ =
+our minSdk) and classifies each address (global, private, carrier NAT,
+link-local, loopback). MAC addresses are not read — both platforms hide them.
+The default gateway is not readable from an app sandbox, so the app finds
+the first-hop router with a TTL 1 probe instead.
+
 ## WHOIS
 
 TCP/43, starting at `whois.iana.org` and following `refer:` / `whois:`

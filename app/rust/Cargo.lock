@@ -505,6 +505,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hoplens-netinfo"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "hoplens-probe"
 version = "0.1.0"
 dependencies = [
@@ -523,6 +530,7 @@ dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "hoplens-lookup",
+ "hoplens-netinfo",
  "hoplens-probe",
  "hoplens-stats",
 ]

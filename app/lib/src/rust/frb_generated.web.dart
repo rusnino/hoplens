@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/lookup.dart';
+import 'api/netinfo.dart';
 import 'api/probe.dart';
 
 import 'dart:async';
@@ -64,10 +65,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  IfAddress dco_decode_if_address(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
   List<DnsRecord> dco_decode_list_dns_record(dynamic raw);
+
+  @protected
+  List<IfAddress> dco_decode_list_if_address(dynamic raw);
+
+  @protected
+  List<NetInterface> dco_decode_list_net_interface(dynamic raw);
 
   @protected
   List<double?> dco_decode_list_opt_box_autoadd_f_64(dynamic raw);
@@ -83,6 +93,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WhoisPart> dco_decode_list_whois_part(dynamic raw);
+
+  @protected
+  NetInterface dco_decode_net_interface(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -107,6 +120,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProbeResult dco_decode_probe_result(dynamic raw);
+
+  @protected
+  PublicIp dco_decode_public_ip(dynamic raw);
 
   @protected
   TraceHop dco_decode_trace_hop(dynamic raw);
@@ -169,10 +185,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  IfAddress sse_decode_if_address(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
   List<DnsRecord> sse_decode_list_dns_record(SseDeserializer deserializer);
+
+  @protected
+  List<IfAddress> sse_decode_list_if_address(SseDeserializer deserializer);
+
+  @protected
+  List<NetInterface> sse_decode_list_net_interface(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<double?> sse_decode_list_opt_box_autoadd_f_64(
@@ -190,6 +217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WhoisPart> sse_decode_list_whois_part(SseDeserializer deserializer);
+
+  @protected
+  NetInterface sse_decode_net_interface(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -216,6 +246,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProbeResult sse_decode_probe_result(SseDeserializer deserializer);
+
+  @protected
+  PublicIp sse_decode_public_ip(SseDeserializer deserializer);
 
   @protected
   TraceHop sse_decode_trace_hop(SseDeserializer deserializer);
@@ -284,11 +317,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_if_address(IfAddress self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_dns_record(
     List<DnsRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_if_address(
+    List<IfAddress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_net_interface(
+    List<NetInterface> self,
     SseSerializer serializer,
   );
 
@@ -323,6 +371,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_net_interface(NetInterface self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -348,6 +399,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_probe_result(ProbeResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_public_ip(PublicIp self, SseSerializer serializer);
 
   @protected
   void sse_encode_trace_hop(TraceHop self, SseSerializer serializer);

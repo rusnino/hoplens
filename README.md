@@ -9,10 +9,10 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: early development. Ping, traceroute (with reverse DNS and ASN per
-> hop) and DNS / WHOIS / ASN lookups work end to end (Flutter → Rust core →
-> network), tested in CI against real Linux routers and the live internet;
-> not yet tried on a physical phone.
+> Status: v0.1 feature-complete. Ping, traceroute (with reverse DNS and ASN
+> per hop), DNS / WHOIS / ASN lookups and network info work end to end
+> (Flutter → Rust core → network), tested in CI against real Linux routers and
+> the live internet; not yet tried on a physical phone.
 
 <p align="center">
   <img src="docs/screenshots/home-light.png" alt="HopLens home screen" width="220">
@@ -22,11 +22,11 @@ is not affiliated with any of them.
   <img src="docs/screenshots/traceroute-light.png" alt="Traceroute with reverse DNS, ASN, loss and load-balanced paths" width="220">
 </p>
 <p align="center">
+  <img src="docs/screenshots/netinfo-light.png" alt="Network info: public IPv4/IPv6 with ASN, first hop, interfaces" width="220">
+  &nbsp;
   <img src="docs/screenshots/lookup-dns-light.png" alt="DNS lookup with record type picker" width="220">
   &nbsp;
   <img src="docs/screenshots/lookup-asn-dark.png" alt="ASN lookup, dark theme" width="220">
-  &nbsp;
-  <img src="docs/screenshots/traceroute-dark.png" alt="Traceroute, dark theme" width="220">
 </p>
 
 Screenshots are rendered from the real widgets with simulated network data:
@@ -41,7 +41,8 @@ app/            Flutter UI (iOS + Android)
 core/           Rust workspace — networking engine shared by both platforms
   probe/        unprivileged ICMP ping + traceroute, parallel probes per hop
   stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
-  lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS with referrals
+  lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS, public IP over DNS
+  netinfo/      local interfaces (getifaddrs) and address scopes
 docs/           design notes
 ```
 
@@ -55,7 +56,7 @@ see [docs/lookup.md](docs/lookup.md).
 
 | Release | Scope |
 |---|---|
-| v0.1 | ✅ Ping, ✅ traceroute, ✅ DNS, ✅ WHOIS/ASN, network info |
+| v0.1 ✅ | Ping, traceroute, DNS, WHOIS/ASN, network info |
 | v0.2 | Continuous path monitor with per-hop timeline graphs, JSON export |
 | v0.3 | Bandwidth tests against an `xfr` server, mDNS server discovery |
 | v0.4 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |

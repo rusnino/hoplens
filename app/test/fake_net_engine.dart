@@ -229,4 +229,81 @@ class FakeNetEngine implements NetEngine {
 
   @override
   Future<HopInfo> hopInfo(String ip) async => infoFor(ip);
+
+  /// Phone on Wi-Fi with a carrier-NAT mobile link also up.
+  @override
+  Future<List<NetInterface>> interfaces() async => [
+    NetInterface(
+      name: 'wlan0',
+      up: true,
+      loopback: false,
+      addresses: [
+        IfAddress(
+          ip: '192.168.1.23',
+          prefixLen: 24,
+          scope: 'private',
+          isIpv6: false,
+        ),
+        IfAddress(
+          ip: '2001:db8:4a:1::23',
+          prefixLen: 64,
+          scope: 'global',
+          isIpv6: true,
+        ),
+        IfAddress(
+          ip: 'fe80::1c2b:3cff:fe4d:5e6f',
+          prefixLen: 64,
+          scope: 'link-local',
+          isIpv6: true,
+        ),
+      ],
+    ),
+    NetInterface(
+      name: 'rmnet_data0',
+      up: true,
+      loopback: false,
+      addresses: [
+        IfAddress(
+          ip: '100.72.14.9',
+          prefixLen: 30,
+          scope: 'carrier NAT',
+          isIpv6: false,
+        ),
+      ],
+    ),
+    NetInterface(
+      name: 'lo',
+      up: true,
+      loopback: true,
+      addresses: [
+        IfAddress(
+          ip: '127.0.0.1',
+          prefixLen: 8,
+          scope: 'loopback',
+          isIpv6: false,
+        ),
+      ],
+    ),
+  ];
+
+  /// Set to simulate a network without IPv6.
+  bool noIpv6 = false;
+
+  @override
+  Future<PublicIp> publicIp({required bool ipv6}) async {
+    if (ipv6 && noIpv6) throw Exception('no IPv6 connectivity');
+    return ipv6
+        ? PublicIp(
+            ip: '2001:db8:4a:1::23',
+            asn: AsnResult(
+              asn: 64511,
+              origins: Uint32List.fromList([64511]),
+              prefix: '2001:db8:4a::/48',
+              country: 'KZ',
+              registry: 'ripencc',
+              asName: 'EXAMPLE-IX',
+            ),
+          )
+        : PublicIp(ip: '203.0.113.77', asn: asnFor('203.0.113.77'));
+  }
 }

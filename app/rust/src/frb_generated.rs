@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1700628574;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1413439768;
 
 // Section: executor
 
@@ -216,6 +216,40 @@ fn wire__crate__api__probe__init_app_impl(
         },
     )
 }
+fn wire__crate__api__netinfo__local_interfaces_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "local_interfaces",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::netinfo::local_interfaces()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__probe__ping_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -248,6 +282,41 @@ fn wire__crate__api__probe__ping_impl(
                     (move || {
                         let output_ok =
                             crate::api::probe::ping(api_target, api_seq, api_ttl, api_timeout_ms)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__netinfo__public_ip_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "public_ip",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_ipv6 = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::netinfo::public_ip(api_ipv6)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -508,6 +577,22 @@ impl SseDecode for i32 {
     }
 }
 
+impl SseDecode for crate::api::netinfo::IfAddress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ip = <String>::sse_decode(deserializer);
+        let mut var_prefixLen = <u8>::sse_decode(deserializer);
+        let mut var_scope = <String>::sse_decode(deserializer);
+        let mut var_isIpv6 = <bool>::sse_decode(deserializer);
+        return crate::api::netinfo::IfAddress {
+            ip: var_ip,
+            prefix_len: var_prefixLen,
+            scope: var_scope,
+            is_ipv6: var_isIpv6,
+        };
+    }
+}
+
 impl SseDecode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -527,6 +612,32 @@ impl SseDecode for Vec<crate::api::lookup::DnsRecord> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::lookup::DnsRecord>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::netinfo::IfAddress> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::netinfo::IfAddress>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::netinfo::NetInterface> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::netinfo::NetInterface>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -589,6 +700,22 @@ impl SseDecode for Vec<crate::api::lookup::WhoisPart> {
             ans_.push(<crate::api::lookup::WhoisPart>::sse_decode(deserializer));
         }
         return ans_;
+    }
+}
+
+impl SseDecode for crate::api::netinfo::NetInterface {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_up = <bool>::sse_decode(deserializer);
+        let mut var_loopback = <bool>::sse_decode(deserializer);
+        let mut var_addresses = <Vec<crate::api::netinfo::IfAddress>>::sse_decode(deserializer);
+        return crate::api::netinfo::NetInterface {
+            name: var_name,
+            up: var_up,
+            loopback: var_loopback,
+            addresses: var_addresses,
+        };
     }
 }
 
@@ -705,6 +832,18 @@ impl SseDecode for crate::api::probe::ProbeResult {
     }
 }
 
+impl SseDecode for crate::api::netinfo::PublicIp {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ip = <String>::sse_decode(deserializer);
+        let mut var_asn = <Option<crate::api::lookup::AsnResult>>::sse_decode(deserializer);
+        return crate::api::netinfo::PublicIp {
+            ip: var_ip,
+            asn: var_asn,
+        };
+    }
+}
+
 impl SseDecode for crate::api::probe::TraceHop {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -783,10 +922,12 @@ fn pde_ffi_dispatcher_primary_impl(
         2 => wire__crate__api__lookup__dns_query_impl(port, ptr, rust_vec_len, data_len),
         4 => wire__crate__api__lookup__hop_info_impl(port, ptr, rust_vec_len, data_len),
         5 => wire__crate__api__probe__init_app_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__probe__ping_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__probe__resolve_ipv4_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__netinfo__local_interfaces_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__probe__ping_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__netinfo__public_ip_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__probe__resolve_ipv4_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -800,7 +941,7 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         3 => wire__crate__api__lookup__dns_record_types_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -890,6 +1031,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::lookup::HopInfo>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::netinfo::IfAddress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ip.into_into_dart().into_dart(),
+            self.prefix_len.into_into_dart().into_dart(),
+            self.scope.into_into_dart().into_dart(),
+            self.is_ipv6.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::netinfo::IfAddress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::netinfo::IfAddress>
+    for crate::api::netinfo::IfAddress
+{
+    fn into_into_dart(self) -> crate::api::netinfo::IfAddress {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::netinfo::NetInterface {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.up.into_into_dart().into_dart(),
+            self.loopback.into_into_dart().into_dart(),
+            self.addresses.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::netinfo::NetInterface
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::netinfo::NetInterface>
+    for crate::api::netinfo::NetInterface
+{
+    fn into_into_dart(self) -> crate::api::netinfo::NetInterface {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::probe::PingSummary {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -958,6 +1145,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::ProbeResult>
     for crate::api::probe::ProbeResult
 {
     fn into_into_dart(self) -> crate::api::probe::ProbeResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::netinfo::PublicIp {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ip.into_into_dart().into_dart(),
+            self.asn.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::netinfo::PublicIp {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::netinfo::PublicIp>
+    for crate::api::netinfo::PublicIp
+{
+    fn into_into_dart(self) -> crate::api::netinfo::PublicIp {
         self
     }
 }
@@ -1079,6 +1284,16 @@ impl SseEncode for i32 {
     }
 }
 
+impl SseEncode for crate::api::netinfo::IfAddress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.ip, serializer);
+        <u8>::sse_encode(self.prefix_len, serializer);
+        <String>::sse_encode(self.scope, serializer);
+        <bool>::sse_encode(self.is_ipv6, serializer);
+    }
+}
+
 impl SseEncode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1095,6 +1310,26 @@ impl SseEncode for Vec<crate::api::lookup::DnsRecord> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::lookup::DnsRecord>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::netinfo::IfAddress> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::netinfo::IfAddress>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::netinfo::NetInterface> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::netinfo::NetInterface>::sse_encode(item, serializer);
         }
     }
 }
@@ -1146,6 +1381,16 @@ impl SseEncode for Vec<crate::api::lookup::WhoisPart> {
         for item in self {
             <crate::api::lookup::WhoisPart>::sse_encode(item, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::netinfo::NetInterface {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <bool>::sse_encode(self.up, serializer);
+        <bool>::sse_encode(self.loopback, serializer);
+        <Vec<crate::api::netinfo::IfAddress>>::sse_encode(self.addresses, serializer);
     }
 }
 
@@ -1240,6 +1485,14 @@ impl SseEncode for crate::api::probe::ProbeResult {
         <Option<String>>::sse_encode(self.from, serializer);
         <Option<f64>>::sse_encode(self.rtt_ms, serializer);
         <Option<u8>>::sse_encode(self.icmp_code, serializer);
+    }
+}
+
+impl SseEncode for crate::api::netinfo::PublicIp {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.ip, serializer);
+        <Option<crate::api::lookup::AsnResult>>::sse_encode(self.asn, serializer);
     }
 }
 

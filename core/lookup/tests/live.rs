@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use hoplens_lookup::{asn_for_ip, ptr, query, whois, DnsConfig, RecordType};
+use hoplens_lookup::{
+    asn_for_ip, is_public, ptr, public_ip, query, whois, DnsConfig, Family, RecordType,
+};
 
 fn enabled() -> bool {
     let on = std::env::var("HOPLENS_LIVE").as_deref() == Ok("1");
@@ -57,4 +59,19 @@ fn iana_whois_referral() {
     assert!(chain
         .iter()
         .any(|r| r.text.to_ascii_uppercase().contains("EXAMPLE.COM")));
+}
+
+#[test]
+fn public_ipv4_over_dns() {
+    if !enabled() {
+        return;
+    }
+    let ip = public_ip(Family::V4, Duration::from_secs(3)).unwrap();
+    eprintln!("public IPv4: {ip}");
+    assert!(ip.is_ipv4() && is_public(ip), "{ip}");
+    // IPv6 may be missing on CI runners; it must fail cleanly, not hang.
+    match public_ip(Family::V6, Duration::from_secs(3)) {
+        Ok(v6) => eprintln!("public IPv6: {v6}"),
+        Err(e) => eprintln!("no IPv6: {e}"),
+    }
 }

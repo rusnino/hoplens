@@ -1,0 +1,376 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../net/net_engine.dart';
+
+/// Public IPv4/IPv6 with ASN, the first-hop router and local interfaces.
+class NetworkInfoScreen extends StatefulWidget {
+  const NetworkInfoScreen({super.key, required this.engine});
+
+  final NetEngine engine;
+
+  @override
+  State<NetworkInfoScreen> createState() => _NetworkInfoScreenState();
+}
+
+/// A value that is loading, loaded, or failed.
+class _Load<T> {
+  const _Load.loading() : data = null, error = null, loading = true;
+  const _Load.data(this.data) : error = null, loading = false;
+  const _Load.error(this.error) : data = null, loading = false;
+
+  final T? data;
+  final String? error;
+  final bool loading;
+}
+
+typedef _FirstHop = ({TraceHop hop, HopInfo? info});
+
+class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
+  _Load<PublicIp> _v4 = const _Load.loading();
+  _Load<PublicIp> _v6 = const _Load.loading();
+  _Load<_FirstHop> _hop = const _Load.loading();
+  _Load<List<NetInterface>> _ifaces = const _Load.loading();
+  int _run = 0;
+
+  /// Any public address works as a target: only TTL 1 matters.
+  static const _probeTarget = '1.1.1.1';
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _run++;
+    super.dispose();
+  }
+
+  void _refresh() {
+    final run = ++_run;
+    setState(() {
+      _v4 = const _Load.loading();
+      _v6 = const _Load.loading();
+      _hop = const _Load.loading();
+      _ifaces = const _Load.loading();
+    });
+
+    void track<T>(Future<T> f, void Function(_Load<T>) set) {
+      f
+          .then(
+            (v) => _Load<T>.data(v),
+            onError: (Object e) => _Load<T>.error(errorText(e)),
+          )
+          .then((v) {
+            if (mounted && run == _run) setState(() => set(v));
+          });
+    }
+
+    final e = widget.engine;
+    track(e.publicIp(ipv6: false), (v) => _v4 = v);
+    track(e.publicIp(ipv6: true), (v) => _v6 = v);
+    track(e.interfaces(), (v) => _ifaces = v);
+    track(_firstHop(), (v) => _hop = v);
+  }
+
+  Future<_FirstHop> _firstHop() async {
+    final hop = await widget.engine.traceHop(
+      _probeTarget,
+      ttl: 1,
+      firstSeq: 0xf000,
+    );
+    final ip = hop.responders.firstOrNull;
+    final info = ip == null ? null : await widget.engine.hopInfo(ip);
+    return (hop: hop, info: info);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Network info'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Refresh',
+            onPressed: _refresh,
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          const _Header('Public address'),
+          _PublicIpTile(label: 'IPv4', load: _v4),
+          _PublicIpTile(label: 'IPv6', load: _v6),
+          const _Header('First hop'),
+          _FirstHopTile(load: _hop),
+          const _Header('Interfaces'),
+          ..._interfaces(theme),
+          const SizedBox(height: 16),
+          Text(
+            'The public address is detected over DNS (Google, OpenDNS). '
+            'The first hop is found with a TTL 1 probe.',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _interfaces(ThemeData theme) {
+    final l = _ifaces;
+    if (l.loading) return const [_Spinner()];
+    if (l.error != null) return [_ErrorText(l.error!)];
+    final list = l.data!;
+    if (list.isEmpty) return [const Text('No interfaces with an IP address')];
+    return [for (final i in list) _InterfaceCard(iface: i)];
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+      child: Text(
+        text,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+}
+
+class _Spinner extends StatelessWidget {
+  const _Spinner();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(12),
+    child: Center(
+      child: SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    ),
+  );
+}
+
+class _ErrorText extends StatelessWidget {
+  const _ErrorText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error));
+}
+
+class _ScopeChip extends StatelessWidget {
+  const _ScopeChip(this.scope);
+
+  final String scope;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (bg, fg) = switch (scope) {
+      'global' => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      'carrier NAT' => (scheme.tertiaryContainer, scheme.onTertiaryContainer),
+      _ => (scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        scope,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
+      ),
+    );
+  }
+}
+
+class _PublicIpTile extends StatelessWidget {
+  const _PublicIpTile({required this.label, required this.load});
+
+  final String label;
+  final _Load<PublicIp> load;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final p = load.data;
+    final asn = p?.asn;
+
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 44,
+              child: Text(label, style: theme.textTheme.labelLarge),
+            ),
+            Expanded(
+              child: load.loading
+                  ? const Align(
+                      alignment: Alignment.centerLeft,
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : p == null
+                  ? Text(
+                      load.error ?? 'unavailable',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SelectableText(p.ip, style: theme.textTheme.bodyLarge),
+                        if (asn != null)
+                          Text(
+                            [
+                              'AS${asn.asn}',
+                              if (asn.asName != null) asn.asName!,
+                            ].join(' · '),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.secondary,
+                            ),
+                          ),
+                        if (asn != null)
+                          Text(
+                            '${asn.prefix} · ${asn.country}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                      ],
+                    ),
+            ),
+            if (p != null)
+              IconButton(
+                icon: const Icon(Icons.copy, size: 18),
+                tooltip: 'Copy',
+                onPressed: () => Clipboard.setData(ClipboardData(text: p.ip)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FirstHopTile extends StatelessWidget {
+  const _FirstHopTile({required this.load});
+
+  final _Load<_FirstHop> load;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (load.loading) return const _Spinner();
+    if (load.error != null) return _ErrorText(load.error!);
+    final (:hop, :info) = load.data!;
+    final ip = hop.responders.firstOrNull;
+
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        leading: const Icon(Icons.router_outlined),
+        title: Text(ip ?? 'no reply'),
+        subtitle: Text(
+          ip == null
+              ? 'The first router does not answer ICMP probes'
+              : [
+                  if (info?.hostname != null) info!.hostname!,
+                  'Usually your Wi-Fi router or the carrier gateway',
+                ].join('\n'),
+          style: TextStyle(color: scheme.onSurfaceVariant),
+        ),
+        isThreeLine: ip != null && info?.hostname != null,
+        trailing: hop.avgMs == null
+            ? null
+            : Text(
+                '${hop.avgMs!.toStringAsFixed(hop.avgMs! < 10 ? 2 : 1)} ms',
+                style: theme.textTheme.titleSmall,
+              ),
+      ),
+    );
+  }
+}
+
+class _InterfaceCard extends StatelessWidget {
+  const _InterfaceCard({required this.iface});
+
+  final NetInterface iface;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(iface.name, style: theme.textTheme.titleMedium),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.circle,
+                  size: 10,
+                  color: iface.up ? Colors.green : scheme.outline,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  iface.up ? 'up' : 'down',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            for (final a in iface.addresses)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        '${a.ip}/${a.prefixLen}',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _ScopeChip(a.scope),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

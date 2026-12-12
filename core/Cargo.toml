@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["lookup", "probe", "stats"]
+members = ["lookup", "netinfo", "probe", "stats"]
 
 [workspace.package]
 version = "0.1.0"

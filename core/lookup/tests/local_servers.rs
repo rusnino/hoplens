@@ -10,6 +10,7 @@ use std::time::Duration;
 use hickory_proto::op::{Message, MessageType, ResponseCode};
 use hickory_proto::rr::rdata::{A, MX, TXT};
 use hickory_proto::rr::{Name, RData, Record as HRecord, RecordType as HType};
+use hoplens_lookup::myip::{public_ip_from, Family, Method, Source};
 use hoplens_lookup::{asn_for_ip, ptr, query, whois_from, DnsConfig, RecordType};
 
 /// Answers every query from a fixed zone. With `truncate_udp`, UDP replies
@@ -68,6 +69,9 @@ fn respond(q: &Message) -> Message {
                 "13335 | 1.1.1.0/24 | AU | apnic | 2011-08-11",
             ))]
         }
+        // Like ns1.google.com: report the querier's address (loopback here).
+        ("o-o.myaddr.l.google.com.", HType::TXT) => vec![RData::TXT(txt("127.0.0.1"))],
+        ("myip.opendns.com.", HType::A) => vec![RData::A(A(Ipv4Addr::LOCALHOST))],
         ("as13335.asn.cymru.com.", HType::TXT) => {
             vec![RData::TXT(txt(
                 "13335 | US | arin | 2010-07-14 | CLOUDFLARENET, US",
@@ -205,4 +209,39 @@ fn whois_keeps_partial_chain_when_referral_fails() {
     let chain = whois_from("127.0.0.1", iana, "example.test", Duration::from_secs(2)).unwrap();
     assert_eq!(chain.len(), 2);
     assert!(chain[1].text.starts_with("% referral failed"));
+}
+
+#[test]
+fn public_ip_via_google_txt_and_opendns_fallback() {
+    let server = spawn_dns(false);
+    let dead = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let t = Duration::from_millis(300);
+
+    let google = Source {
+        server,
+        method: Method::GoogleTxt,
+    };
+    assert_eq!(
+        public_ip_from(&[google], Family::V4, t).unwrap(),
+        IpAddr::V4(Ipv4Addr::LOCALHOST)
+    );
+
+    // First source dead → OpenDNS-style A query answers.
+    let sources = [
+        Source {
+            server: dead.local_addr().unwrap(),
+            method: Method::GoogleTxt,
+        },
+        Source {
+            server,
+            method: Method::OpenDns,
+        },
+    ];
+    assert_eq!(
+        public_ip_from(&sources, Family::V4, t).unwrap(),
+        IpAddr::V4(Ipv4Addr::LOCALHOST)
+    );
+
+    // Asking for IPv6 when only an IPv4 address comes back is an error.
+    assert!(public_ip_from(&[google], Family::V6, t).is_err());
 }
