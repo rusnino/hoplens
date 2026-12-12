@@ -50,6 +50,11 @@ up() {
   for r in hl-r1 hl-r2; do
     ns "$r" sysctl -qw net.ipv4.ip_forward=1
     ns "$r" sysctl -qw net.ipv4.icmp_ratelimit=0
+    # Global ICMP budget (randomised initial credit on newer kernels): raise it
+    # so bursts of parallel probes are not dropped. Ignore older kernels where
+    # these knobs are not per-namespace.
+    ns "$r" sysctl -qw net.ipv4.icmp_msgs_per_sec=100000 2>/dev/null || true
+    ns "$r" sysctl -qw net.ipv4.icmp_msgs_burst=100000 2>/dev/null || true
   done
   # Unprivileged ping sockets for every group, like Android allows apps.
   ns hl-client sysctl -qw net.ipv4.ping_group_range="0 2147483647"
