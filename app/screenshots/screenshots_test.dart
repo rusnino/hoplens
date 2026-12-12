@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
+import 'package:hoplens/bandwidth/bandwidth_screen.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/netinfo/network_info_screen.dart';
@@ -107,6 +108,23 @@ void main() {
           ),
         ),
         'traceroute-${mode.name}',
+      );
+    });
+
+    testWidgets('bandwidth (${mode.name})', (tester) async {
+      await _shoot(
+        tester,
+        HopLensApp(
+          engine: engine,
+          themeMode: mode,
+          home: BandwidthScreen(
+            engine: engine,
+            initialServer: 'nas.lan',
+            initialSamples: FakeNetEngine.bandwidthSamples(10),
+            initialResult: FakeNetEngine.bandwidthSummary(10),
+          ),
+        ),
+        'bandwidth-${mode.name}',
       );
     });
 

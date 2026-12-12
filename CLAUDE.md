@@ -31,6 +31,12 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   need root/netns by `HOPLENS_NETNS=1`. Plain `cargo test` must pass offline.
 - Flutter: import `package:material_ui/material_ui.dart`
   (`package:flutter/material.dart` is deprecated since Flutter 3.47).
+- Platform guidelines are a product requirement: on iOS the UI must follow
+  Apple's Human Interface Guidelines, on Android Google's Material Design 3
+  and Android app quality guidelines. Use platform-adaptive widgets
+  (Cupertino on iOS, Material on Android) for navigation, controls, dialogs
+  and sheets; custom visuals (charts) may be shared. See
+  `docs/ux/ux-review.md` §6. No "coming soon" placeholders in the UI.
 - License is MIT OR Apache-2.0. Code taken from `ttl`/`xfr` (same dual license)
   keeps its copyright notice. Do not copy GPL/AGPL code.
 - Never commit signing keys, keystores, provisioning profiles or API keys —

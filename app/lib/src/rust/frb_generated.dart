@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/bandwidth.dart';
 import 'api/lookup.dart';
 import 'api/monitor.dart';
 import 'api/netinfo.dart';
@@ -72,7 +73,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1436077416;
+  int get rustContentHash => -631110276;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -84,6 +85,24 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  void crateApiBandwidthBandwidthSessionCancel({
+    required BandwidthSession that,
+  });
+
+  BandwidthSession crateApiBandwidthBandwidthSessionNew({
+    required String server,
+    required BwProtocol protocol,
+    required BwDirection direction,
+    required int streams,
+    required int durationSecs,
+    int? bitrateMbps,
+    String? psk,
+  });
+
+  Stream<BwEvent> crateApiBandwidthBandwidthSessionRun({
+    required BandwidthSession that,
+  });
+
   String crateApiMonitorPathMonitorExportJson({required PathMonitor that});
 
   PathMonitor crateApiMonitorPathMonitorNew({
@@ -140,6 +159,15 @@ abstract class RustLibApi extends BaseApi {
   Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query});
 
   RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_BandwidthSession;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_BandwidthSession;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_BandwidthSessionPtr;
+
+  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_PathMonitor;
 
   RustArcDecrementStrongCountFnType
@@ -157,6 +185,135 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  void crateApiBandwidthBandwidthSessionCancel({
+    required BandwidthSession that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBandwidthBandwidthSessionCancelConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBandwidthBandwidthSessionCancelConstMeta =>
+      const TaskConstMeta(
+        debugName: "BandwidthSession_cancel",
+        argNames: ["that"],
+      );
+
+  @override
+  BandwidthSession crateApiBandwidthBandwidthSessionNew({
+    required String server,
+    required BwProtocol protocol,
+    required BwDirection direction,
+    required int streams,
+    required int durationSecs,
+    int? bitrateMbps,
+    String? psk,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(server, serializer);
+          sse_encode_bw_protocol(protocol, serializer);
+          sse_encode_bw_direction(direction, serializer);
+          sse_encode_u_8(streams, serializer);
+          sse_encode_u_32(durationSecs, serializer);
+          sse_encode_opt_box_autoadd_u_32(bitrateMbps, serializer);
+          sse_encode_opt_String(psk, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiBandwidthBandwidthSessionNewConstMeta,
+        argValues: [
+          server,
+          protocol,
+          direction,
+          streams,
+          durationSecs,
+          bitrateMbps,
+          psk,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBandwidthBandwidthSessionNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "BandwidthSession_new",
+        argNames: [
+          "server",
+          "protocol",
+          "direction",
+          "streams",
+          "durationSecs",
+          "bitrateMbps",
+          "psk",
+        ],
+      );
+
+  @override
+  Stream<BwEvent> crateApiBandwidthBandwidthSessionRun({
+    required BandwidthSession that,
+  }) {
+    final events = RustStreamSink<BwEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_bw_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 3,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiBandwidthBandwidthSessionRunConstMeta,
+          argValues: [that, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiBandwidthBandwidthSessionRunConstMeta =>
+      const TaskConstMeta(
+        debugName: "BandwidthSession_run",
+        argNames: ["that", "events"],
+      );
+
+  @override
   String crateApiMonitorPathMonitorExportJson({required PathMonitor that}) {
     return handler.executeSync(
       SyncTask(
@@ -166,7 +323,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -198,7 +355,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(target, serializer);
           sse_encode_u_8(maxHops, serializer);
           sse_encode_u_32(timeoutMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -233,7 +390,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 6,
             port: port_,
           );
         },
@@ -263,7 +420,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_monitor_snapshot,
@@ -292,7 +449,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 8,
             port: port_,
           );
         },
@@ -326,7 +483,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 9,
             port: port_,
           );
         },
@@ -352,7 +509,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_String,
@@ -378,7 +535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 11,
             port: port_,
           );
         },
@@ -405,7 +562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 12,
             port: port_,
           );
         },
@@ -432,7 +589,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 13,
             port: port_,
           );
         },
@@ -468,7 +625,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 14,
             port: port_,
           );
         },
@@ -498,7 +655,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 15,
             port: port_,
           );
         },
@@ -526,7 +683,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 16,
             port: port_,
           );
         },
@@ -551,7 +708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_opt_box_autoadd_f_64(rttsMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ping_summary,
@@ -587,7 +744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 18,
             port: port_,
           );
         },
@@ -617,7 +774,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 19,
             port: port_,
           );
         },
@@ -636,6 +793,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "whois_lookup", argNames: ["query"]);
 
   RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_BandwidthSession => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_BandwidthSession => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession;
+
+  RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_PathMonitor => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor;
 
@@ -647,6 +812,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AnyhowException(raw as String);
+  }
+
+  @protected
+  BandwidthSession
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BandwidthSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -668,6 +842,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BandwidthSession
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BandwidthSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   PathMonitor
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     dynamic raw,
@@ -677,12 +860,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BandwidthSession
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BandwidthSessionImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   PathMonitor
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return PathMonitorImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  RustStreamSink<BwEvent> dco_decode_StreamSink_bw_event_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
   }
 
   @protected
@@ -720,6 +918,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BwProgress dco_decode_box_autoadd_bw_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bw_progress(raw);
+  }
+
+  @protected
+  BwSummary dco_decode_box_autoadd_bw_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_bw_summary(raw);
+  }
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
@@ -732,9 +942,75 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
+  }
+
+  @protected
   int dco_decode_box_autoadd_u_8(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  BwDirection dco_decode_bw_direction(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BwDirection.values[raw as int];
+  }
+
+  @protected
+  BwEvent dco_decode_bw_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return BwEvent(
+      progress: dco_decode_opt_box_autoadd_bw_progress(arr[0]),
+      result: dco_decode_opt_box_autoadd_bw_summary(arr[1]),
+    );
+  }
+
+  @protected
+  BwProgress dco_decode_bw_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return BwProgress(
+      elapsedMs: dco_decode_u_32(arr[0]),
+      mbps: dco_decode_f_64(arr[1]),
+      sendMbps: dco_decode_opt_box_autoadd_f_64(arr[2]),
+      recvMbps: dco_decode_opt_box_autoadd_f_64(arr[3]),
+      totalBytes: dco_decode_u_64(arr[4]),
+      rttMs: dco_decode_opt_box_autoadd_f_64(arr[5]),
+      retransmits: dco_decode_opt_box_autoadd_u_64(arr[6]),
+    );
+  }
+
+  @protected
+  BwProtocol dco_decode_bw_protocol(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BwProtocol.values[raw as int];
+  }
+
+  @protected
+  BwSummary dco_decode_bw_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return BwSummary(
+      durationMs: dco_decode_u_32(arr[0]),
+      bytes: dco_decode_u_64(arr[1]),
+      mbps: dco_decode_f_64(arr[2]),
+      sendMbps: dco_decode_opt_box_autoadd_f_64(arr[3]),
+      recvMbps: dco_decode_opt_box_autoadd_f_64(arr[4]),
+      retransmits: dco_decode_opt_box_autoadd_u_64(arr[5]),
+      rttMs: dco_decode_opt_box_autoadd_f_64(arr[6]),
+      udpLossPct: dco_decode_opt_box_autoadd_f_64(arr[7]),
+      udpJitterMs: dco_decode_opt_box_autoadd_f_64(arr[8]),
+    );
   }
 
   @protected
@@ -947,6 +1223,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BwProgress? dco_decode_opt_box_autoadd_bw_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bw_progress(raw);
+  }
+
+  @protected
+  BwSummary? dco_decode_opt_box_autoadd_bw_summary(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bw_summary(raw);
+  }
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
@@ -956,6 +1244,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
   }
 
   @protected
@@ -1088,6 +1382,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BandwidthSession
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return BandwidthSessionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   PathMonitor
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     SseDeserializer deserializer,
@@ -1112,12 +1418,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BandwidthSession
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return BandwidthSessionImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   PathMonitor
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return PathMonitorImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  BandwidthSession
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return BandwidthSessionImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1133,6 +1463,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
+  }
+
+  @protected
+  RustStreamSink<BwEvent> sse_decode_StreamSink_bw_event_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
   }
 
   @protected
@@ -1174,6 +1512,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BwProgress sse_decode_box_autoadd_bw_progress(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bw_progress(deserializer));
+  }
+
+  @protected
+  BwSummary sse_decode_box_autoadd_bw_summary(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bw_summary(deserializer));
+  }
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_f_64(deserializer));
@@ -1186,9 +1536,83 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_8(deserializer));
+  }
+
+  @protected
+  BwDirection sse_decode_bw_direction(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BwDirection.values[inner];
+  }
+
+  @protected
+  BwEvent sse_decode_bw_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_progress = sse_decode_opt_box_autoadd_bw_progress(deserializer);
+    var var_result = sse_decode_opt_box_autoadd_bw_summary(deserializer);
+    return BwEvent(progress: var_progress, result: var_result);
+  }
+
+  @protected
+  BwProgress sse_decode_bw_progress(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_elapsedMs = sse_decode_u_32(deserializer);
+    var var_mbps = sse_decode_f_64(deserializer);
+    var var_sendMbps = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_recvMbps = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_totalBytes = sse_decode_u_64(deserializer);
+    var var_rttMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_retransmits = sse_decode_opt_box_autoadd_u_64(deserializer);
+    return BwProgress(
+      elapsedMs: var_elapsedMs,
+      mbps: var_mbps,
+      sendMbps: var_sendMbps,
+      recvMbps: var_recvMbps,
+      totalBytes: var_totalBytes,
+      rttMs: var_rttMs,
+      retransmits: var_retransmits,
+    );
+  }
+
+  @protected
+  BwProtocol sse_decode_bw_protocol(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BwProtocol.values[inner];
+  }
+
+  @protected
+  BwSummary sse_decode_bw_summary(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_durationMs = sse_decode_u_32(deserializer);
+    var var_bytes = sse_decode_u_64(deserializer);
+    var var_mbps = sse_decode_f_64(deserializer);
+    var var_sendMbps = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_recvMbps = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_retransmits = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_rttMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_udpLossPct = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_udpJitterMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    return BwSummary(
+      durationMs: var_durationMs,
+      bytes: var_bytes,
+      mbps: var_mbps,
+      sendMbps: var_sendMbps,
+      recvMbps: var_recvMbps,
+      retransmits: var_retransmits,
+      rttMs: var_rttMs,
+      udpLossPct: var_udpLossPct,
+      udpJitterMs: var_udpJitterMs,
+    );
   }
 
   @protected
@@ -1484,6 +1908,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BwProgress? sse_decode_opt_box_autoadd_bw_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bw_progress(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BwSummary? sse_decode_opt_box_autoadd_bw_summary(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bw_summary(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1500,6 +1950,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
     } else {
       return null;
     }
@@ -1646,6 +2107,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    BandwidthSession self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as BandwidthSessionImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     PathMonitor self,
     SseSerializer serializer,
@@ -1672,6 +2146,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    BandwidthSession self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as BandwidthSessionImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     PathMonitor self,
     SseSerializer serializer,
@@ -1685,6 +2172,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    BandwidthSession self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as BandwidthSessionImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     PathMonitor self,
     SseSerializer serializer,
@@ -1692,6 +2192,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as PathMonitorImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_bw_event_Sse(
+    RustStreamSink<BwEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bw_event,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
       serializer,
     );
   }
@@ -1729,6 +2246,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bw_progress(
+    BwProgress self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bw_progress(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_bw_summary(
+    BwSummary self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bw_summary(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_f_64(self, serializer);
@@ -1741,9 +2276,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_8(self, serializer);
+  }
+
+  @protected
+  void sse_encode_bw_direction(BwDirection self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bw_event(BwEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_bw_progress(self.progress, serializer);
+    sse_encode_opt_box_autoadd_bw_summary(self.result, serializer);
+  }
+
+  @protected
+  void sse_encode_bw_progress(BwProgress self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.elapsedMs, serializer);
+    sse_encode_f_64(self.mbps, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.sendMbps, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.recvMbps, serializer);
+    sse_encode_u_64(self.totalBytes, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.rttMs, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.retransmits, serializer);
+  }
+
+  @protected
+  void sse_encode_bw_protocol(BwProtocol self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bw_summary(BwSummary self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.durationMs, serializer);
+    sse_encode_u_64(self.bytes, serializer);
+    sse_encode_f_64(self.mbps, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.sendMbps, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.recvMbps, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.retransmits, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.rttMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.udpLossPct, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.udpJitterMs, serializer);
   }
 
   @protected
@@ -1989,6 +2575,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bw_progress(
+    BwProgress? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bw_progress(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_bw_summary(
+    BwSummary? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bw_summary(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2005,6 +2617,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
     }
   }
 
@@ -2107,6 +2729,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.server, serializer);
     sse_encode_String(self.text, serializer);
   }
+}
+
+@sealed
+class BandwidthSessionImpl extends RustOpaque implements BandwidthSession {
+  // Not to be used by end users
+  BandwidthSessionImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  BandwidthSessionImpl.frbInternalSseDecode(
+    BigInt ptr,
+    int externalSizeOnNative,
+  ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_BandwidthSession,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_BandwidthSession,
+    rustArcDecrementStrongCountPtr: RustLib
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_BandwidthSessionPtr,
+  );
+
+  /// Stop a running test early; `run` then returns the partial result.
+  void cancel() =>
+      RustLib.instance.api.crateApiBandwidthBandwidthSessionCancel(that: this);
+
+  /// Run the test: a stream of live intervals ending with the result.
+  Stream<BwEvent> run() =>
+      RustLib.instance.api.crateApiBandwidthBandwidthSessionRun(that: this);
 }
 
 @sealed

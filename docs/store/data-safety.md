@@ -25,6 +25,7 @@ collection — confirm this exemption still applies when filling the form.
 - No tracking (no ATT prompt needed).
 - No third-party SDKs.
 
-## Permissions (Android manifest)
+## Permissions
 
-- `android.permission.INTERNET` — the only permission.
+- Android: `android.permission.INTERNET` — the only permission.
+- iOS: Local Network (`NSLocalNetworkUsageDescription`) — prompt shown before reaching LAN addresses.

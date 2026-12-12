@@ -1,0 +1,19 @@
+[package]
+name = "hoplens-bandwidth"
+description = "Bandwidth tests against an xfr server (github.com/lance0/xfr) for HopLens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# xfr as a library: no TUI, no update check, no mDNS (see docs/bandwidth.md).
+xfr = { version = "=0.15.1", default-features = false }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+anyhow = "1"
+# rcgen 0.14.12 makes xfr's self-signed QUIC certificate unusable
+# (TLS alert "NoSignatureSchemesInCommon"); xfr 0.15.1 itself locks 0.14.10.
+# Only the server side generates certificates, so this matters for our
+# in-process test server — pinned until xfr moves on. See README backlog.
+rcgen = "=0.14.10"

@@ -1,8 +1,11 @@
+import '../src/rust/api/bandwidth.dart' as bw;
 import '../src/rust/api/lookup.dart' as lookup;
 import '../src/rust/api/monitor.dart' as monitor;
 import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
 
+export '../src/rust/api/bandwidth.dart'
+    show BwDirection, BwEvent, BwProgress, BwProtocol, BwSummary;
 export '../src/rust/api/lookup.dart'
     show AsnResult, DnsRecord, DnsResult, HopInfo, WhoisPart;
 export '../src/rust/api/monitor.dart'
@@ -57,12 +60,50 @@ abstract class NetEngine {
   /// Throws when there is no connectivity for that family.
   Future<netinfo.PublicIp> publicIp({required bool ipv6});
 
+  /// Start a bandwidth test against an xfr server ("host[:port]").
+  /// Throws for an invalid configuration (e.g. a bad address).
+  BandwidthRun startBandwidth({
+    required String server,
+    required bw.BwProtocol protocol,
+    required bw.BwDirection direction,
+    int streams = 1,
+    Duration duration = const Duration(seconds: 10),
+    int? bitrateMbps,
+    String? psk,
+  });
+
   /// Start a continuous path monitor toward an IPv4 address.
   MonitorSession openMonitor(
     String ip, {
     int maxHops = 30,
     Duration timeout = const Duration(seconds: 1),
   });
+}
+
+/// A running bandwidth test: live [events] ending with one carrying the
+/// result; errors arrive as stream errors.
+abstract class BandwidthRun {
+  Stream<bw.BwEvent> get events;
+
+  /// Stop early; the stream then ends with the partial result.
+  void cancel();
+
+  void dispose();
+}
+
+class _RustBandwidthRun implements BandwidthRun {
+  _RustBandwidthRun(this._s) : events = _s.run();
+
+  final bw.BandwidthSession _s;
+
+  @override
+  final Stream<bw.BwEvent> events;
+
+  @override
+  void cancel() => _s.cancel();
+
+  @override
+  void dispose() => _s.dispose();
 }
 
 /// A running path monitor: each [round] probes every hop once.
@@ -154,6 +195,27 @@ class RustNetEngine implements NetEngine {
   @override
   Future<netinfo.PublicIp> publicIp({required bool ipv6}) =>
       netinfo.publicIp(ipv6: ipv6);
+
+  @override
+  BandwidthRun startBandwidth({
+    required String server,
+    required bw.BwProtocol protocol,
+    required bw.BwDirection direction,
+    int streams = 1,
+    Duration duration = const Duration(seconds: 10),
+    int? bitrateMbps,
+    String? psk,
+  }) => _RustBandwidthRun(
+    bw.BandwidthSession(
+      server: server,
+      protocol: protocol,
+      direction: direction,
+      streams: streams,
+      durationSecs: duration.inSeconds,
+      bitrateMbps: bitrateMbps,
+      psk: psk,
+    ),
+  );
 
   @override
   MonitorSession openMonitor(

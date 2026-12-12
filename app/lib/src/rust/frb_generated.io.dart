@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/bandwidth.dart';
 import 'api/lookup.dart';
 import 'api/monitor.dart';
 import 'api/netinfo.dart';
@@ -25,11 +26,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_BandwidthSessionPtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSessionPtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_PathMonitorPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitorPtr;
 
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw);
+
+  @protected
+  BandwidthSession
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    dynamic raw,
+  );
 
   @protected
   PathMonitor
@@ -44,8 +55,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BandwidthSession
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    dynamic raw,
+  );
+
+  @protected
   PathMonitor
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    dynamic raw,
+  );
+
+  @protected
+  BandwidthSession
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
     dynamic raw,
   );
 
@@ -54,6 +77,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     dynamic raw,
   );
+
+  @protected
+  RustStreamSink<BwEvent> dco_decode_StreamSink_bw_event_Sse(dynamic raw);
 
   @protected
   String dco_decode_String(dynamic raw);
@@ -68,13 +94,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AsnResult dco_decode_box_autoadd_asn_result(dynamic raw);
 
   @protected
+  BwProgress dco_decode_box_autoadd_bw_progress(dynamic raw);
+
+  @protected
+  BwSummary dco_decode_box_autoadd_bw_summary(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  BwDirection dco_decode_bw_direction(dynamic raw);
+
+  @protected
+  BwEvent dco_decode_bw_event(dynamic raw);
+
+  @protected
+  BwProgress dco_decode_bw_progress(dynamic raw);
+
+  @protected
+  BwProtocol dco_decode_bw_protocol(dynamic raw);
+
+  @protected
+  BwSummary dco_decode_bw_summary(dynamic raw);
 
   @protected
   DnsRecord dco_decode_dns_record(dynamic raw);
@@ -146,10 +196,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AsnResult? dco_decode_opt_box_autoadd_asn_result(dynamic raw);
 
   @protected
+  BwProgress? dco_decode_opt_box_autoadd_bw_progress(dynamic raw);
+
+  @protected
+  BwSummary? dco_decode_opt_box_autoadd_bw_summary(dynamic raw);
+
+  @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
@@ -194,6 +253,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  BandwidthSession
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PathMonitor
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     SseDeserializer deserializer,
@@ -206,14 +271,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BandwidthSession
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PathMonitor
   sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     SseDeserializer deserializer,
   );
 
   @protected
+  BandwidthSession
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PathMonitor
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<BwEvent> sse_decode_StreamSink_bw_event_Sse(
     SseDeserializer deserializer,
   );
 
@@ -230,13 +312,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AsnResult sse_decode_box_autoadd_asn_result(SseDeserializer deserializer);
 
   @protected
+  BwProgress sse_decode_box_autoadd_bw_progress(SseDeserializer deserializer);
+
+  @protected
+  BwSummary sse_decode_box_autoadd_bw_summary(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  BwDirection sse_decode_bw_direction(SseDeserializer deserializer);
+
+  @protected
+  BwEvent sse_decode_bw_event(SseDeserializer deserializer);
+
+  @protected
+  BwProgress sse_decode_bw_progress(SseDeserializer deserializer);
+
+  @protected
+  BwProtocol sse_decode_bw_protocol(SseDeserializer deserializer);
+
+  @protected
+  BwSummary sse_decode_bw_summary(SseDeserializer deserializer);
 
   @protected
   DnsRecord sse_decode_dns_record(SseDeserializer deserializer);
@@ -316,10 +422,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  BwProgress? sse_decode_opt_box_autoadd_bw_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BwSummary? sse_decode_opt_box_autoadd_bw_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
@@ -368,6 +487,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    BandwidthSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     PathMonitor self,
     SseSerializer serializer,
@@ -382,6 +508,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    BandwidthSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     PathMonitor self,
     SseSerializer serializer,
@@ -389,8 +522,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    BandwidthSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
     PathMonitor self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_bw_event_Sse(
+    RustStreamSink<BwEvent> self,
     SseSerializer serializer,
   );
 
@@ -410,13 +556,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bw_progress(
+    BwProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bw_summary(
+    BwSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bw_direction(BwDirection self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bw_event(BwEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bw_progress(BwProgress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bw_protocol(BwProtocol self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bw_summary(BwSummary self, SseSerializer serializer);
 
   @protected
   void sse_encode_dns_record(DnsRecord self, SseSerializer serializer);
@@ -524,10 +700,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bw_progress(
+    BwProgress? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bw_summary(
+    BwSummary? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
@@ -582,6 +773,40 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSessionPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_hoplens_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSessionPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSessionPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_hoplens_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSession =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBandwidthSessionPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(

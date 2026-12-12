@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -322,6 +323,48 @@ class FakeNetEngine implements NetEngine {
     }
     return s.snapshot();
   }
+
+  /// Throughput curve used by the fake run and screenshots (Mbit/s).
+  static List<BwProgress> bandwidthSamples(int seconds, {int start = 0}) => [
+    for (var i = start; i < seconds; i++)
+      BwProgress(
+        elapsedMs: (i + 1) * 1000,
+        mbps: 870 + 60 * math.sin(i / 1.7) - (i == 0 ? 420 : 0),
+        totalBytes: BigInt.from((i + 1) * 110000000),
+        rttMs: 3.2 + 0.4 * math.sin(i.toDouble()),
+        retransmits: BigInt.from(i * 3),
+      ),
+  ];
+
+  static BwSummary bandwidthSummary(int seconds) => BwSummary(
+    durationMs: seconds * 1000,
+    bytes: BigInt.from(seconds * 107000000),
+    mbps: 856.4,
+    rttMs: 3.4,
+    retransmits: BigInt.from(seconds * 3),
+  );
+
+  /// Address that makes the fake test fail like a closed port.
+  static const deadServer = '192.0.2.99';
+
+  @override
+  BandwidthRun startBandwidth({
+    required String server,
+    required BwProtocol protocol,
+    required BwDirection direction,
+    int streams = 1,
+    Duration duration = const Duration(seconds: 10),
+    int? bitrateMbps,
+    String? psk,
+  }) {
+    if (server.trim().isEmpty) {
+      throw Exception('enter the xfr server address');
+    }
+    return FakeBandwidthRun(
+      seconds: duration.inSeconds,
+      fail: server.startsWith(deadServer),
+    );
+  }
 }
 
 /// Simulated monitor over FakeNetEngine's path: hop 3 silent, hop 4
@@ -405,4 +448,53 @@ class FakeMonitorSession implements MonitorSession {
 
   @override
   void dispose() {}
+}
+
+/// Emits one progress event per second, then the summary.
+class FakeBandwidthRun implements BandwidthRun {
+  FakeBandwidthRun({required this.seconds, this.fail = false}) {
+    if (fail) {
+      Timer(const Duration(seconds: 1), () {
+        _c.addError(Exception('connection refused'));
+        _c.close();
+      });
+      return;
+    }
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_sent < seconds) {
+        _c.add(
+          BwEvent(
+            progress: FakeNetEngine.bandwidthSamples(
+              _sent + 1,
+              start: _sent,
+            ).first,
+          ),
+        );
+        _sent++;
+      }
+      if (_sent >= seconds) _finish();
+    });
+  }
+
+  final int seconds;
+  final bool fail;
+  final _c = StreamController<BwEvent>();
+  Timer? _timer;
+  int _sent = 0;
+
+  void _finish() {
+    _timer?.cancel();
+    if (_c.isClosed) return;
+    _c.add(BwEvent(result: FakeNetEngine.bandwidthSummary(_sent)));
+    _c.close();
+  }
+
+  @override
+  Stream<BwEvent> get events => _c.stream;
+
+  @override
+  void cancel() => _finish();
+
+  @override
+  void dispose() => _timer?.cancel();
 }

@@ -190,4 +190,51 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 2));
     expect(find.text('Start'), findsOneWidget);
   });
+
+  Future<void> openBandwidth(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
+    await tester.tap(find.text('Bandwidth'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('bandwidth test shows live throughput and a summary', (
+    tester,
+  ) async {
+    await openBandwidth(tester);
+    await tester.enterText(find.byType(TextField).first, '192.168.1.10');
+    await tester.tap(find.text('5 s'));
+    await tester.tap(find.text('Start test'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text('Now'), findsOneWidget);
+    expect(find.text('Stop'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Average'), findsOneWidget);
+    expect(find.text('856 Mbit/s'), findsOneWidget);
+    expect(find.text('Retransmits'), findsOneWidget);
+    expect(find.text('Start test'), findsOneWidget);
+  });
+
+  testWidgets('bandwidth explains an unreachable server', (tester) async {
+    await openBandwidth(tester);
+    await tester.enterText(
+      find.byType(TextField).first,
+      FakeNetEngine.deadServer,
+    );
+    await tester.tap(find.text('Start test'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Is an xfr server running there?'),
+      findsOneWidget,
+    );
+    expect(find.text('Start test'), findsOneWidget);
+  });
 }

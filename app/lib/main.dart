@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'bandwidth/bandwidth_screen.dart';
 import 'lookup/lookup_screen.dart';
 import 'monitor/path_monitor_screen.dart';
 import 'net/net_engine.dart';
@@ -47,17 +48,16 @@ class HopLensApp extends StatelessWidget {
 
 /// A diagnostic tool shown on the home screen.
 class Tool {
-  const Tool(this.title, this.subtitle, this.icon, {this.milestone, this.open});
+  // Only shipped tools are listed: no "coming soon" placeholders (App Store
+  // review rejects apps that advertise unavailable features).
+  const Tool(this.title, this.subtitle, this.icon, {required this.open});
 
   final String title;
   final String subtitle;
   final IconData icon;
 
-  /// Release that brings the tool; `null` means it is available now.
-  final String? milestone;
-
-  /// Builds the tool's screen; `null` while the tool is not available.
-  final Widget Function(NetEngine engine)? open;
+  /// Builds the tool's screen.
+  final Widget Function(NetEngine engine) open;
 }
 
 final tools = <Tool>[
@@ -91,17 +91,11 @@ final tools = <Tool>[
     Icons.timeline,
     open: (engine) => PathMonitorScreen(engine: engine),
   ),
-  const Tool(
+  Tool(
     'Bandwidth',
     'TCP/UDP/QUIC test to an xfr server',
     Icons.speed,
-    milestone: 'v0.3',
-  ),
-  const Tool(
-    'MTU / ECMP',
-    'Path MTU, multipath discovery',
-    Icons.call_split,
-    milestone: 'v0.4',
+    open: (engine) => BandwidthScreen(engine: engine),
   ),
 ];
 
@@ -119,20 +113,13 @@ class ToolsScreen extends StatelessWidget {
         separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, i) {
           final t = tools[i];
-          final open = t.open;
           return ListTile(
             leading: Icon(t.icon),
             title: Text(t.title),
             subtitle: Text(t.subtitle),
-            trailing: t.milestone == null
-                ? const Icon(Icons.chevron_right)
-                : Chip(label: Text(t.milestone!)),
-            enabled: open != null,
-            onTap: open == null
-                ? null
-                : () => Navigator.of(
-                    context,
-                  ).push(MaterialPageRoute<void>(builder: (_) => open(engine))),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => t.open(engine))),
           );
         },
       ),

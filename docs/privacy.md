@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 12 December 2026_
+_Effective: 12 December 2026 (updated for v0.3)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -26,6 +26,7 @@ and handles it under its own privacy policy:
 | DNS lookup | Cloudflare (1.1.1.1) or, as a fallback, Google (8.8.8.8) receive the name and record type — or the DNS server you enter instead. |
 | ASN lookup, and router names / ASNs shown next to traceroute hops | Cloudflare / Google DNS and Team Cymru (asn.cymru.com) receive the IP addresses being looked up. |
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
+| Bandwidth test | The xfr server you enter receives test traffic (TCP, UDP or QUIC) and, if you set one, your pre-shared key is used to authenticate. HopLens does not provide or contact any server of its own. |
 | Network info | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. A probe is also sent toward 1.1.1.1 with a TTL of 1, which reaches only your first router. |
 
 These requests are made only when you open a tool or press Start / Search.
@@ -33,7 +34,9 @@ These requests are made only when you open a tool or press Start / Search.
 ## Permissions
 
 - Android: `INTERNET` — required to send the diagnostics above.
-- iOS: no special permissions.
+- iOS: **Local Network** — iOS asks once before the app can reach devices on
+  your local network (for example pinging your router or testing against an
+  xfr server at home). Declining only blocks local addresses.
 
 The app does not access your location, contacts, files, camera, microphone,
 or hardware identifiers (MAC addresses are not read).
