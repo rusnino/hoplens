@@ -306,4 +306,103 @@ class FakeNetEngine implements NetEngine {
           )
         : PublicIp(ip: '203.0.113.77', asn: asnFor('203.0.113.77'));
   }
+
+  @override
+  MonitorSession openMonitor(
+    String ip, {
+    int maxHops = 30,
+    Duration timeout = const Duration(seconds: 1),
+  }) => FakeMonitorSession(ip);
+
+  /// State of a fake monitor after [rounds] rounds (for screenshots).
+  static MonitorSnapshot monitorSnapshot(String ip, int rounds) {
+    final s = FakeMonitorSession(ip);
+    for (var r = 0; r < rounds; r++) {
+      s.step();
+    }
+    return s.snapshot();
+  }
+}
+
+/// Simulated monitor over FakeNetEngine's path: hop 3 silent, hop 4
+/// load-balanced, hop 5 drops every third probe, a congestion bump every
+/// 17 rounds from hop 5 on.
+class FakeMonitorSession implements MonitorSession {
+  FakeMonitorSession(this.ip);
+
+  final String ip;
+  int _rounds = 0;
+  final List<List<double?>> _history = List.generate(7, (_) => []);
+  final List<Set<String>> _seen = List.generate(7, (_) => {});
+  final List<String?> _last = List.filled(7, null);
+
+  static const _addr = <List<String>>[
+    ['192.168.1.1'],
+    ['10.20.0.1'],
+    [],
+    ['198.51.100.17', '198.51.100.21'],
+    ['203.0.113.9'],
+    ['203.0.113.130'],
+  ];
+  static const _base = [1.2, 4.7, 0.0, 11.9, 19.6, 24.0, 24.6];
+
+  void step() {
+    _rounds++;
+    final r = _rounds;
+    for (var i = 0; i < 7; i++) {
+      final addrs = i < 6 ? _addr[i] : [ip];
+      final lost = addrs.isEmpty || (i == 4 && r % 3 == 0);
+      if (lost) {
+        _history[i].add(null);
+        continue;
+      }
+      final bump = i >= 4 && r % 17 < 2 ? 18.0 : 0.0;
+      _history[i].add(_base[i] + 0.8 * math.sin(r / 2.3 + i) + bump);
+      final a = addrs[r % addrs.length];
+      _seen[i].add(a);
+      _last[i] = a;
+    }
+  }
+
+  MonitorSnapshot snapshot() {
+    MonitorHop hop(int i) {
+      final h = _history[i];
+      final ok = h.whereType<double>().toList()..sort();
+      final avg = ok.isEmpty ? null : ok.reduce((a, b) => a + b) / ok.length;
+      return MonitorHop(
+        ttl: i + 1,
+        address: _last[i],
+        addressCount: _seen[i].length,
+        sent: h.length,
+        received: ok.length,
+        lossPct: h.isEmpty ? 0 : (h.length - ok.length) * 100 / h.length,
+        lastMs: h.isEmpty ? null : h.last,
+        avgMs: avg,
+        minMs: ok.firstOrNull,
+        maxMs: ok.lastOrNull,
+        jitterMs: ok.isEmpty ? null : 0.6,
+        p95Ms: ok.isEmpty ? null : ok[((ok.length * 0.95).ceil() - 1)],
+        historyMs: h.length > 60 ? h.sublist(h.length - 60) : List.of(h),
+      );
+    }
+
+    return MonitorSnapshot(
+      rounds: _rounds,
+      targetTtl: _rounds == 0 ? null : 7,
+      hops: [for (var i = 0; i < (_rounds == 0 ? 0 : 7); i++) hop(i)],
+      events: const [],
+    );
+  }
+
+  @override
+  Future<MonitorSnapshot> round() async {
+    step();
+    return snapshot();
+  }
+
+  @override
+  String exportJson() => '{"format":"hoplens-monitor/1","rounds":$_rounds}';
+
+  @override
+  void dispose() {}
 }

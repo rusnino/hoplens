@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/netinfo/network_info_screen.dart';
 import 'package:hoplens/ping/ping_screen.dart';
 import 'package:hoplens/trace/traceroute_screen.dart';
@@ -106,6 +107,21 @@ void main() {
           ),
         ),
         'traceroute-${mode.name}',
+      );
+    });
+
+    testWidgets('path monitor (${mode.name})', (tester) async {
+      await _shoot(
+        tester,
+        HopLensApp(
+          engine: engine,
+          themeMode: mode,
+          home: PathMonitorScreen(
+            engine: engine,
+            initialSnapshot: FakeNetEngine.monitorSnapshot('1.1.1.1', 48),
+          ),
+        ),
+        'monitor-${mode.name}',
       );
     });
 

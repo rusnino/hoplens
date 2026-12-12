@@ -81,7 +81,7 @@ jobs:
           HOPLENS_LIVE: "1"
 
   netns:
-    name: Traceroute through Linux routers (netns)
+    name: Traceroute + monitor through Linux routers (netns)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -92,13 +92,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-      - name: Build test binary
-        id: build
+      - name: Build test binaries (probe, monitor)
         run: |
-          bin=$(cargo test -q -p hoplens-probe --test netns --no-run --message-format=json \
-            | jq -r 'select(.profile.test == true and .target.name == "netns") | .executable')
-          echo "bin=$bin" >> "$GITHUB_OUTPUT"
+          cargo test -q -p hoplens-probe -p hoplens-monitor --test netns --no-run --message-format=json \
+            | jq -r 'select(.profile.test == true and .target.name == "netns") | .executable' \
+            > "$RUNNER_TEMP/netns-bins"
+          cat "$RUNNER_TEMP/netns-bins"
       - name: Build topology client → r1 → r2 → server
         run: sudo ./probe/tests/netns-topology.sh up
-      - name: Run traceroute tests inside the client namespace
-        run: sudo ip netns exec hl-client env HOPLENS_NETNS=1 "${{ steps.build.outputs.bin }}" --test-threads=1 --nocapture
+      - name: Run traceroute and monitor tests inside the client namespace
+        run: |
+          while read -r bin; do
+            sudo ip netns exec hl-client env HOPLENS_NETNS=1 "$bin" --test-threads=1 --nocapture
+          done < "$RUNNER_TEMP/netns-bins"

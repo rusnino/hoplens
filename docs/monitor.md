@@ -1,0 +1,67 @@
+# Path monitor
+
+Continuous, PingPlotter-style monitoring of every hop toward a target
+(`core/monitor`, screen *Path monitor*).
+
+## How a round works
+
+- Every round sends **one Echo Request per TTL, all in parallel**, so a round
+  takes at most one timeout (1 s) however long the path is.
+- Round 1 probes TTL 1…30. From then on only TTL 1…*n* is probed, where *n* is
+  the hop at which the target answered. If the target stops answering, the
+  next round looks up to 30 hops again, in case the path got longer.
+- Each hop keeps loss, min/avg/max, jitter, p50/p95/p99 (`core/stats`) and a
+  300-round history; the screen draws the last 60 rounds on one shared
+  latency scale, lost rounds in red.
+- Rounds start every 1, 2 or 5 s (chosen on screen); a slow round just delays
+  the next one.
+
+Routers rate-limit the ICMP errors they generate. A hop that shows loss while
+the hops after it do not is usually such a router, not a real problem —
+judge the path by the target's loss.
+
+## Route events
+
+- `route_change`: a different address answered at a TTL than in the previous
+  round (load balancing shows up here too).
+- `path_length`: the target is now reached at a different hop count.
+
+## Platform notes
+
+- Runs while the screen is open. iOS suspends apps in the background; an
+  Android foreground service for background monitoring is a possible
+  follow-up.
+- Up to 30 sockets are open during a round (one per TTL).
+
+## JSON export (`hoplens-monitor/1`)
+
+The `{}` button copies the whole session to the clipboard:
+
+```json
+{
+  "format": "hoplens-monitor/1",
+  "target": "1.1.1.1",
+  "rounds": 48,
+  "target_ttl": 7,
+  "hops": [
+    {
+      "ttl": 1,
+      "address": "192.168.1.1",
+      "addresses": ["192.168.1.1"],
+      "sent": 48, "received": 48, "loss_pct": 0.0,
+      "min_ms": 0.9, "avg_ms": 1.3, "max_ms": 2.1,
+      "stddev_ms": 0.2, "jitter_ms": 0.3,
+      "p50_ms": 1.3, "p95_ms": 1.8, "p99_ms": 2.0,
+      "history_ms": [1.2, 1.4, null, 1.3]
+    }
+  ],
+  "events": [
+    { "kind": "route_change", "round": 12, "ttl": 4, "from": "198.51.100.17", "to": "198.51.100.21" }
+  ]
+}
+```
+
+`addresses` lists every responder seen at that TTL, most recent first;
+`history_ms` is oldest first, `null` = no answer in that round. Statistics
+follow the same definitions as `ttl` (loss, Welford standard deviation,
+percentiles over the last 256 samples), but the file layout is HopLens' own.

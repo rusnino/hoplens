@@ -1,9 +1,12 @@
 import '../src/rust/api/lookup.dart' as lookup;
+import '../src/rust/api/monitor.dart' as monitor;
 import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
 
 export '../src/rust/api/lookup.dart'
     show AsnResult, DnsRecord, DnsResult, HopInfo, WhoisPart;
+export '../src/rust/api/monitor.dart'
+    show MonitorEvent, MonitorHop, MonitorSnapshot;
 export '../src/rust/api/netinfo.dart' show IfAddress, NetInterface, PublicIp;
 export '../src/rust/api/probe.dart'
     show PingSummary, ProbeKind, ProbeResult, TraceHop;
@@ -53,6 +56,38 @@ abstract class NetEngine {
   /// Public address the internet sees (asked over DNS) plus its ASN.
   /// Throws when there is no connectivity for that family.
   Future<netinfo.PublicIp> publicIp({required bool ipv6});
+
+  /// Start a continuous path monitor toward an IPv4 address.
+  MonitorSession openMonitor(
+    String ip, {
+    int maxHops = 30,
+    Duration timeout = const Duration(seconds: 1),
+  });
+}
+
+/// A running path monitor: each [round] probes every hop once.
+abstract class MonitorSession {
+  Future<monitor.MonitorSnapshot> round();
+
+  /// The whole session as JSON (format `hoplens-monitor/1`).
+  String exportJson();
+
+  void dispose();
+}
+
+class _RustMonitorSession implements MonitorSession {
+  _RustMonitorSession(this._m);
+
+  final monitor.PathMonitor _m;
+
+  @override
+  Future<monitor.MonitorSnapshot> round() => _m.round();
+
+  @override
+  String exportJson() => _m.exportJson();
+
+  @override
+  void dispose() => _m.dispose();
 }
 
 class RustNetEngine implements NetEngine {
@@ -119,6 +154,19 @@ class RustNetEngine implements NetEngine {
   @override
   Future<netinfo.PublicIp> publicIp({required bool ipv6}) =>
       netinfo.publicIp(ipv6: ipv6);
+
+  @override
+  MonitorSession openMonitor(
+    String ip, {
+    int maxHops = 30,
+    Duration timeout = const Duration(seconds: 1),
+  }) => _RustMonitorSession(
+    monitor.PathMonitor(
+      target: ip,
+      maxHops: maxHops,
+      timeoutMs: timeout.inMilliseconds,
+    ),
+  );
 }
 
 /// Text of an error thrown across the bridge, without the wrapper.

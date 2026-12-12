@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'lookup/lookup_screen.dart';
+import 'monitor/path_monitor_screen.dart';
 import 'net/net_engine.dart';
 import 'netinfo/network_info_screen.dart';
 import 'ping/ping_screen.dart';
@@ -84,11 +85,11 @@ final tools = <Tool>[
     Icons.dns,
     open: (engine) => LookupScreen(engine: engine),
   ),
-  const Tool(
+  Tool(
     'Path monitor',
     'Continuous per-hop latency and loss',
     Icons.timeline,
-    milestone: 'v0.2',
+    open: (engine) => PathMonitorScreen(engine: engine),
   ),
   const Tool(
     'Bandwidth',

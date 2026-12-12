@@ -11,24 +11,24 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.1 feature-complete. Ping, traceroute (with reverse DNS and ASN
-> per hop), DNS / WHOIS / ASN lookups and network info work end to end
-> (Flutter → Rust core → network), tested in CI against real Linux routers and
-> the live internet; not yet tried on a physical phone.
+> Status: v0.2. Ping, traceroute (with reverse DNS and ASN per hop),
+> continuous path monitoring, DNS / WHOIS / ASN lookups and network info work
+> end to end (Flutter → Rust core → network), tested in CI against real Linux
+> routers and the live internet; not yet tried on a physical phone.
 
 <p align="center">
   <img src="docs/screenshots/home-light.png" alt="HopLens home screen" width="220">
   &nbsp;
-  <img src="docs/screenshots/ping-light.png" alt="Ping with live statistics and latency chart" width="220">
+  <img src="docs/screenshots/monitor-light.png" alt="Path monitor: per-hop latency and loss timelines" width="220">
   &nbsp;
   <img src="docs/screenshots/traceroute-light.png" alt="Traceroute with reverse DNS, ASN, loss and load-balanced paths" width="220">
 </p>
 <p align="center">
+  <img src="docs/screenshots/ping-light.png" alt="Ping with live statistics and latency chart" width="220">
+  &nbsp;
   <img src="docs/screenshots/netinfo-light.png" alt="Network info: public IPv4/IPv6 with ASN, first hop, interfaces" width="220">
   &nbsp;
-  <img src="docs/screenshots/lookup-dns-light.png" alt="DNS lookup with record type picker" width="220">
-  &nbsp;
-  <img src="docs/screenshots/lookup-asn-dark.png" alt="ASN lookup, dark theme" width="220">
+  <img src="docs/screenshots/lookup-dns-dark.png" alt="DNS lookup, dark theme" width="220">
 </p>
 
 Screenshots are rendered from the real widgets with simulated network data:
@@ -45,6 +45,7 @@ core/           Rust workspace — networking engine shared by both platforms
   stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
   lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS, public IP over DNS
   netinfo/      local interfaces (getifaddrs) and address scopes
+  monitor/      continuous per-hop monitoring, route-change events, JSON export
 docs/           design notes
 ```
 
@@ -52,14 +53,15 @@ The Rust core is bound to Flutter with
 [flutter_rust_bridge](https://github.com/fzyzcjy/flutter_rust_bridge).
 Mobile apps cannot open raw sockets, so probing uses ICMP datagram sockets —
 see [docs/probing.md](docs/probing.md). Lookups use their own DNS client —
-see [docs/lookup.md](docs/lookup.md).
+see [docs/lookup.md](docs/lookup.md). Path monitor internals and its JSON export:
+[docs/monitor.md](docs/monitor.md).
 
 ## Roadmap
 
 | Release | Scope |
 |---|---|
 | v0.1 ✅ | Ping, traceroute, DNS, WHOIS/ASN, network info |
-| v0.2 | Continuous path monitor with per-hop timeline graphs, JSON export |
+| v0.2 ✅ | Continuous path monitor with per-hop timeline graphs, JSON export |
 | v0.3 | Bandwidth tests against an `xfr` server, mDNS server discovery |
 | v0.4 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
 

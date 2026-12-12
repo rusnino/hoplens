@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:material_ui/material_ui.dart';
@@ -145,5 +146,48 @@ void main() {
 
     expect(find.textContaining('no IPv6 connectivity'), findsOneWidget);
     expect(find.text('203.0.113.77'), findsOneWidget);
+  });
+
+  testWidgets('path monitor runs rounds, shows per-hop loss, exports JSON', (
+    tester,
+  ) async {
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
+    await tester.tap(find.text('Path monitor'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pump(); // resolve + first round
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    expect(find.textContaining('Round 6 · 7 hops'), findsOneWidget);
+    expect(find.text('192.168.1.1'), findsOneWidget);
+    expect(find.text('no reply'), findsOneWidget); // hop 3
+    expect(find.text('100% loss'), findsOneWidget);
+    expect(find.text('33% loss'), findsOneWidget); // hop 5: rounds 3 and 6 lost
+    // ECMP hop 4: the other responder is shown as "+1".
+    expect(find.textContaining('+1', findRichText: true), findsOneWidget);
+
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await tester.tap(find.byTooltip('Copy session as JSON'));
+    await tester.pump(); // clipboard write completes
+    await tester.pump(const Duration(milliseconds: 300)); // snackbar in
+    expect(copied, contains('"format":"hoplens-monitor/1"'));
+    expect(find.text('Session JSON copied to clipboard'), findsOneWidget);
+
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(find.text('Start'), findsOneWidget);
   });
 }

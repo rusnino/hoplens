@@ -36,3 +36,8 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
 - Never commit signing keys, keystores, provisioning profiles or API keys —
   they live in GitHub Actions secrets.
 - Bundle ID / application ID: `io.github.rusnino.hoplens`.
+- Versioning: every new user-facing feature bumps the minor version (fixes
+  bump the patch) in all three places together — `app/pubspec.yaml`
+  (`version:`; keep `+1`, CI sets the build number), `core/Cargo.toml`
+  (`[workspace.package] version`) and `app/rust/Cargo.toml`. Mark the feature
+  in the README roadmap.

@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/lookup.dart';
+import 'api/monitor.dart';
 import 'api/netinfo.dart';
 import 'api/probe.dart';
 
@@ -71,7 +72,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1413439768;
+  int get rustContentHash => -1436077416;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,6 +84,22 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  String crateApiMonitorPathMonitorExportJson({required PathMonitor that});
+
+  PathMonitor crateApiMonitorPathMonitorNew({
+    required String target,
+    required int maxHops,
+    required int timeoutMs,
+  });
+
+  Future<MonitorSnapshot> crateApiMonitorPathMonitorRound({
+    required PathMonitor that,
+  });
+
+  MonitorSnapshot crateApiMonitorPathMonitorSnapshot({
+    required PathMonitor that,
+  });
+
   Future<AsnResult?> crateApiLookupAsnLookup({required String ip});
 
   Future<DnsResult> crateApiLookupDnsQuery({
@@ -121,6 +138,14 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query});
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_PathMonitor;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_PathMonitor;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_PathMonitorPtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -132,6 +157,132 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  String crateApiMonitorPathMonitorExportJson({required PathMonitor that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMonitorPathMonitorExportJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMonitorPathMonitorExportJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "PathMonitor_export_json",
+        argNames: ["that"],
+      );
+
+  @override
+  PathMonitor crateApiMonitorPathMonitorNew({
+    required String target,
+    required int maxHops,
+    required int timeoutMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(target, serializer);
+          sse_encode_u_8(maxHops, serializer);
+          sse_encode_u_32(timeoutMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiMonitorPathMonitorNewConstMeta,
+        argValues: [target, maxHops, timeoutMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMonitorPathMonitorNewConstMeta =>
+      const TaskConstMeta(
+        debugName: "PathMonitor_new",
+        argNames: ["target", "maxHops", "timeoutMs"],
+      );
+
+  @override
+  Future<MonitorSnapshot> crateApiMonitorPathMonitorRound({
+    required PathMonitor that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_monitor_snapshot,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiMonitorPathMonitorRoundConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMonitorPathMonitorRoundConstMeta =>
+      const TaskConstMeta(debugName: "PathMonitor_round", argNames: ["that"]);
+
+  @override
+  MonitorSnapshot crateApiMonitorPathMonitorSnapshot({
+    required PathMonitor that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_monitor_snapshot,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiMonitorPathMonitorSnapshotConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMonitorPathMonitorSnapshotConstMeta =>
+      const TaskConstMeta(
+        debugName: "PathMonitor_snapshot",
+        argNames: ["that"],
+      );
+
+  @override
   Future<AsnResult?> crateApiLookupAsnLookup({required String ip}) {
     return handler.executeNormal(
       NormalTask(
@@ -141,7 +292,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 5,
             port: port_,
           );
         },
@@ -175,7 +326,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 6,
             port: port_,
           );
         },
@@ -201,7 +352,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_String,
@@ -227,7 +378,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 8,
             port: port_,
           );
         },
@@ -254,7 +405,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 9,
             port: port_,
           );
         },
@@ -281,7 +432,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 10,
             port: port_,
           );
         },
@@ -317,7 +468,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 11,
             port: port_,
           );
         },
@@ -347,7 +498,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 12,
             port: port_,
           );
         },
@@ -375,7 +526,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 13,
             port: port_,
           );
         },
@@ -400,7 +551,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_opt_box_autoadd_f_64(rttsMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ping_summary,
@@ -436,7 +587,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 15,
             port: port_,
           );
         },
@@ -466,7 +617,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 16,
             port: port_,
           );
         },
@@ -484,10 +635,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiLookupWhoisLookupConstMeta =>
       const TaskConstMeta(debugName: "whois_lookup", argNames: ["query"]);
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_PathMonitor => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_PathMonitor => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AnyhowException(raw as String);
+  }
+
+  @protected
+  PathMonitor
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PathMonitor
+  dco_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PathMonitor
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  PathMonitor
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalDcoDecode(raw as List<dynamic>);
   }
 
   @protected
@@ -629,6 +824,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MonitorEvent> dco_decode_list_monitor_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_monitor_event).toList();
+  }
+
+  @protected
+  List<MonitorHop> dco_decode_list_monitor_hop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_monitor_hop).toList();
+  }
+
+  @protected
   List<NetInterface> dco_decode_list_net_interface(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_net_interface).toList();
@@ -662,6 +869,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<WhoisPart> dco_decode_list_whois_part(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_whois_part).toList();
+  }
+
+  @protected
+  MonitorEvent dco_decode_monitor_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MonitorEvent(
+      round: dco_decode_u_32(arr[0]),
+      text: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  MonitorHop dco_decode_monitor_hop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return MonitorHop(
+      ttl: dco_decode_u_8(arr[0]),
+      address: dco_decode_opt_String(arr[1]),
+      addressCount: dco_decode_u_32(arr[2]),
+      sent: dco_decode_u_32(arr[3]),
+      received: dco_decode_u_32(arr[4]),
+      lossPct: dco_decode_f_64(arr[5]),
+      lastMs: dco_decode_opt_box_autoadd_f_64(arr[6]),
+      avgMs: dco_decode_opt_box_autoadd_f_64(arr[7]),
+      minMs: dco_decode_opt_box_autoadd_f_64(arr[8]),
+      maxMs: dco_decode_opt_box_autoadd_f_64(arr[9]),
+      jitterMs: dco_decode_opt_box_autoadd_f_64(arr[10]),
+      p95Ms: dco_decode_opt_box_autoadd_f_64(arr[11]),
+      historyMs: dco_decode_list_opt_box_autoadd_f_64(arr[12]),
+    );
+  }
+
+  @protected
+  MonitorSnapshot dco_decode_monitor_snapshot(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return MonitorSnapshot(
+      rounds: dco_decode_u_32(arr[0]),
+      targetTtl: dco_decode_opt_box_autoadd_u_8(arr[1]),
+      hops: dco_decode_list_monitor_hop(arr[2]),
+      events: dco_decode_list_monitor_event(arr[3]),
+    );
   }
 
   @protected
@@ -807,6 +1063,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt dco_decode_usize(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
+  }
+
+  @protected
   WhoisPart dco_decode_whois_part(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -823,6 +1085,54 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
     return AnyhowException(inner);
+  }
+
+  @protected
+  PathMonitor
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  PathMonitor
+  sse_decode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  PathMonitor
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  PathMonitor
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return PathMonitorImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
   }
 
   @protected
@@ -987,6 +1297,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MonitorEvent> sse_decode_list_monitor_event(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MonitorEvent>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_monitor_event(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<MonitorHop> sse_decode_list_monitor_hop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MonitorHop>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_monitor_hop(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<NetInterface> sse_decode_list_net_interface(
     SseDeserializer deserializer,
   ) {
@@ -1050,6 +1386,62 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_whois_part(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  MonitorEvent sse_decode_monitor_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_round = sse_decode_u_32(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    return MonitorEvent(round: var_round, text: var_text);
+  }
+
+  @protected
+  MonitorHop sse_decode_monitor_hop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ttl = sse_decode_u_8(deserializer);
+    var var_address = sse_decode_opt_String(deserializer);
+    var var_addressCount = sse_decode_u_32(deserializer);
+    var var_sent = sse_decode_u_32(deserializer);
+    var var_received = sse_decode_u_32(deserializer);
+    var var_lossPct = sse_decode_f_64(deserializer);
+    var var_lastMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_avgMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_minMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_maxMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_jitterMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_p95Ms = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_historyMs = sse_decode_list_opt_box_autoadd_f_64(deserializer);
+    return MonitorHop(
+      ttl: var_ttl,
+      address: var_address,
+      addressCount: var_addressCount,
+      sent: var_sent,
+      received: var_received,
+      lossPct: var_lossPct,
+      lastMs: var_lastMs,
+      avgMs: var_avgMs,
+      minMs: var_minMs,
+      maxMs: var_maxMs,
+      jitterMs: var_jitterMs,
+      p95Ms: var_p95Ms,
+      historyMs: var_historyMs,
+    );
+  }
+
+  @protected
+  MonitorSnapshot sse_decode_monitor_snapshot(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_rounds = sse_decode_u_32(deserializer);
+    var var_targetTtl = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_hops = sse_decode_list_monitor_hop(deserializer);
+    var var_events = sse_decode_list_monitor_event(deserializer);
+    return MonitorSnapshot(
+      rounds: var_rounds,
+      targetTtl: var_targetTtl,
+      hops: var_hops,
+      events: var_events,
+    );
   }
 
   @protected
@@ -1230,6 +1622,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BigInt sse_decode_usize(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
+  }
+
+  @protected
   WhoisPart sse_decode_whois_part(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_server = sse_decode_String(deserializer);
@@ -1244,6 +1642,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    PathMonitor self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as PathMonitorImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_RefMut_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    PathMonitor self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as PathMonitorImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    PathMonitor self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as PathMonitorImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerPathMonitor(
+    PathMonitor self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as PathMonitorImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
   }
 
   @protected
@@ -1378,6 +1828,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_monitor_event(
+    List<MonitorEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_monitor_event(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_monitor_hop(
+    List<MonitorHop> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_monitor_hop(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_net_interface(
     List<NetInterface> self,
     SseSerializer serializer,
@@ -1443,6 +1917,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_whois_part(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_monitor_event(MonitorEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.round, serializer);
+    sse_encode_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_monitor_hop(MonitorHop self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self.ttl, serializer);
+    sse_encode_opt_String(self.address, serializer);
+    sse_encode_u_32(self.addressCount, serializer);
+    sse_encode_u_32(self.sent, serializer);
+    sse_encode_u_32(self.received, serializer);
+    sse_encode_f_64(self.lossPct, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.lastMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.avgMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.minMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.maxMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.jitterMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.p95Ms, serializer);
+    sse_encode_list_opt_box_autoadd_f_64(self.historyMs, serializer);
+  }
+
+  @protected
+  void sse_encode_monitor_snapshot(
+    MonitorSnapshot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.rounds, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.targetTtl, serializer);
+    sse_encode_list_monitor_hop(self.hops, serializer);
+    sse_encode_list_monitor_event(self.events, serializer);
   }
 
   @protected
@@ -1585,9 +2096,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_usize(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
+  }
+
+  @protected
   void sse_encode_whois_part(WhoisPart self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.server, serializer);
     sse_encode_String(self.text, serializer);
   }
+}
+
+@sealed
+class PathMonitorImpl extends RustOpaque implements PathMonitor {
+  // Not to be used by end users
+  PathMonitorImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  PathMonitorImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_PathMonitor,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_PathMonitor,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_PathMonitorPtr,
+  );
+
+  /// The whole session as JSON (format `hoplens-monitor/1`, see docs/monitor.md).
+  String exportJson() =>
+      RustLib.instance.api.crateApiMonitorPathMonitorExportJson(that: this);
+
+  /// Probe every hop once (in parallel) and return the updated state.
+  Future<MonitorSnapshot> round() =>
+      RustLib.instance.api.crateApiMonitorPathMonitorRound(that: this);
+
+  MonitorSnapshot snapshot() =>
+      RustLib.instance.api.crateApiMonitorPathMonitorSnapshot(that: this);
 }
