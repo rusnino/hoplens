@@ -1,3 +1,5 @@
+<img src="app/assets/icon/icon.png" alt="HopLens icon" width="96" align="right">
+
 # HopLens
 
 Open-source network diagnostics for iOS and Android — ping, traceroute,
@@ -77,6 +79,11 @@ cd app && flutter_rust_bridge_codegen generate
 CI builds Android (APK) and iOS (unsigned) on GitHub-hosted runners for every
 push to `main`, runs traceroute against real Linux routers built from network
 namespaces, and checks DNS / ASN / WHOIS against the live internet.
+
+## Releasing
+
+Release builds, signing and store preparation: [docs/release.md](docs/release.md).
+Privacy policy: [docs/privacy.md](docs/privacy.md).
 
 ## License
 

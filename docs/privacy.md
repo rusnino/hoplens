@@ -1,0 +1,50 @@
+# HopLens privacy policy
+
+_Effective: 12 December 2026_
+
+HopLens is an open-source network diagnostics app
+(<https://github.com/rusnino/hoplens>). This policy explains what the app does
+with data. In short: **the developer collects nothing.** There are no
+accounts, analytics, advertising, tracking or crash reporting, and the app
+does not send any data to servers run by the developer.
+
+## Data stored on your device
+
+HopLens keeps results (pings, traceroutes, lookups) only in memory while the
+screen is open. Nothing is written to storage, and nothing is backed up.
+
+## Network traffic the app sends
+
+HopLens is a network tool, so the diagnostics you start send traffic over
+the internet. Each recipient sees your IP address and the request itself,
+and handles it under its own privacy policy:
+
+| What you do | Who receives what |
+|---|---|
+| Ping / traceroute | The host you enter and every router on the path receive ICMP Echo Requests from your address. |
+| Enter a host name | Your device's normal (system) DNS resolver receives the name. |
+| DNS lookup | Cloudflare (1.1.1.1) or, as a fallback, Google (8.8.8.8) receive the name and record type — or the DNS server you enter instead. |
+| ASN lookup, and router names / ASNs shown next to traceroute hops | Cloudflare / Google DNS and Team Cymru (asn.cymru.com) receive the IP addresses being looked up. |
+| WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
+| Network info | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. A probe is also sent toward 1.1.1.1 with a TTL of 1, which reaches only your first router. |
+
+These requests are made only when you open a tool or press Start / Search.
+
+## Permissions
+
+- Android: `INTERNET` — required to send the diagnostics above.
+- iOS: no special permissions.
+
+The app does not access your location, contacts, files, camera, microphone,
+or hardware identifiers (MAC addresses are not read).
+
+## Children
+
+HopLens is a technical tool not directed at children and collects no data
+from anyone.
+
+## Changes and contact
+
+Changes to this policy are published in this file; its history is visible in
+the repository. Questions: open an issue at
+<https://github.com/rusnino/hoplens/issues>.

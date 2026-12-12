@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <g transform="translate(512 512) scale(0.86) translate(-512 -512)">
+<g xmlns="http://www.w3.org/2000/svg" id="glyph">
+  <!-- handle first, starting inside the rim so the ring hides its cap -->
+  <line x1="700" y1="700" x2="812" y2="812" stroke="#FFFFFF" stroke-width="92" stroke-linecap="round"/>
+  <circle cx="470" cy="470" r="262" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-width="64"/>
+  <polyline points="318,566 418,430 522,508 618,372" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="318" cy="566" r="32" fill="#FFFFFF"/>
+  <circle cx="418" cy="430" r="32" fill="#FFFFFF"/>
+  <circle cx="522" cy="508" r="32" fill="#FFFFFF"/>
+  <circle cx="618" cy="372" r="42" fill="#FFC107" stroke="#FFFFFF" stroke-width="12"/>
+</g>
+  </g>
+</svg>

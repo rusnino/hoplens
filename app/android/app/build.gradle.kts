@@ -1,8 +1,28 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing (upload key). Values come from the environment in CI
+// (HOPLENS_KEYSTORE_PATH, HOPLENS_KEYSTORE_PASSWORD, HOPLENS_KEY_ALIAS,
+// HOPLENS_KEY_PASSWORD) or from android/key.properties locally (gitignored).
+// Without them, release builds fall back to the debug key — fine for testing,
+// not uploadable to Google Play. See docs/release.md.
+val keystoreProperties =
+    Properties().apply {
+        val f = rootProject.file("key.properties")
+        if (f.exists()) FileInputStream(f).use { load(it) }
+    }
+
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProperties.getProperty(prop)
+
+val releaseStoreFile = signingValue("HOPLENS_KEYSTORE_PATH", "storeFile")?.let { file(it) }
+val hasReleaseSigning = releaseStoreFile?.exists() == true
 
 android {
     namespace = "io.github.rusnino.hoplens"
@@ -15,7 +35,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.rusnino.hoplens"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +48,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = signingValue("HOPLENS_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("HOPLENS_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("HOPLENS_KEY_PASSWORD", "keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                if (hasReleaseSigning) {
+                    signingConfigs.getByName("release")
+                } else {
+                    logger.warn("HopLens: no upload key configured, signing release with the debug key")
+                    signingConfigs.getByName("debug")
+                }
         }
     }
 }

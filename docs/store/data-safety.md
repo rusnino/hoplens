@@ -1,0 +1,30 @@
+# Data safety / App privacy answers (draft)
+
+Answers for the Google Play "Data safety" form and the App Store "App
+Privacy" questionnaire, based on what the code does as of v0.1. Review them
+against the current store definitions before submitting — the definitions
+change, and this is not legal advice.
+
+## Google Play — Data safety
+
+| Question | Answer | Why |
+|---|---|---|
+| Does your app collect or share any of the required user data types? | **No** | The developer runs no servers and the app has no analytics or crash SDKs. |
+| Is all user data encrypted in transit? | Not applicable (no data collected). Note: diagnostics (ICMP, DNS over UDP/TCP 53, WHOIS on TCP 43) are plaintext protocols by design. | |
+| Do you provide a way for users to request that their data be deleted? | Not applicable — nothing is stored. | |
+
+Network diagnostics are sent to the hosts the user chooses and to public
+infrastructure (DNS resolvers, Team Cymru, WHOIS servers) as part of the
+feature the user started. Play treats data sent off-device to a third party
+"at the user's direction" for the expected function differently from
+collection — confirm this exemption still applies when filling the form.
+
+## Apple — App Privacy
+
+- **Data Not Collected.**
+- No tracking (no ATT prompt needed).
+- No third-party SDKs.
+
+## Permissions (Android manifest)
+
+- `android.permission.INTERNET` — the only permission.

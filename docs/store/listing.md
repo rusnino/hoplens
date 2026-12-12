@@ -1,0 +1,75 @@
+# Store listing (draft)
+
+Shared by Google Play and the App Store. Limits are noted per field.
+
+## App name
+
+- Google Play title (≤ 30): **HopLens: Ping & Traceroute**
+- App Store name (≤ 30): **HopLens: Ping & Traceroute**
+- App Store subtitle (≤ 30): **Network diagnostics toolkit**
+
+## Short description — Google Play (≤ 80)
+
+Ping, traceroute with ASN, DNS, WHOIS and your public IP. Open source, no ads.
+
+## Full description (≤ 4000)
+
+HopLens is a free, open-source network diagnostics toolkit for engineers,
+admins and anyone curious about how their traffic travels.
+
+PING
+• One probe per second with live loss, min/avg/max, jitter, standard
+  deviation and p95
+• Latency chart with lost probes highlighted
+
+TRACEROUTE
+• Every hop on the path, discovered live — stop at any time
+• Parallel probes per hop, so silent routers cost one timeout, not three
+• Router names (reverse DNS) and the network (ASN) that owns each hop
+• Shows load-balanced paths and per-hop loss
+
+DNS / WHOIS / ASN
+• A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA and SRV records
+• Origin AS, prefix and holder of any public IP
+• WHOIS for domains, IP addresses and AS numbers, following referrals from
+  IANA to the registry
+
+NETWORK INFO
+• Your public IPv4 and IPv6 address and the network they belong to
+• Your first-hop router
+• Local interfaces and addresses, labelled private, carrier NAT, global…
+
+PRIVACY
+No accounts, no ads, no analytics, no tracking. Results stay on your device.
+The source code is public under the MIT / Apache-2.0 licenses:
+https://github.com/rusnino/hoplens
+
+Works without root or special permissions.
+
+## Keywords — App Store (≤ 100, comma-separated)
+
+ping,traceroute,dns,whois,asn,network,ip,latency,mtr,diagnostics,bgp,lookup
+
+## Category
+
+- Google Play: Tools
+- App Store: Utilities (secondary: Developer Tools)
+
+## Links
+
+- Privacy policy: https://github.com/rusnino/hoplens/blob/main/docs/privacy.md
+- Source / support: https://github.com/rusnino/hoplens
+
+## Graphics
+
+- Icon: `app/assets/icon/icon.png` (1024×1024; Play needs 512×512 — render
+  `icon.svg` at 512).
+- Screenshots: `docs/screenshots/*.png` (780×1688) are rendered from the
+  real widgets with simulated data. Before submission, replace with captures
+  from a real device, which the stores expect to reflect actual use.
+- Play feature graphic (1024×500): not made yet.
+
+## Content rating
+
+No user-generated content, no ads, no in-app purchases, no location, no
+personal data — expected rating: Everyone / 4+.
