@@ -68,10 +68,14 @@ jobs:
           flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
           flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
 
-      - name: Show signing certificate
+      - name: Verify signature and show the certificate
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
-          keytool -printcert -jarfile "$apk" | grep -E "Owner|SHA256:" | tee cert.txt
+          # APK Signature Scheme v2+ (minSdk 24 has no JAR signature, so
+          # keytool cannot see it): use apksigner from the SDK build-tools.
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$apk" | tee cert.txt
+          grep -q "certificate DN" cert.txt || { echo "::error::APK signature did not verify"; exit 1; }
           if [ "$SIGNING" = upload ] && grep -q "CN=Android Debug" cert.txt; then
             echo "::error::Expected the upload key, got the debug key"; exit 1
           fi
