@@ -47,6 +47,11 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   keeps its copyright notice. Do not copy GPL/AGPL code.
 - Never commit signing keys, keystores, provisioning profiles or API keys —
   they live in GitHub Actions secrets.
+- Commits: author Ruslan Fomin (`git commit --author="Ruslan Fomin
+  <rusnino@users.noreply.github.com>"`), committer left as the agent
+  session's own identity. Cloud sessions sign commits with that identity's
+  key, so GitHub shows them as Verified and credits the author; overriding
+  `user.name` / `user.email` (or `-c user.*`) breaks the verification.
 - Bundle ID / application ID: `io.github.rusnino.hoplens`.
 - Versioning: every new user-facing feature bumps the minor version (fixes
   bump the patch) in all three places together — `app/pubspec.yaml`
