@@ -18,6 +18,10 @@ licenses data and commit it: `python3 app/tool/rust_licenses.py` (needs
 `cargo install cargo-about --version 0.9.3 --locked --features cli`; CI fails
 on drift). A crate whose licence cargo-about cannot read needs a `clarify`
 entry in `app/rust/about.toml`; never add GPL or AGPL to its accepted list.
+Security advisories for the shipped crates:
+`cargo deny --manifest-path app/rust/Cargo.toml check advisories` (daily in
+CI). Triage by exposure and every `ignore` in `app/rust/deny.toml` needs a
+reason — `docs/dependencies.md`.
 
 Run both before every commit. CI (`.github/workflows/`) runs the same checks
 plus Android APK and unsigned iOS builds on GitHub-hosted runners.

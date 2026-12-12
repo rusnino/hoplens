@@ -1,9 +1,10 @@
 # Dependencies and version numbers
 
-HopLens updates its dependencies once a month in a patch release, and sooner
-for security advisories; every build also gets a new build number. What is
-set up so far: [ROADMAP.md](../ROADMAP.md), backlog "Dependencies and
-toolchains".
+Dependencies are updated on `main` every week and shipped in a monthly patch
+release. An advisory in code that HopLens runs on network input gets its own
+patch release within three days; everything else waits for the next one.
+What is set up so far: [ROADMAP.md](../ROADMAP.md), backlog "Dependencies
+and toolchains".
 
 ## Version numbers
 
@@ -12,9 +13,9 @@ Shown as **0.6.2 (1048)**: `MAJOR.MINOR.PATCH` plus a build number.
 | Change | What moves |
 |---|---|
 | New user-facing feature | minor: 0.6.1 → 0.7.0 |
-| Fix, or a dependency update that ships in the app | patch: 0.6.1 → 0.6.2 |
+| Fix, or dependency updates released to users | patch: 0.6.1 → 0.6.2 |
 | Any new build of the same code (CI, TestFlight, internal testing) | build number only: (1047) → (1048) |
-| Update that does not reach the app (CI actions, test-only crates) | nothing |
+| Updates on `main` not yet released, or outside the app (CI actions, test-only crates) | nothing |
 
 - The build number is the `release` workflow's run number
   (`--build-number`), so it only grows. It becomes Android's `versionCode` and
@@ -23,44 +24,65 @@ Shown as **0.6.2 (1048)**: `MAJOR.MINOR.PATCH` plus a build number.
   Android's `versionCode` is a single integer. The fourth number already
   exists — it is the build number.
 - Once a version is live in a store, the next submission needs a higher one,
-  so a dependency update that reaches users is a patch release with notes.
+  so every release to users is at least a patch.
 
-## What gets updated
+## How often
 
-| What | Files | How |
+| When | What | Release |
 |---|---|---|
-| Rust crates | `core/Cargo.lock`, `app/rust/Cargo.lock` | `cargo update` (semver-compatible); major versions by hand |
-| Dart packages | `app/pubspec.lock` | `flutter pub upgrade`; `flutter pub outdated` shows majors |
-| flutter_rust_bridge | pinned in `app/rust/Cargo.toml` (`=2.13.0`) and `app/pubspec.yaml` | both together, then `flutter_rust_bridge_codegen generate` |
-| Toolchains | Flutter, Rust, Xcode, Android SDK and NDK | CI follows `stable` today; pinning is in the backlog |
-| CI actions | `.github/workflows/` | by hand today; Dependabot is in the backlog |
+| Weekly | `cargo update`, `flutter pub upgrade`, all checks and device tests | no: keeps each step small |
+| Monthly | what has accumulated, with release notes | patch |
+| Within 3 days | an advisory that hits exposed code (below), high or critical | patch |
+| When planned | major upgrades: Flutter, rustls / quinn / xfr, Gradle and AGP | own task; minor if behaviour changes |
 
-## Cadence
+## Security advisories
 
-- **Monthly**: everything within compatible version ranges, then a patch
-  release.
-- **Security advisories** (RustSec, GitHub): a patch release as soon as the
-  affected code ships in the app.
-- **Major upgrades** (Flutter, rustls / quinn / xfr, Gradle and AGP): their
-  own task. When they change behaviour or need code changes, they go into a
-  minor release.
+Advisories became far more frequent in 2026: RustSec published 670 by
+9 December, against 171 in 2025 and 131 in 2024. For the crates that ship in
+HopLens that meant 48 vulnerabilities on 20 different days, 6 of those days
+with CVSS 7 or more — mostly quinn (QUIC) and hickory-proto (DNS). That is
+about two triage events a month and an urgent release every two months, not
+one a day. Counted with today's crate list against the RustSec database.
 
-## One dependency release, step by step
+**Detection**
+
+- Workflow `advisories`: `cargo deny check advisories` on the shipped crate
+  graph (`app/rust/deny.toml`) daily and on every Rust dependency change; a
+  scheduled run that finds something opens an issue.
+- Dependabot alerts for Cargo and pub: a repository setting (Settings → Code
+  security), off today.
+- Flutter engine and framework: security fixes come with SDK releases, picked
+  up by the weekly update.
+
+**Triage: exposure decides, not CVSS alone.** CVSS scores the worst case of a
+generic deployment; HopLens is a client in the OS sandbox, with no accounts
+and no stored data.
+
+| Exposure | In HopLens | Action |
+|---|---|---|
+| Parses network input in a feature people use | hickory-proto (DNS replies), quinn / rustls / ring (QUIC tests), xfr and serde_json (messages from the xfr server), tokio under all of them | high or critical: patch release within 3 days; otherwise the monthly release |
+| Ships, but the affected code is not called | rustls-webpki and webpki-roots (HopLens does not verify the xfr server's certificate), reqwest (xfr's metrics export), rcgen (xfr's server mode) | `ignore` entry in `deny.toml` with the reason; updated in the monthly release |
+| Unsound or unmaintained, transitive | e.g. adler and pin-utils, pulled in by flutter_rust_bridge and futures | nothing until the crate that pulls them in moves; a direct dependency gets a backlog item |
+| Build, test or CI only | build scripts, test crates, GitHub Actions | the weekly update; a malicious-package report is handled at once |
+
+## One update, step by step
 
 1. `cd core && cargo update`, `cd app/rust && cargo update`,
    `cd app && flutter pub upgrade`.
-2. Licences screen data: `python3 app/tool/rust_licenses.py` (CI fails
+2. `cargo deny --manifest-path app/rust/Cargo.toml check advisories`; drop
+   `deny.toml` ignores that the update fixed (cargo-deny warns about them).
+3. Licences screen data: `python3 app/tool/rust_licenses.py` (CI fails
    without it).
-3. flutter_rust_bridge moved: `cd app && flutter_rust_bridge_codegen generate`.
-4. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
+4. flutter_rust_bridge moved: `cd app && flutter_rust_bridge_codegen generate`.
+5. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
    hmac, sha2): update [store/encryption.md](store/encryption.md). A new
    algorithm or protocol may need an updated ANSSI declaration.
-5. All checks from `CLAUDE.md` and the device tests
+6. All checks from `CLAUDE.md` and the device tests
    ([testing.md](testing.md)); for risky updates also a run on the physical
    iPhone and Android phone.
-6. Patch bump in the three version files, `docs/releases/vX.Y.Z.md` with the
-   notable updates under "Changed", push. `tag-release` tags the commit once
-   CI is green.
+7. For a release: patch bump in the three version files,
+   `docs/releases/vX.Y.Z.md` with the notable updates under "Changed", push.
+   `tag-release` tags the commit once CI is green.
 
 ## Pins
 

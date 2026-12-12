@@ -83,17 +83,24 @@ Play review if left undone. UX items come from the
 
 **Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
 
-- [ ] Dependabot: monthly grouped version updates for Cargo (`core/`,
-      `app/rust/`), pub (`app/`), GitHub Actions and Gradle; security updates
-      as they appear. Exclude `flutter_rust_bridge` (its Rust and Dart halves
-      move together, then the bindings are regenerated)
-- [ ] RustSec advisories in CI (`cargo deny check advisories`) on every push
-      and weekly
+- [x] RustSec advisories in CI: `cargo deny check advisories` on the
+      shipped crates daily and on dependency changes; a scheduled hit opens an
+      issue (workflow `advisories`, `app/rust/deny.toml`)
+- [ ] Turn on Dependabot alerts (repository setting) for Cargo and pub
+- [ ] Dependabot version updates: weekly, grouped, for Cargo (`core/`,
+      `app/rust/`), pub (`app/`), GitHub Actions and Gradle. Exclude
+      `flutter_rust_bridge` (its Rust and Dart halves move together, then the
+      bindings are regenerated)
+- [ ] Advisories for the Dart packages in CI too (OSV-Scanner reads
+      `pubspec.lock`), not only through Dependabot alerts
 - [ ] Pin the toolchains (Flutter version in the workflows, Rust in
       `rust-toolchain.toml`) and bump them in the monthly dependency release
-- [ ] Monthly dependency release (a patch version): update, regenerate
-      licences and bindings, all checks and device tests, release notes — by
-      an agent session, possibly a scheduled one
+- [ ] Weekly dependency update on `main` and a monthly patch release:
+      update, regenerate licences and bindings, all checks and device tests,
+      release notes — by an agent session, possibly a scheduled one
+- [ ] Next dependency update: `anyhow` >= 1.0.103 (RUSTSEC-2026-0190,
+      ignored in `deny.toml` as HopLens never calls the affected function)
+      and the yanked `futures-util` 0.3.29 and `pin-project-lite`
 
 **Platform and tooling**
 

@@ -1,0 +1,23 @@
+# cargo-deny: RustSec advisories for the crates that ship in the app.
+# Run: cargo deny --manifest-path app/rust/Cargo.toml check advisories
+# Daily in CI (workflow "advisories"); triage rules in docs/dependencies.md.
+
+[graph]
+# What ships: the mobile targets, no dev-dependencies.
+targets = [
+    "aarch64-apple-ios",
+    "aarch64-linux-android",
+    "armv7-linux-androideabi",
+    "x86_64-linux-android",
+]
+exclude-dev = true
+
+[advisories]
+# Unmaintained crates we depend on directly; transitive ones are for the
+# crates that pull them in (flutter_rust_bridge, xfr) to replace.
+unmaintained = "workspace"
+yanked = "warn"
+# Each entry: why HopLens is not exposed, and when it goes away.
+ignore = [
+    { id = "RUSTSEC-2026-0190", reason = "anyhow: unsound Error::downcast_mut(), not called by HopLens, xfr or flutter_rust_bridge; fixed by the next dependency update (>= 1.0.103)" },
+]
