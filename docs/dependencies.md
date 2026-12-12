@@ -1,8 +1,10 @@
 # Dependencies and version numbers
 
-Dependencies are updated on `main` every week and shipped in a monthly patch
-release. An advisory in code that HopLens runs on network input gets its own
-patch release within three days; everything else waits for the next one.
+Every Monday a scheduled agent run prepares the dependency update as a pull
+request, which Ruslan merges; on the first Monday of the month it also bumps
+the patch version, so merging it releases. An advisory in code that HopLens
+runs on network input gets its own patch release within three days;
+everything else waits for the next one.
 What is set up so far: [ROADMAP.md](../ROADMAP.md), backlog "Dependencies
 and toolchains".
 
@@ -30,9 +32,9 @@ Shown as **0.6.2 (1048)**: `MAJOR.MINOR.PATCH` plus a build number.
 
 | When | What | Release |
 |---|---|---|
-| Weekly | `cargo update`, `flutter pub upgrade`, all checks and device tests | no: keeps each step small |
-| Monthly | what has accumulated, with release notes | patch |
-| Within 3 days | an advisory that hits exposed code (below), high or critical | patch |
+| Mondays 08:59 Almaty | scheduled agent run: `cargo update`, `flutter pub upgrade`, licences, advisory triage, all checks; a pull request whose CI runs the device tests | no: keeps each step small |
+| First Monday of the month | the same pull request also bumps the patch version and adds release notes | patch, once merged |
+| Within 3 days | an advisory that hits exposed code (below), high or critical: run the weekly task at once (ask Claude), its pull request is marked URGENT | patch |
 | When planned | major upgrades: Flutter, rustls / quinn / xfr, Gradle and AGP | own task; minor if behaviour changes |
 
 ## Security advisories

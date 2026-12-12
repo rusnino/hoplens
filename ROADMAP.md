@@ -93,9 +93,9 @@ Play review if left undone. UX items come from the
       and Dart are updated by the weekly task, which regenerates licences
 - [ ] Pin the toolchains (Flutter version in the workflows, Rust in
       `rust-toolchain.toml`) and bump them in the monthly dependency release
-- [ ] Weekly dependency update on `main` and a monthly patch release:
-      update, regenerate licences and bindings, all checks and device tests,
-      release notes — by an agent session, possibly a scheduled one
+- [x] Weekly dependency update by a scheduled agent run (Mondays 08:59
+      Almaty) as a pull request to merge; on the first Monday of a month it
+      also bumps the patch version — [docs/dependencies.md](docs/dependencies.md)
 - [ ] Next dependency update: `anyhow` >= 1.0.103 (RUSTSEC-2026-0190,
       ignored in `deny.toml` as HopLens never calls the affected function)
       and the yanked `futures-util` 0.3.29 and `pin-project-lite`
