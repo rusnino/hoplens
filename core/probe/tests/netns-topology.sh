@@ -25,6 +25,13 @@ up() {
   down
   for n in hl-client hl-r1 hl-r2 hl-server; do
     ip netns add "$n"
+    if [ -d /proc/sys/net/ipv6 ]; then
+      # No duplicate address detection: link-local addresses stay
+      # "tentative" for a second or more, and neighbor discovery (so IPv6
+      # forwarding and ICMPv6 errors) stalls until they are usable.
+      ns "$n" sysctl -qw net.ipv6.conf.default.accept_dad=0
+      ns "$n" sysctl -qw net.ipv6.conf.all.accept_dad=0
+    fi
     ns "$n" ip link set lo up
   done
 
@@ -75,6 +82,15 @@ up() {
     for r in hl-r1 hl-r2; do
       ns "$r" sysctl -qw net.ipv6.conf.all.forwarding=1
       ns "$r" sysctl -qw net.ipv6.icmp.ratelimit=0
+    done
+    # Wait until every IPv6 address (link-local included) is usable.
+    for _ in $(seq 50); do
+      busy=0
+      for n in hl-client hl-r1 hl-r2 hl-server; do
+        [ -z "$(ns "$n" ip -6 addr show tentative)" ] || busy=1
+      done
+      [ "$busy" = 0 ] && break
+      sleep 0.1
     done
   fi
 

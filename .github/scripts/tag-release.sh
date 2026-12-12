@@ -6,7 +6,10 @@
 #   tag-release.sh [COMMIT]   COMMIT defaults to the commit that last changed
 #                             the version line of app/pubspec.yaml on HEAD.
 # Env: GH_TOKEN, GITHUB_REPOSITORY; PRERELEASE=true|false (default true);
-#      REQUIRE_CI=1 — do nothing unless core, android and ios are green on it.
+#      REQUIRE_CI=1 — automatic mode: COMMIT is the commit CI just ran on; it
+#      is tagged only if its version has no tag yet and core, android and ios
+#      are all green on it. So a version is tagged at its first green commit
+#      (normally the bump; a later fix if the bump was red).
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:?}
@@ -25,11 +28,11 @@ version=$(version_at "$commit")
 tag="v$version"
 
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-  if [ "$(git rev-parse "$tag^{commit}")" != "$commit" ]; then
-    echo "::error::$tag already points to another commit"; exit 1
-  fi
   if [ -n "${REQUIRE_CI:-}" ]; then
     echo "$tag already tagged; nothing to do"; exit 0
+  fi
+  if [ "$(git rev-parse "$tag^{commit}")" != "$commit" ]; then
+    echo "::error::$tag already points to another commit"; exit 1
   fi
 fi
 

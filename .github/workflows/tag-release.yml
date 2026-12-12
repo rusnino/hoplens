@@ -3,9 +3,10 @@ name: tag-release
 # Tags a version and publishes its GitHub Release with the notes from
 # docs/releases/vX.Y.Z.md (script: .github/scripts/tag-release.sh).
 #
-# Automatic: after core, android and ios finish on main, if the version in
-# app/pubspec.yaml has no tag yet and all three are green on the commit that
-# bumped it, that commit is tagged and released (pre-release).
+# Automatic: after core, android or ios finishes on main, the commit it ran
+# on is tagged and released (pre-release) if its version in app/pubspec.yaml
+# has no tag yet and all three workflows are green on it — normally the bump
+# commit, or the first fix after it if the bump was red.
 # Manual: Actions → tag-release → Run workflow, optionally with a commit, to
 # (re)publish a version or change its pre-release flag. See docs/release.md.
 
@@ -48,5 +49,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUIRE_CI: ${{ github.event_name == 'workflow_run' && '1' || '' }}
           PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.prerelease) || 'true' }}
-          INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.commit }}
         run: .github/scripts/tag-release.sh "$INPUT_COMMIT"

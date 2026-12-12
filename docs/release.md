@@ -12,12 +12,13 @@ known limits) plus a compare link to the previous tag. Releases stay
 pre-release until a build has been tested on a physical phone.
 
 This is automatic. The `tag-release` workflow
-(`.github/scripts/tag-release.sh`) runs after `core`, `android` and `ios`
-finish on `main`. If the version in `app/pubspec.yaml` has no tag yet and all
-three are green on the commit that set it, it tags that commit and publishes
-the release as pre-release. So a version bump needs, in the same commit, the
-notes file `docs/releases/vX.Y.Z.md`; without it the run fails with
-"…is missing" — add the notes and run `tag-release` by hand.
+(`.github/scripts/tag-release.sh`) runs after `core`, `android` or `ios`
+finishes on `main`. If the version in `app/pubspec.yaml` at that commit has no
+tag yet and all three are green on it, it tags that commit and publishes the
+release as pre-release — normally the bump commit, or the first fix after it
+if the bump was red. So a version bump needs, in the same commit, the notes
+file `docs/releases/vX.Y.Z.md`; without it the run fails with "…is missing" —
+add the notes and the next green run (or `tag-release` by hand) publishes.
 
 By hand (Actions → tag-release → Run workflow, or):
 
