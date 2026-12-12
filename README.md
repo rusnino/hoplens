@@ -90,7 +90,8 @@ cd app && flutter_rust_bridge_codegen generate
 ```
 
 CI builds Android (APK) and iOS (unsigned) on GitHub-hosted runners for every
-push to `main`, runs traceroute against real Linux routers built from network
+push to `main`, runs the app with the real Rust core on Android emulators and
+an iOS simulator ([docs/testing.md](docs/testing.md)), runs traceroute against real Linux routers built from network
 namespaces, and checks DNS / ASN / WHOIS against the live internet.
 
 ## Releasing

@@ -11,27 +11,76 @@
 | Widget tests | Every screen on both UIs (Android Material 3, iOS Cupertino) with `FakeNetEngine` | `cd app && flutter test` |
 | Screenshots | Golden images of both UIs, light and dark | `flutter test screenshots` |
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
+| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop, a DNS lookup, the target screen tracing end to end | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
 
-## Gap: the app on a device
+## Device tests
 
-Nothing yet runs the built app — Flutter UI, Rust bridge and native sockets
-together — on an emulator, simulator or phone. Planned, in this order
-([ROADMAP.md](../ROADMAP.md) backlog):
+`app/integration_test/device_test.dart` runs the app with `RustNetEngine` —
+Flutter UI, Rust bridge and native sockets together — on an emulator, a
+simulator or a phone:
 
-1. **Flutter `integration_test`** on an Android emulator (Linux runner with
-   KVM) and an iOS simulator (macOS runner), with the real `RustNetEngine`:
-   open Network info, ping the emulator's gateway, a DNS lookup, a short
-   traceroute. Deterministic, no model, catches bridge and permission
-   problems that widget tests cannot.
-2. **[tester-army/e2e](https://github.com/tester-army/e2e)** for agent-driven
-   smoke flows, evaluated on 12 December 2026: an Apache-2.0 TypeScript
-   framework where a test mixes natural-language agent steps with ordinary
-   locators and assertions. Mobile runs on iOS simulators and Android
-   emulators through [agent-device](https://agent-device.dev), which reads the
-   accessibility tree, so HopLens needs `Semantics` labels on custom widgets
-   (charts) first. Agent steps need a model (a Claude Code or Codex
-   subscription, an API key or a local model); recorded actions are replayed
-   without model calls until the app changes. Needs Node 22.12+; turn off its
-   telemetry with `E2E_TELEMETRY_DISABLED=1`. Candidate uses: a smoke flow per
-   release ("open Overview, trace 1.1.1.1, open a hop's actions") and simulator
-   screenshots for the store listings.
+```bash
+cd app && flutter devices
+flutter test integration_test -d <device id> --dart-define=HOPLENS_LIVE=true
+```
+
+Without `HOPLENS_LIVE` the DNS check is skipped and nothing leaves the device.
+In CI they run on Android emulators (API 29 and 35) and an iPhone simulator;
+`tag-release` waits for those jobs like for the builds.
+
+### On an iPhone (from a Mac)
+
+Needs Xcode that supports the phone's iOS, Flutter, CocoaPods and Rust with
+`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`.
+
+1. Connect the iPhone by cable and trust the Mac. Turn on Settings → Privacy &
+   Security → Developer Mode (it appears once Xcode has seen the phone; the
+   phone restarts).
+2. `open app/ios/Runner.xcworkspace` → target Runner → Signing &
+   Capabilities → Team:
+   - Apple Developer Program: your team, bundle ID unchanged.
+   - Free Apple ID ("Personal Team"): set the bundle ID to
+     `io.github.rusnino.hoplens.dev` locally and do not commit it, so the real
+     ID stays clear for the paid account. Such installs expire after 7 days;
+     trust the developer in Settings → General → VPN & Device Management.
+3. Run the device tests as above with the iPhone's id, or
+   `flutter run --release -d <id>` for the manual checks below.
+
+### On an Android phone
+
+1. Settings → About phone → tap Build number seven times; Developer options →
+   USB debugging. Accept the computer's key on the phone. If `adb devices`
+   lists nothing, set the USB mode to "Transfer files".
+2. Run the device tests with the phone's id, or install the
+   `hoplens-debug-apk` artifact of the `android` workflow with
+   `adb install -r app-debug.apk`.
+3. Predictive back (Android 13+) and enforced edge-to-edge (Android 15+) need
+   a newer phone or the API 35 emulator.
+
+### What only a real phone shows
+
+Before a store release, on an iPhone and an Android phone:
+
+| Check | How | Expected |
+|---|---|---|
+| iOS Local Network prompt | First ping or trace of the router (e.g. 192.168.1.1) | HopLens's explanation, then the system prompt; replies after Allow |
+| iOS access turned off | Settings → Privacy & Security → Local Network → HopLens off; ping the router | "Local Network access is off for HopLens" with Open Settings |
+| IPv6-only with NAT64 | Mac Internet Sharing with "Create NAT64 Network" (shown when you hold Option while opening its settings; the Mac needs a wired uplink to share over Wi-Fi); trace 1.1.1.1 and a host name | Works through NAT64, as App Review tests it |
+| Mobile data and Wi-Fi | Ping, trace, monitor on each | Replies or clear timeouts, no crash |
+| Background | Start the monitor, lock the phone, come back | Monitor resumes; nothing runs while locked |
+| Bandwidth | Against `xfr serve` on the Mac ([bandwidth.md](bandwidth.md)): TCP, UDP, QUIC, with and without a pre-shared key | Results in every mode |
+
+## Next: agent-driven smoke flows
+
+**[tester-army/e2e](https://github.com/tester-army/e2e)** for agent-driven
+smoke flows, evaluated on 12 December 2026: an Apache-2.0 TypeScript
+framework where a test mixes natural-language agent steps with ordinary
+locators and assertions. Mobile runs on iOS simulators and Android
+emulators through [agent-device](https://agent-device.dev), which reads the
+accessibility tree, so HopLens needs `Semantics` labels on custom widgets
+(charts) first. Agent steps need a model (a Claude Code or Codex
+subscription, an API key or a local model); recorded actions are replayed
+without model calls until the app changes. Needs Node 22.12+; turn off its
+telemetry with `E2E_TELEMETRY_DISABLED=1`. Candidate uses: a smoke flow per
+release ("open Overview, trace 1.1.1.1, open a hop's actions") and simulator
+screenshots for the store listings.

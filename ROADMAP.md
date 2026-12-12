@@ -101,9 +101,12 @@ Play review if left undone. UX items come from the
       CocoaPods (Flutter warns the CocoaPods path will become an error)
 - [ ] Report upstream: rcgen 0.14.12 breaks xfr's QUIC certificate (pinned
       to 0.14.10) — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] Device tests: Flutter `integration_test` with the real Rust core on an
-      Android emulator and an iOS simulator in CI; then agent-driven smoke
-      flows and store screenshots with tester-army/e2e —
+- [x] Device tests: Flutter `integration_test` with the real Rust core on
+      Android emulators (API 29, 35) and an iOS simulator in CI, also runnable
+      on phones — [docs/testing.md](docs/testing.md)
+- [ ] Device tests: a bandwidth run against an xfr server on the host (TCP
+      and QUIC with a pre-shared key) — [docs/testing.md](docs/testing.md)
+- [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 - [ ] CI check that 64-bit native libraries stay 16 KB-aligned (Play
       requirement; true for v0.5.0) — [docs/store/compliance.md](docs/store/compliance.md)
@@ -120,7 +123,8 @@ Play review if left undone. UX items come from the
       with the workflow token triggers nothing, but `workflow_dispatch` does),
       so the signed APK is attached without a manual run —
       [docs/release.md](docs/release.md)
-- [ ] Test the release build on a physical Android phone and iPhone
+- [ ] Test the release build on a physical Android phone and iPhone: device
+      tests plus the manual checks in [docs/testing.md](docs/testing.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
       graphic (1024×500)
 - [ ] Google Play: Play Console account, internal testing, closed test

@@ -50,3 +50,39 @@ jobs:
           echo "Rust bridge and core/probe are linked: $(du -h "$bin" | cut -f1)"
       - name: Privacy manifest covers the required-reason APIs
         run: python3 ../.github/scripts/check-privacy-manifest.py build/ios/iphoneos/Runner.app
+
+  # The built app with the real Rust core on an iPhone simulator (newest iOS
+  # runtime on the runner). app/integration_test/.
+  device:
+    name: Device tests (iOS simulator)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/rust
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Boot an iPhone simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          def version(key):
+              return [int(x) for x in key.rsplit(".iOS-", 1)[1].split("-")]
+          runtimes = sorted((k for k in devices if ".iOS-" in k and devices[k]), key=version)
+          phones = [d for d in devices[runtimes[-1]] if d["name"].startswith("iPhone")]
+          print(phones[0]["udid"])
+          print(runtimes[-1], phones[0]["name"], file=sys.stderr)')
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - run: flutter test integration_test -d "$SIMULATOR" --dart-define=HOPLENS_LIVE=true
