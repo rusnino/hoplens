@@ -5,18 +5,19 @@
 //
 // Uses the real Roboto and Material Icons fonts shipped with the Flutter SDK,
 // so the images look like the app instead of the blocky test font. Network
-// results come from FakePingEngine, so the images are deterministic.
+// results come from FakeNetEngine, so the images are deterministic.
 
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
+import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/ping/ping_screen.dart';
 import 'package:hoplens/trace/traceroute_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../test/fake_engine.dart';
+import '../test/fake_net_engine.dart';
 
 const _logicalSize = Size(390, 844); // iPhone 15-class viewport
 const _pixelRatio = 2.0;
@@ -56,7 +57,7 @@ void main() {
     await _loadFont('MaterialIcons', ['MaterialIcons-Regular.otf']);
   });
 
-  final engine = FakePingEngine(lossEvery: 23);
+  final engine = FakeNetEngine(lossEvery: 23);
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('home screen (${mode.name})', (tester) async {
@@ -79,7 +80,7 @@ void main() {
             initialHost: ip,
             initialResults: [
               for (var seq = 1; seq <= 48; seq++)
-                FakePingEngine.sample(ip, seq, lossEvery: 23),
+                FakeNetEngine.sample(ip, seq, lossEvery: 23),
             ],
           ),
         ),
@@ -99,11 +100,45 @@ void main() {
             initialHost: ip,
             initialHops: [
               for (var ttl = 1; ttl <= 7; ttl++)
-                FakePingEngine.hop(ip, ttl, firstSeq: ttl * 3 - 2),
+                FakeNetEngine.hop(ip, ttl, firstSeq: ttl * 3 - 2),
             ],
           ),
         ),
         'traceroute-${mode.name}',
+      );
+    });
+
+    testWidgets('lookup DNS (${mode.name})', (tester) async {
+      await _shoot(
+        tester,
+        HopLensApp(
+          engine: engine,
+          themeMode: mode,
+          home: LookupScreen(
+            engine: engine,
+            initialQuery: 'cloudflare.com',
+            initialType: 'NS',
+            autoRun: true,
+          ),
+        ),
+        'lookup-dns-${mode.name}',
+      );
+    });
+
+    testWidgets('lookup ASN (${mode.name})', (tester) async {
+      await _shoot(
+        tester,
+        HopLensApp(
+          engine: engine,
+          themeMode: mode,
+          home: LookupScreen(
+            engine: engine,
+            initialQuery: '1.1.1.1',
+            initialMode: LookupMode.asn,
+            autoRun: true,
+          ),
+        ),
+        'lookup-asn-${mode.name}',
       );
     });
   }

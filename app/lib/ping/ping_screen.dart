@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'ping_engine.dart';
+import '../net/net_engine.dart';
 
 /// Continuous ping: one probe per second, live stats and a latency chart.
 class PingScreen extends StatefulWidget {
@@ -14,7 +14,7 @@ class PingScreen extends StatefulWidget {
     this.initialResults,
   });
 
-  final PingEngine engine;
+  final NetEngine engine;
   final String initialHost;
 
   /// Pre-filled results (used for screenshots).

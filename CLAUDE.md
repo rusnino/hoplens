@@ -23,8 +23,12 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   iOS/Android app sandbox. Read `docs/probing.md` before touching `core/probe`.
 - Keep `core/` free of Flutter/mobile dependencies. `app/rust` (bridge crate)
   only adapts types; networking logic belongs in `core/`.
-- UI talks to the network only through `PingEngine` (`app/lib/ping/`), so
-  widget tests and screenshots use `FakePingEngine` without the native lib.
+- UI talks to the network only through `NetEngine` (`app/lib/net/`), so
+  widget tests and screenshots use `FakeNetEngine` (`app/test/`) without the
+  native lib. New network features: add to `NetEngine`, `RustNetEngine` and
+  `FakeNetEngine` together.
+- Tests that need the real internet are gated by `HOPLENS_LIVE=1`; tests that
+  need root/netns by `HOPLENS_NETNS=1`. Plain `cargo test` must pass offline.
 - Flutter: import `package:material_ui/material_ui.dart`
   (`package:flutter/material.dart` is deprecated since Flutter 3.47).
 - License is MIT OR Apache-2.0. Code taken from `ttl`/`xfr` (same dual license)

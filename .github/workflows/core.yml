@@ -64,6 +64,22 @@ jobs:
           flutter_rust_bridge_codegen generate
           git diff --exit-code -- lib/src/rust rust/src
 
+  live:
+    name: Live DNS / ASN / WHOIS against the real internet
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - run: cargo test -p hoplens-lookup --test live -- --nocapture
+        env:
+          HOPLENS_LIVE: "1"
+
   netns:
     name: Traceroute through Linux routers (netns)
     runs-on: ubuntu-latest

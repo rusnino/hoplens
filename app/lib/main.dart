@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'ping/ping_engine.dart';
+import 'lookup/lookup_screen.dart';
+import 'net/net_engine.dart';
 import 'ping/ping_screen.dart';
 import 'src/rust/frb_generated.dart';
 import 'trace/traceroute_screen.dart';
@@ -8,7 +9,7 @@ import 'trace/traceroute_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
-  runApp(const HopLensApp(engine: RustPingEngine()));
+  runApp(const HopLensApp(engine: RustNetEngine()));
 }
 
 class HopLensApp extends StatelessWidget {
@@ -19,7 +20,7 @@ class HopLensApp extends StatelessWidget {
     this.home,
   });
 
-  final PingEngine engine;
+  final NetEngine engine;
   final ThemeMode themeMode;
 
   /// Overrides the start screen (used for screenshots).
@@ -54,7 +55,7 @@ class Tool {
   final String? milestone;
 
   /// Builds the tool's screen; `null` while the tool is not available.
-  final Widget Function(PingEngine engine)? open;
+  final Widget Function(NetEngine engine)? open;
 }
 
 final tools = <Tool>[
@@ -70,11 +71,11 @@ final tools = <Tool>[
     Icons.alt_route,
     open: (engine) => TracerouteScreen(engine: engine),
   ),
-  const Tool(
+  Tool(
     'DNS / WHOIS / ASN',
     'Records, owners, prefixes',
     Icons.dns,
-    milestone: 'v0.1',
+    open: (engine) => LookupScreen(engine: engine),
   ),
   const Tool(
     'Path monitor',
@@ -99,7 +100,7 @@ final tools = <Tool>[
 class ToolsScreen extends StatelessWidget {
   const ToolsScreen({super.key, required this.engine});
 
-  final PingEngine engine;
+  final NetEngine engine;
 
   @override
   Widget build(BuildContext context) {

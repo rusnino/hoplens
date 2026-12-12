@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../ping/ping_engine.dart';
+import '../net/net_engine.dart';
 
 /// Hop-by-hop ICMP traceroute. Each TTL is probed in parallel by the Rust
 /// core; the loop lives here so the list grows live and Stop works between hops.
@@ -14,7 +14,7 @@ class TracerouteScreen extends StatefulWidget {
     this.probesPerHop = 3,
   });
 
-  final PingEngine engine;
+  final NetEngine engine;
   final String initialHost;
 
   /// Pre-filled hops (used for screenshots).
@@ -37,6 +37,25 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   String? _target;
   String? _error;
   int _run = 0; // bumps on every start/stop so a stale loop exits
+
+  /// Reverse DNS + ASN per responding address, filled in asynchronously.
+  final Map<String, HopInfo> _info = {};
+  final Set<String> _asked = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _hops.forEach(_enrich);
+  }
+
+  void _enrich(TraceHop hop) {
+    for (final ip in hop.responders) {
+      if (!_asked.add(ip)) continue;
+      widget.engine.hopInfo(ip).then((info) {
+        if (mounted) setState(() => _info[ip] = info);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -70,6 +89,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
         seq += widget.probesPerHop;
         if (!mounted || run != _run) return;
         setState(() => _hops.add(hop));
+        _enrich(hop);
         if (hop.isFinal) break;
       }
       if (mounted && run == _run) setState(() => _phase = _Phase.done);
@@ -163,7 +183,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             ),
-          for (final hop in _hops) _HopTile(hop: hop),
+          for (final hop in _hops) _HopTile(hop: hop, info: _info),
           if (running && _hops.isNotEmpty) const LinearProgressIndicator(),
         ],
       ),
@@ -174,9 +194,10 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
 String _ms(double? v) => v == null ? '*' : v.toStringAsFixed(v < 10 ? 2 : 1);
 
 class _HopTile extends StatelessWidget {
-  const _HopTile({required this.hop});
+  const _HopTile({required this.hop, required this.info});
 
   final TraceHop hop;
+  final Map<String, HopInfo> info;
 
   @override
   Widget build(BuildContext context) {
@@ -222,8 +243,26 @@ class _HopTile extends StatelessWidget {
                       ),
                     )
                   else
-                    for (final r in hop.responders)
+                    for (final r in hop.responders) ...[
                       Text(r, style: theme.textTheme.bodyLarge),
+                      if (info[r]?.hostname case final host?)
+                        Text(
+                          host,
+                          style: theme.textTheme.bodySmall,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (info[r]?.asn case final asn?)
+                        Text(
+                          [
+                            'AS${asn.asn}',
+                            if (asn.asName != null) asn.asName!,
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.secondary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
                   if (hop.responders.length > 1)
                     Text(
                       'load-balanced: ${hop.responders.length} paths',

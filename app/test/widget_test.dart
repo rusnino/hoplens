@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'fake_engine.dart';
+import 'fake_net_engine.dart';
 
 void main() {
   testWidgets('home screen lists the diagnostic tools', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakePingEngine()));
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
 
     expect(find.text('HopLens'), findsOneWidget);
     expect(find.text('Ping'), findsOneWidget);
@@ -15,7 +15,7 @@ void main() {
   });
 
   testWidgets('ping runs, shows stats and stops', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakePingEngine(lossEvery: 4)));
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine(lossEvery: 4)));
 
     await tester.tap(find.text('Ping'));
     await tester.pumpAndSettle();
@@ -38,7 +38,7 @@ void main() {
   });
 
   testWidgets('traceroute walks hops until the target answers', (tester) async {
-    await tester.pumpWidget(HopLensApp(engine: FakePingEngine()));
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
 
     await tester.tap(find.text('Traceroute'));
     await tester.pumpAndSettle();
@@ -52,5 +52,63 @@ void main() {
     expect(find.text('load-balanced: 2 paths'), findsOneWidget);
     expect(find.text('33% loss'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
+    // Hops are enriched with reverse DNS and origin AS.
+    expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
+    expect(find.text('AS64500 · EXAMPLE-TRANSIT'), findsNWidgets(2));
+  });
+
+  Future<void> openLookup(WidgetTester tester) async {
+    await tester.pumpWidget(HopLensApp(engine: FakeNetEngine()));
+    await tester.tap(find.text('DNS / WHOIS / ASN'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('DNS lookup shows records and switches type', (tester) async {
+    await openLookup(tester);
+    await tester.enterText(find.byType(TextField), 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('104.16.132.229'), findsOneWidget);
+    expect(find.text('via 1.1.1.1:53 · 18 ms · No Error'), findsOneWidget);
+
+    await tester.tap(find.text('MX'));
+    await tester.pumpAndSettle();
+    expect(find.text('10 mx1.example.net'), findsOneWidget);
+    expect(find.text('104.16.132.229'), findsNothing);
+  });
+
+  testWidgets('ASN lookup for a public and a private address', (tester) async {
+    await openLookup(tester);
+    await tester.tap(find.text('ASN'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '1.1.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('AS13335'), findsOneWidget);
+    expect(find.text('CLOUDFLARENET, US'), findsOneWidget);
+    expect(find.text('1.1.1.0/24'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '192.168.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('192.168.1.1 is private, reserved or not announced in BGP'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('WHOIS shows the referral chain', (tester) async {
+    await openLookup(tester);
+    await tester.tap(find.text('WHOIS'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('whois.iana.org'), findsOneWidget);
+    expect(find.text('whois.verisign-grs.com'), findsOneWidget);
+    expect(find.textContaining('Domain Name: EXAMPLE.COM'), findsOneWidget);
   });
 }

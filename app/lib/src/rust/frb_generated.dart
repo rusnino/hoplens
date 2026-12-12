@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/lookup.dart';
 import 'api/probe.dart';
 
 import 'dart:async';
@@ -69,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1307159560;
+  int get rustContentHash => 1700628574;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,6 +82,18 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<AsnResult?> crateApiLookupAsnLookup({required String ip});
+
+  Future<DnsResult> crateApiLookupDnsQuery({
+    required String name,
+    required String rtype,
+    String? server,
+  });
+
+  List<String> crateApiLookupDnsRecordTypes();
+
+  Future<HopInfo> crateApiLookupHopInfo({required String ip});
+
   Future<void> crateApiProbeInitApp();
 
   Future<ProbeResult> crateApiProbePing({
@@ -101,6 +114,8 @@ abstract class RustLibApi extends BaseApi {
     required int probes,
     required int timeoutMs,
   });
+
+  Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query});
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -112,6 +127,120 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Future<AsnResult?> crateApiLookupAsnLookup({required String ip}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ip, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_asn_result,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiLookupAsnLookupConstMeta,
+        argValues: [ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLookupAsnLookupConstMeta =>
+      const TaskConstMeta(debugName: "asn_lookup", argNames: ["ip"]);
+
+  @override
+  Future<DnsResult> crateApiLookupDnsQuery({
+    required String name,
+    required String rtype,
+    String? server,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(rtype, serializer);
+          sse_encode_opt_String(server, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_dns_result,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiLookupDnsQueryConstMeta,
+        argValues: [name, rtype, server],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLookupDnsQueryConstMeta => const TaskConstMeta(
+    debugName: "dns_query",
+    argNames: ["name", "rtype", "server"],
+  );
+
+  @override
+  List<String> crateApiLookupDnsRecordTypes() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiLookupDnsRecordTypesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLookupDnsRecordTypesConstMeta =>
+      const TaskConstMeta(debugName: "dns_record_types", argNames: []);
+
+  @override
+  Future<HopInfo> crateApiLookupHopInfo({required String ip}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ip, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_hop_info,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiLookupHopInfoConstMeta,
+        argValues: [ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLookupHopInfoConstMeta =>
+      const TaskConstMeta(debugName: "hop_info", argNames: ["ip"]);
+
+  @override
   Future<void> crateApiProbeInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -120,7 +249,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 5,
             port: port_,
           );
         },
@@ -156,7 +285,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 6,
             port: port_,
           );
         },
@@ -186,7 +315,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 7,
             port: port_,
           );
         },
@@ -211,7 +340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_opt_box_autoadd_f_64(rttsMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ping_summary,
@@ -247,7 +376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 9,
             port: port_,
           );
         },
@@ -267,6 +396,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     argNames: ["target", "ttl", "firstSeq", "probes", "timeoutMs"],
   );
 
+  @override
+  Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(query, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_whois_part,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiLookupWhoisLookupConstMeta,
+        argValues: [query],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiLookupWhoisLookupConstMeta =>
+      const TaskConstMeta(debugName: "whois_lookup", argNames: ["query"]);
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -280,9 +437,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AsnResult dco_decode_asn_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return AsnResult(
+      asn: dco_decode_u_32(arr[0]),
+      origins: dco_decode_list_prim_u_32_strict(arr[1]),
+      prefix: dco_decode_String(arr[2]),
+      country: dco_decode_String(arr[3]),
+      registry: dco_decode_String(arr[4]),
+      asName: dco_decode_opt_String(arr[5]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  AsnResult dco_decode_box_autoadd_asn_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_asn_result(raw);
   }
 
   @protected
@@ -304,9 +483,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DnsRecord dco_decode_dns_record(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return DnsRecord(
+      name: dco_decode_String(arr[0]),
+      rtype: dco_decode_String(arr[1]),
+      ttl: dco_decode_u_32(arr[2]),
+      data: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
+  DnsResult dco_decode_dns_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return DnsResult(
+      queryName: dco_decode_String(arr[0]),
+      server: dco_decode_String(arr[1]),
+      rcode: dco_decode_String(arr[2]),
+      records: dco_decode_list_dns_record(arr[3]),
+      elapsedMs: dco_decode_f_64(arr[4]),
+      viaTcp: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  HopInfo dco_decode_hop_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return HopInfo(
+      hostname: dco_decode_opt_String(arr[0]),
+      asn: dco_decode_opt_box_autoadd_asn_result(arr[1]),
+    );
   }
 
   @protected
@@ -322,9 +543,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<DnsRecord> dco_decode_list_dns_record(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_dns_record).toList();
+  }
+
+  @protected
   List<double?> dco_decode_list_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_opt_box_autoadd_f_64).toList();
+  }
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint32List;
   }
 
   @protected
@@ -340,9 +573,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<WhoisPart> dco_decode_list_whois_part(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_whois_part).toList();
+  }
+
+  @protected
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  AsnResult? dco_decode_opt_box_autoadd_asn_result(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_asn_result(raw);
   }
 
   @protected
@@ -450,6 +695,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WhoisPart dco_decode_whois_part(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return WhoisPart(
+      server: dco_decode_String(arr[0]),
+      text: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
@@ -464,9 +721,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AsnResult sse_decode_asn_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_asn = sse_decode_u_32(deserializer);
+    var var_origins = sse_decode_list_prim_u_32_strict(deserializer);
+    var var_prefix = sse_decode_String(deserializer);
+    var var_country = sse_decode_String(deserializer);
+    var var_registry = sse_decode_String(deserializer);
+    var var_asName = sse_decode_opt_String(deserializer);
+    return AsnResult(
+      asn: var_asn,
+      origins: var_origins,
+      prefix: var_prefix,
+      country: var_country,
+      registry: var_registry,
+      asName: var_asName,
+    );
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  AsnResult sse_decode_box_autoadd_asn_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_asn_result(deserializer));
   }
 
   @protected
@@ -488,9 +770,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DnsRecord sse_decode_dns_record(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_rtype = sse_decode_String(deserializer);
+    var var_ttl = sse_decode_u_32(deserializer);
+    var var_data = sse_decode_String(deserializer);
+    return DnsRecord(
+      name: var_name,
+      rtype: var_rtype,
+      ttl: var_ttl,
+      data: var_data,
+    );
+  }
+
+  @protected
+  DnsResult sse_decode_dns_result(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_queryName = sse_decode_String(deserializer);
+    var var_server = sse_decode_String(deserializer);
+    var var_rcode = sse_decode_String(deserializer);
+    var var_records = sse_decode_list_dns_record(deserializer);
+    var var_elapsedMs = sse_decode_f_64(deserializer);
+    var var_viaTcp = sse_decode_bool(deserializer);
+    return DnsResult(
+      queryName: var_queryName,
+      server: var_server,
+      rcode: var_rcode,
+      records: var_records,
+      elapsedMs: var_elapsedMs,
+      viaTcp: var_viaTcp,
+    );
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  HopInfo sse_decode_hop_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_hostname = sse_decode_opt_String(deserializer);
+    var var_asn = sse_decode_opt_box_autoadd_asn_result(deserializer);
+    return HopInfo(hostname: var_hostname, asn: var_asn);
   }
 
   @protected
@@ -512,6 +836,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<DnsRecord> sse_decode_list_dns_record(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DnsRecord>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_dns_record(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<double?> sse_decode_list_opt_box_autoadd_f_64(
     SseDeserializer deserializer,
   ) {
@@ -523,6 +859,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       ans_.add(sse_decode_opt_box_autoadd_f_64(deserializer));
     }
     return ans_;
+  }
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint32List(len_);
   }
 
   @protected
@@ -545,11 +888,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<WhoisPart> sse_decode_list_whois_part(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <WhoisPart>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_whois_part(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  AsnResult? sse_decode_opt_box_autoadd_asn_result(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_asn_result(deserializer));
     } else {
       return null;
     }
@@ -686,6 +1054,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  WhoisPart sse_decode_whois_part(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_server = sse_decode_String(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    return WhoisPart(server: var_server, text: var_text);
+  }
+
+  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -701,9 +1077,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_asn_result(AsnResult self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.asn, serializer);
+    sse_encode_list_prim_u_32_strict(self.origins, serializer);
+    sse_encode_String(self.prefix, serializer);
+    sse_encode_String(self.country, serializer);
+    sse_encode_String(self.registry, serializer);
+    sse_encode_opt_String(self.asName, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_asn_result(
+    AsnResult self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_asn_result(self, serializer);
   }
 
   @protected
@@ -725,9 +1121,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_dns_record(DnsRecord self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.rtype, serializer);
+    sse_encode_u_32(self.ttl, serializer);
+    sse_encode_String(self.data, serializer);
+  }
+
+  @protected
+  void sse_encode_dns_result(DnsResult self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.queryName, serializer);
+    sse_encode_String(self.server, serializer);
+    sse_encode_String(self.rcode, serializer);
+    sse_encode_list_dns_record(self.records, serializer);
+    sse_encode_f_64(self.elapsedMs, serializer);
+    sse_encode_bool(self.viaTcp, serializer);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_hop_info(HopInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.hostname, serializer);
+    sse_encode_opt_box_autoadd_asn_result(self.asn, serializer);
   }
 
   @protected
@@ -746,6 +1169,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_dns_record(
+    List<DnsRecord> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_dns_record(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_opt_box_autoadd_f_64(
     List<double?> self,
     SseSerializer serializer,
@@ -755,6 +1190,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     for (final item in self) {
       sse_encode_opt_box_autoadd_f_64(item, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint32List(self);
   }
 
   @protected
@@ -780,12 +1225,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_whois_part(
+    List<WhoisPart> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_whois_part(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_asn_result(
+    AsnResult? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_asn_result(self, serializer);
     }
   }
 
@@ -887,5 +1357,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_whois_part(WhoisPart self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.server, serializer);
+    sse_encode_String(self.text, serializer);
   }
 }

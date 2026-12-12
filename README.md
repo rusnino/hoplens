@@ -9,21 +9,22 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: early development. Ping and traceroute work end to end (Flutter →
-> Rust core → ICMP) and are tested against real Linux routers in CI; not yet
-> tried on a physical phone.
+> Status: early development. Ping, traceroute (with reverse DNS and ASN per
+> hop) and DNS / WHOIS / ASN lookups work end to end (Flutter → Rust core →
+> network), tested in CI against real Linux routers and the live internet;
+> not yet tried on a physical phone.
 
 <p align="center">
   <img src="docs/screenshots/home-light.png" alt="HopLens home screen" width="220">
   &nbsp;
   <img src="docs/screenshots/ping-light.png" alt="Ping with live statistics and latency chart" width="220">
   &nbsp;
-  <img src="docs/screenshots/traceroute-light.png" alt="Traceroute with per-hop latency, loss and load-balanced paths" width="220">
+  <img src="docs/screenshots/traceroute-light.png" alt="Traceroute with reverse DNS, ASN, loss and load-balanced paths" width="220">
 </p>
 <p align="center">
-  <img src="docs/screenshots/home-dark.png" alt="Home screen, dark theme" width="220">
+  <img src="docs/screenshots/lookup-dns-light.png" alt="DNS lookup with record type picker" width="220">
   &nbsp;
-  <img src="docs/screenshots/ping-dark.png" alt="Ping, dark theme" width="220">
+  <img src="docs/screenshots/lookup-asn-dark.png" alt="ASN lookup, dark theme" width="220">
   &nbsp;
   <img src="docs/screenshots/traceroute-dark.png" alt="Traceroute, dark theme" width="220">
 </p>
@@ -40,19 +41,21 @@ app/            Flutter UI (iOS + Android)
 core/           Rust workspace — networking engine shared by both platforms
   probe/        unprivileged ICMP ping + traceroute, parallel probes per hop
   stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
+  lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS with referrals
 docs/           design notes
 ```
 
 The Rust core is bound to Flutter with
 [flutter_rust_bridge](https://github.com/fzyzcjy/flutter_rust_bridge).
 Mobile apps cannot open raw sockets, so probing uses ICMP datagram sockets —
-see [docs/probing.md](docs/probing.md).
+see [docs/probing.md](docs/probing.md). Lookups use their own DNS client —
+see [docs/lookup.md](docs/lookup.md).
 
 ## Roadmap
 
 | Release | Scope |
 |---|---|
-| v0.1 | ✅ Ping, ✅ traceroute, DNS, WHOIS/ASN, network info |
+| v0.1 | ✅ Ping, ✅ traceroute, ✅ DNS, ✅ WHOIS/ASN, network info |
 | v0.2 | Continuous path monitor with per-hop timeline graphs, JSON export |
 | v0.3 | Bandwidth tests against an `xfr` server, mDNS server discovery |
 | v0.4 | Path MTU discovery, ECMP (Paris/Dublin), LAN and port scan |
@@ -71,8 +74,8 @@ cd app && flutter_rust_bridge_codegen generate
 ```
 
 CI builds Android (APK) and iOS (unsigned) on GitHub-hosted runners for every
-push to `main`, and runs traceroute against real Linux routers built from
-network namespaces.
+push to `main`, runs traceroute against real Linux routers built from network
+namespaces, and checks DNS / ASN / WHOIS against the live internet.
 
 ## License
 

@@ -1,10 +1,11 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
-import 'package:hoplens/ping/ping_engine.dart';
+import 'package:hoplens/net/net_engine.dart';
 
 /// Deterministic stand-in for the Rust core: no sockets, no native library.
-class FakePingEngine implements PingEngine {
-  FakePingEngine({this.lossEvery = 0});
+class FakeNetEngine implements NetEngine {
+  FakeNetEngine({this.lossEvery = 0});
 
   /// Every n-th probe times out (0 = never).
   final int lossEvery;
@@ -129,4 +130,103 @@ class FakePingEngine implements PingEngine {
       isFinal: isTarget,
     );
   }
+
+  @override
+  List<String> get dnsRecordTypes => const [
+    'A',
+    'AAAA',
+    'CNAME',
+    'MX',
+    'NS',
+    'TXT',
+    'PTR',
+    'SOA',
+    'CAA',
+    'SRV',
+  ];
+
+  static const _zone = <String, List<String>>{
+    'A': ['104.16.132.229', '104.16.133.229'],
+    'AAAA': ['2606:4700::6810:84e5', '2606:4700::6810:85e5'],
+    'NS': ['ns3.cloudflare.com', 'ns4.cloudflare.com', 'ns5.cloudflare.com'],
+    'MX': ['10 mx1.example.net', '20 mx2.example.net'],
+    'TXT': ['v=spf1 include:_spf.example.net ~all'],
+  };
+
+  @override
+  Future<DnsResult> dnsQuery(String name, String type, {String? server}) async {
+    final data = name == 'missing.test' ? const <String>[] : _zone[type] ?? [];
+    return DnsResult(
+      queryName: name,
+      server: server ?? '1.1.1.1:53',
+      rcode: name == 'missing.test' ? 'Non-Existent Domain' : 'No Error',
+      records: [
+        for (final d in data)
+          DnsRecord(name: name, rtype: type, ttl: 300, data: d),
+      ],
+      elapsedMs: 18.4,
+      viaTcp: false,
+    );
+  }
+
+  static AsnResult? asnFor(String ip) {
+    if (ip == '1.1.1.1') {
+      return AsnResult(
+        asn: 13335,
+        origins: Uint32List.fromList([13335]),
+        prefix: '1.1.1.0/24',
+        country: 'AU',
+        registry: 'apnic',
+        asName: 'CLOUDFLARENET, US',
+      );
+    }
+    // Documentation ranges get documentation ASNs (RFC 5398).
+    final transit = ip.startsWith('198.51.100.');
+    if (transit || ip.startsWith('203.0.113.')) {
+      final asn = transit ? 64500 : 64511;
+      return AsnResult(
+        asn: asn,
+        origins: Uint32List.fromList([asn]),
+        prefix: transit ? '198.51.100.0/24' : '203.0.113.0/24',
+        country: 'KZ',
+        registry: 'ripencc',
+        asName: transit ? 'EXAMPLE-TRANSIT' : 'EXAMPLE-IX',
+      );
+    }
+    return null;
+  }
+
+  @override
+  Future<AsnResult?> asn(String ip) async => asnFor(ip);
+
+  @override
+  Future<List<WhoisPart>> whois(String query) async => [
+    WhoisPart(
+      server: 'whois.iana.org',
+      text: '% IANA WHOIS server\n\ndomain:       COM\nwhois:        whois.verisign-grs.com\n',
+    ),
+    WhoisPart(
+      server: 'whois.verisign-grs.com',
+      text:
+          '   Domain Name: ${query.toUpperCase()}\n'
+          '   Registrar: Example Registrar, Inc.\n'
+          '   Creation Date: 1995-08-14T04:00:00Z\n'
+          '   Name Server: A.IANA-SERVERS.NET\n'
+          '   Name Server: B.IANA-SERVERS.NET\n',
+    ),
+  ];
+
+  static const _hostnames = {
+    '1.1.1.1': 'one.one.one.one',
+    '198.51.100.17': 'ae1.core1.ala.example.net',
+    '198.51.100.21': 'ae2.core1.ala.example.net',
+    '203.0.113.9': 'xe-0-1.edge2.fra.example.net',
+    '203.0.113.130': 'cloudflare.peer.example-ix.net',
+  };
+
+  static HopInfo infoFor(String ip) =>
+      HopInfo(hostname: _hostnames[ip], asn: asnFor(ip));
+
+  @override
+  Future<HopInfo> hopInfo(String ip) async => infoFor(ip);
 }

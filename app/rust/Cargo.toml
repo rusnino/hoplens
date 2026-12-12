@@ -12,6 +12,7 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
 anyhow = "1"
+hoplens-lookup = { path = "../../core/lookup" }
 hoplens-probe = { path = "../../core/probe" }
 hoplens-stats = { path = "../../core/stats" }
 
