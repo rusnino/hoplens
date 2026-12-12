@@ -7,15 +7,30 @@
 `release` workflow, so it only goes up. A `v0.1.1` tag overrides the name.
 
 Every version gets an annotated tag `vX.Y.Z` on the commit that bumps it and
-a GitHub Release with notes (what changed, known limits, compare link).
-Releases stay marked as pre-release until a build has been tested on a
-physical phone. The tag push starts the `release` workflow; when the upload
-key is configured, it attaches the signed APK to that release.
+a GitHub Release with the notes from `docs/releases/vX.Y.Z.md` (what changed,
+known limits) plus a compare link to the previous tag. Releases stay
+pre-release until a build has been tested on a physical phone.
+
+The `tag-release` workflow does both. Run it after CI is green on the bump
+commit:
 
 ```bash
-git tag -a v0.5.0 -m "HopLens 0.5.0" <commit> && git push origin v0.5.0
-gh api repos/rusnino/hoplens/releases -f tag_name=v0.5.0 \
-  -f name="HopLens 0.5.0" -F prerelease=true -f body="$(cat notes.md)"
+gh workflow run tag-release -R rusnino/hoplens                   # main HEAD
+gh workflow run tag-release -R rusnino/hoplens -f commit=<sha>   # older commit
+gh workflow run tag-release -R rusnino/hoplens -f prerelease=false
+```
+
+It reads the version from `app/pubspec.yaml` at that commit; re-running it
+for an existing tag only refreshes the notes. A tag pushed by a workflow does
+not start other workflows, so run `release` for the build too:
+`gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
+
+Backfill of v0.1.0–v0.4.0 (run in this order, oldest first):
+
+```bash
+for c in ef09f68 79c1e09 b7dc030 07301ed; do
+  gh workflow run tag-release -R rusnino/hoplens -f commit=$c; sleep 60
+done
 ```
 
 ## Android

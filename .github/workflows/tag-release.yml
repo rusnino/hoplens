@@ -1,0 +1,73 @@
+name: tag-release
+
+# Tags a version and publishes its GitHub Release with the notes from
+# docs/releases/vX.Y.Z.md. Run it after CI is green on the commit that bumps
+# the version:
+#   gh workflow run tag-release -R rusnino/hoplens                  # main HEAD
+#   gh workflow run tag-release -R rusnino/hoplens -f commit=<sha>  # older one
+# The version is read from app/pubspec.yaml at that commit. Re-running for an
+# existing tag only refreshes the notes. See docs/release.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to tag (default — main HEAD)
+        required: false
+      prerelease:
+        description: Mark as pre-release (until tested on a phone)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency: tag-release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse --verify "${INPUT_COMMIT:-HEAD}^{commit}")
+          version=$(git show "$commit:app/pubspec.yaml" |
+            sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p')
+          tag="v$version"
+          notes="docs/releases/$tag.md"   # read from main, not the old commit
+          [ -f "$notes" ] || { echo "::error::$notes is missing"; exit 1; }
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            [ "$(git rev-parse "$tag^{commit}")" = "$commit" ] ||
+              { echo "::error::$tag already points to another commit"; exit 1; }
+          else
+            git tag -a "$tag" "$commit" -m "HopLens $version"
+            git push origin "$tag"
+          fi
+
+          body=$(cat "$notes")
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$tag^" 2>/dev/null || true)
+          if [ -n "$prev" ]; then
+            body+=$'\n\n'"**Full changelog:** https://github.com/$GITHUB_REPOSITORY/compare/$prev...$tag"
+          fi
+          newest=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          latest=$([ "$newest" = "$tag" ] && echo true || echo false)
+          pre=$([ "$PRERELEASE" = true ] && echo --prerelease || echo --prerelease=false)
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "HopLens $version" --notes "$body" "$pre" --latest="$latest"
+          else
+            gh release create "$tag" --verify-tag --title "HopLens $version" --notes "$body" "$pre" --latest="$latest"
+          fi
+          echo "Released $tag at $commit" >> "$GITHUB_STEP_SUMMARY"
