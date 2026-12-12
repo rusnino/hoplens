@@ -27,7 +27,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 mod errqueue;
 mod target;
 
-pub use target::{nat64_prefix_from, resolve, synthesize_nat64};
+pub use target::{is_local_network, nat64_prefix_from, resolve, synthesize_nat64};
 
 const ICMP_ECHO_REPLY: u8 = 0;
 const ICMP_DEST_UNREACHABLE: u8 = 3;

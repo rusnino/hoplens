@@ -51,9 +51,21 @@ fn probe_error(target: IpAddr, e: io::Error) -> anyhow::Error {
     let family = if target.is_ipv6() { "IPv6" } else { "IPv4" };
     let other = if target.is_ipv6() { "IPv4" } else { "IPv6" };
     match e.raw_os_error() {
-        Some(code) if code == libc_enetunreach() => anyhow!(
-            "This network has no {family} route. Try a host name or an {other} address."
-        ),
+        // Apple's Local Network privacy refuses packets to local devices
+        // with EHOSTUNREACH; the app shows a Settings button for this text
+        // (app/lib/net/local_network.dart, `localNetworkDenied`).
+        Some(65)
+            if cfg!(any(target_os = "ios", target_os = "macos"))
+                && hoplens_probe::is_local_network(target) =>
+        {
+            anyhow!(
+                "Local Network access is off for HopLens, so iOS blocks probes to {target}. \
+                 Turn it on in Settings › Privacy & Security › Local Network."
+            )
+        }
+        Some(code) if code == libc_enetunreach() => {
+            anyhow!("This network has no {family} route. Try a host name or an {other} address.")
+        }
         Some(code) if code == libc_eafnosupport() => {
             anyhow!("{family} is not available on this device")
         }

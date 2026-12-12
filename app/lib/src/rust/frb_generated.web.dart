@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/app.dart';
 import 'api/bandwidth.dart';
 import 'api/lookup.dart';
 import 'api/monitor.dart';

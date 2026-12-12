@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
@@ -88,6 +89,8 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     try {
       final ip = await widget.engine.resolve(_host.text);
       if (!mounted || run != _run) return;
+      await explainLocalNetworkOnce(context, ip);
+      if (!mounted || run != _run) return;
       setState(() => _target = ip);
 
       var seq = 1;
@@ -141,7 +144,6 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final running = _phase == _Phase.running;
     final embedded = EmbeddedPage.of(context);
 
@@ -174,14 +176,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
           const SizedBox(height: 12),
         ],
         StatusLine(text: _status, busy: running),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
+        if (_error != null) ErrorNotice(_error!),
         for (final hop in _hops)
           _HopTile(
             hop: hop,

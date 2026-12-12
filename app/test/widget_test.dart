@@ -2,7 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
+import 'package:hoplens/ui/links.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
 
@@ -49,6 +51,104 @@ Future<void> settleNotice(WidgetTester tester) async {
 }
 
 void main() {
+  /// Links the app asked to open (browser, Settings).
+  final opened = <Uri>[];
+
+  setUp(() {
+    opened.clear();
+    openLink = (uri) async {
+      opened.add(uri);
+      return true;
+    };
+    // The Local Network explanation has been seen; its own tests reset this.
+    SharedPreferences.setMockInitialValues({'localNetworkExplained': true});
+  });
+
+  testWidgets('about: version, privacy policy and source links', (
+    tester,
+  ) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tapAction(tester, 'About HopLens');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Version 0.6.0'), findsOneWidget);
+    await tester.tap(find.text('Privacy policy'));
+    await tester.tap(find.text('Source code'));
+    await tester.pump();
+    expect(opened, [
+      Uri.parse('https://github.com/rusnino/hoplens/blob/main/docs/privacy.md'),
+      Uri.parse('https://github.com/rusnino/hoplens'),
+    ]);
+  }, variant: both);
+
+  testWidgets('tools tab links to About', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('About HopLens'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report a problem'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('iOS explains Local Network access once, with only Continue', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await openTool(tester, 'Ping');
+    await tester.enterText(field, '192.168.1.1');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    if (!apple) {
+      // Android has no Local Network permission: no explanation.
+      expect(find.text('Local Network'), findsNothing);
+      expect(find.text('Stop'), findsOneWidget);
+      await tester.tap(find.text('Stop'));
+      await tester.pumpAndSettle();
+      return;
+    }
+    expect(find.text('Local Network'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing); // HIG: no way around the alert
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop'), findsOneWidget);
+
+    // Seen once: the next local probe goes straight ahead.
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local Network'), findsNothing);
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+  }, variant: both);
+
+  testWidgets('Local Network denied: plain message and Settings on iOS', (
+    tester,
+  ) async {
+    await openTool(
+      tester,
+      'Ping',
+      engine: FakeNetEngine()..denyLocalNetwork = true,
+    );
+    await tester.enterText(field, '192.168.1.1');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.textContaining('Local Network access is off'), findsOneWidget);
+    if (apple) {
+      await tester.tap(find.text('Open Settings'));
+      await tester.pump();
+      expect(opened, [Uri.parse('app-settings:')]);
+    } else {
+      expect(find.text('Open Settings'), findsNothing);
+    }
+    // A refused probe stops the run.
+    expect(find.text('Start'), findsOneWidget);
+  }, variant: both);
+
   testWidgets('overview shows this network and quick checks', (tester) async {
     await pumpApp(tester, FakeNetEngine());
     await tester.pumpAndSettle();

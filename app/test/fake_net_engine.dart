@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:hoplens/net/net_engine.dart';
+import 'package:hoplens/net/local_network.dart';
 
 /// Deterministic stand-in for the Rust core: no sockets, no native library.
 class FakeNetEngine implements NetEngine {
@@ -31,8 +32,17 @@ class FakeNetEngine implements NetEngine {
     return '64:ff9b::${h(o[0], o[1])}:${h(o[2], o[3])}';
   }
 
+  /// iOS with Local Network access turned off for the app.
+  bool denyLocalNetwork = false;
+
   void _checkRoute(String ip) {
     if (noIpv4 && !ip.contains(':')) throw Exception(noIpv4Route);
+    if (denyLocalNetwork && isLocalAddress(ip)) {
+      throw Exception(
+        '$localNetworkDenied, so iOS blocks probes to $ip. Turn it on in '
+        'Settings › Privacy & Security › Local Network.',
+      );
+    }
   }
 
   @override
@@ -166,6 +176,9 @@ class FakeNetEngine implements NetEngine {
       isFinal: isTarget,
     );
   }
+
+  @override
+  String get appVersion => '0.6.0';
 
   @override
   List<String> get dnsRecordTypes => const [

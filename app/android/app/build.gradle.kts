@@ -61,6 +61,11 @@ android {
 
     buildTypes {
         release {
+            // R8 code and resource shrinking. Flutter's Gradle plugin turns
+            // these on for release builds anyway; explicit here so store
+            // checks (Play's technical quality thresholds) can see it.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig =
                 if (hasReleaseSigning) {
                     signingConfigs.getByName("release")

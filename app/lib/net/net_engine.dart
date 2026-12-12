@@ -1,3 +1,4 @@
+import '../src/rust/api/app.dart' as app;
 import '../src/rust/api/bandwidth.dart' as bw;
 import '../src/rust/api/lookup.dart' as lookup;
 import '../src/rust/api/monitor.dart' as monitor;
@@ -39,10 +40,13 @@ abstract class NetEngine {
     Duration timeout = const Duration(seconds: 1),
   });
 
+  /// The app version, e.g. `0.6.0`.
+  String get appVersion;
+
   /// DNS record types offered in the UI ("A", "AAAA", "MX", …).
   List<String> get dnsRecordTypes;
 
-  /// [server] is an IP ("9.9.9.9") or `null` for 1.1.1.1 → 8.8.8.8.
+  /// [server] is an IP ("9.9.9.9") or `null` for the default public resolvers.
   Future<lookup.DnsResult> dnsQuery(String name, String type, {String? server});
 
   /// Origin AS of a public IP; `null` for private or unannounced addresses.
@@ -169,6 +173,9 @@ class RustNetEngine implements NetEngine {
     probes: probes,
     timeoutMs: timeout.inMilliseconds,
   );
+
+  @override
+  String get appVersion => app.appVersion();
 
   @override
   List<String> get dnsRecordTypes => lookup.dnsRecordTypes();

@@ -47,6 +47,19 @@ pub fn resolve(host: &str) -> io::Result<IpAddr> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{host} has no address")))
 }
 
+/// Whether `ip` is a private, link-local or unique-local address — the
+/// networks Apple's Local Network privacy may cover (it applies to on-link
+/// addresses; this is the cheap superset).
+pub fn is_local_network(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+        }
+    }
+}
+
 /// Whether the system has a route to `ip`. Connecting a UDP socket sends
 /// nothing; it only fails when there is no route (e.g. IPv4 on an
 /// IPv6-only network).
@@ -121,6 +134,28 @@ mod tests {
             nat64_prefix_from("2606:4700:4700::1111".parse().unwrap()),
             None
         );
+    }
+
+    #[test]
+    fn local_network_ranges() {
+        for local in [
+            "10.0.0.1",
+            "172.16.5.4",
+            "192.168.1.1",
+            "169.254.1.1",
+            "fd00::1",
+            "fe80::1",
+        ] {
+            assert!(is_local_network(local.parse().unwrap()), "{local}");
+        }
+        for public in [
+            "1.1.1.1",
+            "100.64.0.1",
+            "2606:4700:4700::1111",
+            "64:ff9b::101:101",
+        ] {
+            assert!(!is_local_network(public.parse().unwrap()), "{public}");
+        }
     }
 
     #[test]

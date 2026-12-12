@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
@@ -88,6 +89,8 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
     });
     try {
       final ip = await widget.engine.resolve(_host.text);
+      if (!mounted || run != _run) return;
+      await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;
       final session = widget.engine.openMonitor(ip);
       setState(() {
@@ -179,8 +182,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
           onChanged: (v) => setState(() => _intervalSec = v),
         ),
         const SizedBox(height: 12),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+        if (_error != null) ErrorNotice(_error!),
         if (snap != null) _StatusLine(snap: snap, target: _target),
         if (_running && snap == null)
           const Padding(

@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../about/about_screen.dart';
 import '../bandwidth/bandwidth_screen.dart';
 import '../lookup/lookup_screen.dart';
 import '../monitor/path_monitor_screen.dart';
@@ -210,6 +211,16 @@ class _OverviewScreenState extends State<OverviewScreen> {
       title: 'HopLens',
       actions: [
         AdaptiveAction(
+          label: 'About HopLens',
+          icon: Icons.info_outline,
+          cupertinoIcon: CupertinoIcons.info_circle,
+          onPressed: () => pushPage(
+            context,
+            title: 'About',
+            builder: (_) => AboutScreen(engine: e),
+          ),
+        ),
+        AdaptiveAction(
           label: 'Refresh',
           icon: Icons.refresh,
           cupertinoIcon: CupertinoIcons.arrow_clockwise,
@@ -331,8 +342,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
 
 /// A diagnostic tool on the Tools tab.
 class Tool {
-  // Only shipped tools are listed: no "coming soon" placeholders (App Store
-  // review rejects apps that advertise unavailable features).
+  // Only shipped tools are listed, never placeholders for unreleased ones
+  // (App Review guideline 2.3.1 rejects advertising unavailable features).
   const Tool(
     this.title,
     this.subtitle,
@@ -418,6 +429,23 @@ class ToolsScreen extends StatelessWidget {
                   builder: (_) => t.open(engine),
                 ),
               ),
+          ],
+        ),
+        AdaptiveSection(
+          children: [
+            AdaptiveTile(
+              icon: const AdaptiveIcon(
+                Icons.info_outline,
+                CupertinoIcons.info_circle,
+              ),
+              title: 'About HopLens',
+              subtitle: 'Version, privacy policy, source code',
+              onTap: () => pushPage(
+                context,
+                title: 'About',
+                builder: (_) => AboutScreen(engine: engine),
+              ),
+            ),
           ],
         ),
       ],

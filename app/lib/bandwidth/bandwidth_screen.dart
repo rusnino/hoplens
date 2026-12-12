@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
 
@@ -57,8 +58,28 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
     super.dispose();
   }
 
-  void _start() {
+  /// The host part of "host", "host:port" or "[v6]:port".
+  static String _serverHost(String server) {
+    final s = server.trim();
+    if (s.startsWith('[')) {
+      final end = s.indexOf(']');
+      return end > 0 ? s.substring(1, end) : s;
+    }
+    final colon = s.indexOf(':');
+    return colon > 0 && colon == s.lastIndexOf(':') ? s.substring(0, colon) : s;
+  }
+
+  Future<void> _start() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    // A server on the local network: explain iOS's Local Network alert first.
+    try {
+      final ip = await widget.engine.resolve(_serverHost(_server.text));
+      if (!mounted) return;
+      await explainLocalNetworkOnce(context, ip);
+    } catch (_) {
+      // The test itself reports an unknown host.
+    }
+    if (!mounted) return;
     final BandwidthRun run;
     try {
       run = widget.engine.startBandwidth(
@@ -119,7 +140,6 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final last = _samples.lastOrNull;
     final progress = (last?.elapsedMs ?? 0) / (_seconds * 1000);
 
@@ -207,14 +227,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
+        if (_error != null) ErrorNotice(_error!),
         if (_running || _samples.isNotEmpty || _result != null)
           _LiveCard(
             samples: _samples,

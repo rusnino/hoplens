@@ -3,9 +3,9 @@ name: ios
 on:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", ".github/workflows/ios.yml"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py"]
   pull_request:
-    paths: ["app/**", "core/**", ".github/workflows/ios.yml"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py"]
   workflow_dispatch:
 
 permissions:
@@ -48,3 +48,5 @@ jobs:
           strings "$bin" | grep -q 'hoplens-probe-v1' \
             || { echo "core/probe code missing"; exit 1; }
           echo "Rust bridge and core/probe are linked: $(du -h "$bin" | cut -f1)"
+      - name: Privacy manifest covers the required-reason APIs
+        run: python3 ../.github/scripts/check-privacy-manifest.py build/ios/iphoneos/Runner.app

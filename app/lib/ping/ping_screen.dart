@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
 
@@ -72,6 +73,8 @@ class _PingScreenState extends State<PingScreen> {
     });
     try {
       final ip = await widget.engine.resolve(_host.text);
+      if (!mounted) return;
+      await explainLocalNetworkOnce(context, ip);
       if (!mounted) return;
       setState(() => _resolved = ip);
       _timer = Timer.periodic(_interval, (_) => _probe(ip));
@@ -147,14 +150,7 @@ class _PingScreenState extends State<PingScreen> {
         ],
         if (_resolved != null && _resolved != _host.text.trim())
           StatusLine(text: 'Pinging $_resolved', busy: _running),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              _error!,
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
-          ),
+        if (_error != null) ErrorNotice(_error!),
         _SummaryCard(summary: summary),
         const SizedBox(height: 12),
         AdaptiveCard(
