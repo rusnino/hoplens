@@ -1,0 +1,278 @@
+//! LAN and port scan API for Dart — adapters over `hoplens-scan`.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::ops::ControlFlow;
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, Context};
+use hoplens_scan as scan;
+
+use super::probe::{parse_target, probe_error};
+use crate::frb_generated::StreamSink;
+
+/// A local subnet this device can scan.
+pub struct LanNetwork {
+    pub interface: String,
+    /// "Wi-Fi", "Ethernet" or "Hotspot".
+    pub kind: String,
+    /// This device's address and prefix on it.
+    pub address: String,
+    pub prefix: u8,
+    /// What a scan covers: the subnet, or the /24 around `address` when the
+    /// subnet is larger.
+    pub cidr: String,
+    pub hosts: u32,
+}
+
+/// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
+/// interfaces. Cellular, VPN and IPv6 networks are not scanned.
+pub fn lan_networks() -> anyhow::Result<Vec<LanNetwork>> {
+    let interfaces = hoplens_netinfo::interfaces().context("cannot list network interfaces")?;
+    Ok(scan::lan_candidates(&interfaces)
+        .into_iter()
+        .map(|c| LanNetwork {
+            cidr: c.cidr(),
+            hosts: c.hosts() as u32,
+            interface: c.interface,
+            kind: c.kind.to_string(),
+            address: c.address.to_string(),
+            prefix: c.prefix,
+        })
+        .collect())
+}
+
+pub struct OpenPort {
+    pub port: u16,
+    /// The service usually on this port.
+    pub service: Option<String>,
+    /// What the service said first (SSH, FTP, SMTP…), readable part only.
+    pub banner: Option<String>,
+    pub rtt_ms: f64,
+}
+
+pub enum LanPhase {
+    /// Pinging every address.
+    Ping,
+    /// TCP connections to the addresses that ignored ping.
+    Tcp,
+    /// Service ports of the devices found.
+    Services,
+    /// Names from the network's resolver.
+    Names,
+}
+
+/// A device on the local network.
+pub struct LanHost {
+    pub address: String,
+    /// Ping round-trip time; `None` when it ignored ping.
+    pub ping_ms: Option<f64>,
+    /// Fastest TCP answer (open or closed port).
+    pub tcp_ms: Option<f64>,
+    pub open_ports: Vec<OpenPort>,
+    pub name: Option<String>,
+    /// What it probably is, from its open ports.
+    pub hint: Option<String>,
+    /// One of this device's own addresses.
+    pub is_self: bool,
+}
+
+/// Progress of a LAN scan: `done` of `total` steps of `phase` (addresses
+/// while pinging and in TCP, devices after). `host`: a device found, or more
+/// known about one (same address again).
+pub struct LanEvent {
+    pub phase: LanPhase,
+    pub done: u32,
+    pub total: u32,
+    pub host: Option<LanHost>,
+}
+
+/// Scan an IPv4 subnet (at most 1024 addresses, e.g. "192.168.1.0/24").
+/// Stops when the Dart side stops listening.
+pub fn lan_scan(cidr: String, events: StreamSink<LanEvent>) -> anyhow::Result<()> {
+    let (network, prefix) =
+        scan::parse_cidr(&cidr).ok_or_else(|| anyhow!("not an IPv4 subnet: {cidr}"))?;
+    let own: Vec<IpAddr> = hoplens_netinfo::interfaces()
+        .map(|list| {
+            list.into_iter()
+                .flat_map(|i| i.addrs)
+                .map(|a| a.ip)
+                .collect()
+        })
+        .unwrap_or_default();
+    let (mut phase, mut done, mut total) = (scan::LanPhase::Ping, 0, 0);
+    scan::scan_lan(network, prefix, &scan::LanOptions::default(), |e| {
+        let host = match e {
+            scan::LanEvent::Phase {
+                phase: p,
+                done: d,
+                total: t,
+            } => {
+                (phase, done, total) = (p, d, t);
+                None
+            }
+            scan::LanEvent::Host(h) => Some(to_host(h, &own)),
+        };
+        let event = LanEvent {
+            phase: match phase {
+                scan::LanPhase::Ping => LanPhase::Ping,
+                scan::LanPhase::Tcp => LanPhase::Tcp,
+                scan::LanPhase::Services => LanPhase::Services,
+                scan::LanPhase::Names => LanPhase::Names,
+            },
+            done: done as u32,
+            total: total as u32,
+            host,
+        };
+        match events.add(event) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(()),
+        }
+    })
+    .map_err(|e| probe_error(IpAddr::V4(first_host(network)), e))?;
+    Ok(())
+}
+
+fn first_host(network: Ipv4Addr) -> Ipv4Addr {
+    Ipv4Addr::from(u32::from(network).saturating_add(1))
+}
+
+fn to_host(h: &scan::LanHost, own: &[IpAddr]) -> LanHost {
+    LanHost {
+        address: h.ip.to_string(),
+        ping_ms: h.ping_rtt.map(ms),
+        tcp_ms: h.tcp_rtt.map(ms),
+        open_ports: h
+            .open_ports
+            .iter()
+            .map(|&(port, rtt)| OpenPort {
+                port,
+                service: scan::service_name(port).map(str::to_string),
+                banner: None,
+                rtt_ms: ms(rtt),
+            })
+            .collect(),
+        name: h.name.clone(),
+        hint: scan::device_hint(&h.open()).map(str::to_string),
+        is_self: own.contains(&IpAddr::V4(h.ip)),
+    }
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+/// The common ports (about 100 services), ascending.
+pub fn common_ports() -> Vec<u16> {
+    scan::common_ports()
+}
+
+/// Parse a port list such as "22, 80, 8000-8100" (at most 4096 ports); the
+/// error says what is wrong.
+pub fn parse_ports(spec: String) -> anyhow::Result<Vec<u16>> {
+    scan::parse_ports(&spec).map_err(|e| anyhow!("{e}"))
+}
+
+/// Progress of a port scan; `open_port` is set once for each open port.
+pub struct PortScanEvent {
+    pub done: u32,
+    pub total: u32,
+    pub open: u32,
+    /// Answered with a reset: the host is up, nothing listens.
+    pub closed: u32,
+    /// No answer in time (a firewall drops the probes).
+    pub filtered: u32,
+    /// No route, the host is down, or refused locally.
+    pub unreachable: u32,
+    pub open_port: Option<OpenPort>,
+}
+
+/// TCP connect scan of `ports` on `target` (an IP address): at most 64
+/// connections at once and 250 new ones a second. Stops when the Dart side
+/// stops listening.
+pub fn scan_ports(
+    target: String,
+    ports: Vec<u16>,
+    events: StreamSink<PortScanEvent>,
+) -> anyhow::Result<()> {
+    let ip = parse_target(&target)?;
+    if ports.is_empty() || ports.len() > scan::MAX_PORTS {
+        return Err(anyhow!(
+            "{} ports; one scan covers 1 to {}",
+            ports.len(),
+            scan::MAX_PORTS
+        ));
+    }
+    let total = ports.len() as u32;
+    let mut e = PortScanEvent {
+        done: 0,
+        total,
+        open: 0,
+        closed: 0,
+        filtered: 0,
+        unreachable: 0,
+        open_port: None,
+    };
+    let mut last = Instant::now();
+    scan::scan_ports(ip, &ports, &scan::ScanOptions::for_target(ip), |r| {
+        e.done += 1;
+        let mut open_port = None;
+        match &r.state {
+            scan::PortState::Open { rtt, banner } => {
+                e.open += 1;
+                open_port = Some(OpenPort {
+                    port: r.port,
+                    service: scan::service_name(r.port).map(str::to_string),
+                    banner: banner.clone(),
+                    rtt_ms: ms(*rtt),
+                });
+            }
+            scan::PortState::Closed { .. } => e.closed += 1,
+            scan::PortState::Filtered => e.filtered += 1,
+            scan::PortState::Unreachable => e.unreachable += 1,
+        }
+        // Every open port, and progress about ten times a second.
+        if open_port.is_none() && e.done < total && last.elapsed() < Duration::from_millis(100) {
+            return ControlFlow::Continue(());
+        }
+        last = Instant::now();
+        let event = PortScanEvent {
+            open_port,
+            ..clone_counts(&e)
+        };
+        match events.add(event) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(()),
+        }
+    })
+    .map_err(|err| probe_error(ip, err))?;
+    // iOS refuses every connection to the local network without the Local
+    // Network permission: say so instead of a list of unreachable ports.
+    if e.unreachable == total {
+        return Err(probe_error(
+            ip,
+            std::io::Error::from_raw_os_error(unreachable_errno()),
+        ));
+    }
+    Ok(())
+}
+
+fn clone_counts(e: &PortScanEvent) -> PortScanEvent {
+    PortScanEvent {
+        done: e.done,
+        total: e.total,
+        open: e.open,
+        closed: e.closed,
+        filtered: e.filtered,
+        unreachable: e.unreachable,
+        open_port: None,
+    }
+}
+
+/// EHOSTUNREACH.
+const fn unreachable_errno() -> i32 {
+    if cfg!(any(target_os = "ios", target_os = "macos")) {
+        65
+    } else {
+        113
+    }
+}

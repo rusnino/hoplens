@@ -29,7 +29,8 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
 ## Rules
 
 - No raw sockets and nothing that needs root: the code must work inside an
-  iOS/Android app sandbox. Read `docs/probing.md` before touching `core/probe`.
+  iOS/Android app sandbox. Read `docs/probing.md` before touching `core/probe`
+  and `docs/scanning.md` before touching `core/scan`.
 - Keep `core/` free of Flutter/mobile dependencies. `app/rust` (bridge crate)
   only adapts types; networking logic belongs in `core/`.
 - UI talks to the network only through `NetEngine` (`app/lib/net/`), so

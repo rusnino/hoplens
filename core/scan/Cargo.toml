@@ -1,0 +1,18 @@
+[package]
+name = "hoplens-scan"
+description = "LAN and TCP port scans for HopLens, without raw sockets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hoplens-lookup = { path = "../lookup" }
+hoplens-netinfo = { path = "../netinfo" }
+hoplens-probe = { path = "../probe" }
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "io-util"] }
+
+[target.'cfg(unix)'.dependencies]
+# Raising the open-file limit before a scan.
+libc = "0.2"

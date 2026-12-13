@@ -5,17 +5,20 @@
 #![cfg(any(target_os = "linux", target_os = "android"))]
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::ops::ControlFlow;
 use std::time::Duration;
 
 use hoplens_probe::{
-    path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath, traceroute,
-    traceroute_v4, MultipathOptions, Outcome, PmtuOptions, TraceOptions,
+    path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath, sweep, traceroute,
+    traceroute_v4, MultipathOptions, Outcome, PmtuOptions, SweepOptions, TraceOptions,
 };
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
 const R2: Ipv4Addr = Ipv4Addr::new(10, 99, 2, 2);
 const SERVER: Ipv4Addr = Ipv4Addr::new(10, 99, 3, 2);
 const NO_ROUTE: Ipv4Addr = Ipv4Addr::new(10, 99, 9, 9);
+/// On r1, ignores ping (see netns-topology.sh).
+const QUIET: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 20);
 /// Reached through r2 or r2b, chosen per flow by r1 (see netns-topology.sh).
 const BALANCED: Ipv4Addr = Ipv4Addr::new(10, 99, 6, 1);
 const R2B: Ipv4Addr = Ipv4Addr::new(10, 99, 4, 2);
@@ -342,4 +345,28 @@ fn multipath_discovery_finds_every_router_v6() {
         IpAddr::V6(R2_V6),
         IpAddr::V6(R2B_V6),
     );
+}
+
+/// One sweep finds every address that answers ping; the quiet one, a dead
+/// address on the client's subnet and one without a route stay silent.
+#[test]
+fn sweep_finds_who_answers_ping() {
+    if !enabled() {
+        return;
+    }
+    let dead = Ipv4Addr::new(10, 99, 1, 99);
+    let targets: Vec<IpAddr> = [R1, R2, SERVER, QUIET, dead, NO_ROUTE]
+        .iter()
+        .map(|&a| IpAddr::V4(a))
+        .collect();
+    let mut replies = Vec::new();
+    let rtts = sweep(&targets, &SweepOptions::default(), |i, _| {
+        replies.push(i);
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    replies.sort();
+    assert_eq!(replies, vec![0, 1, 2]);
+    assert!(rtts[..3].iter().all(Option::is_some), "{rtts:?}");
+    assert!(rtts[3..].iter().all(Option::is_none), "{rtts:?}");
 }

@@ -134,7 +134,7 @@ pub fn path_mtu_with(
     let mut result = PmtuResult::default();
     // Darwin delivers every ICMP message to every ICMP socket: a random
     // start keeps two searches (one stopped, one new) apart.
-    let mut seq: u16 = random_u16();
+    let mut seq: u16 = crate::random_u16();
     let mut size = Some(smallest);
     while let Some(s) = size {
         if result.probes.len() >= usize::from(opts.max_probes) {
@@ -188,14 +188,6 @@ pub fn path_mtu_with(
     result.exact = search.exact();
     result.black_hole = search.black_hole && search.good.is_some();
     Ok(result)
-}
-
-fn random_u16() -> u16 {
-    use std::hash::{BuildHasher, Hasher};
-    // Every RandomState has fresh keys, so this hash differs per call.
-    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u8(0);
-    h.finish() as u16
 }
 
 /// The size search, without sockets: plateaus first, a reported MTU as soon

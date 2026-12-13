@@ -10,7 +10,7 @@ Shared by Google Play and the App Store. Limits are noted per field.
 
 ## Short description — Google Play (≤ 80)
 
-Ping, traceroute with ASN, DNS, WHOIS and your public IP. Open source, no ads.
+Ping, traceroute, LAN and port scan, path MTU, DNS and WHOIS. Open source.
 
 ## Full description (≤ 4000)
 
@@ -24,9 +24,24 @@ PING
 
 TRACEROUTE
 • Every hop on the path, discovered live — stop at any time
+• Single path (Paris traceroute) or all paths through load balancers
 • Parallel probes per hop, so silent routers cost one timeout, not three
 • Router names (reverse DNS) and the network (ASN) that owns each hop
-• Shows load-balanced paths and per-hop loss
+
+PATH MTU
+• The largest packet that reaches a host unfragmented, to the byte
+• The router that reported the limit, the TCP MSS and the likely cause
+  (PPPoE, WireGuard, tunnels); warns about MTU black holes
+
+LAN SCAN
+• The devices on your Wi-Fi network, also those that ignore ping
+• Names from your router, open service ports and a hint of what each
+  device is (router, printer, iPhone, NAS, Home Assistant…)
+
+PORT SCAN
+• Open TCP ports of a host with the service and its banner
+• Common ports, 1–1024 or your own list; gentle rate limits
+• Scan only networks and hosts you own or may test
 
 DNS / WHOIS / ASN
 • A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA and SRV records
@@ -48,7 +63,7 @@ Works without root or special permissions.
 
 ## Keywords — App Store (≤ 100, comma-separated)
 
-ping,traceroute,dns,whois,asn,network,ip,latency,mtr,diagnostics,bgp,lookup
+ping,traceroute,dns,whois,asn,network,ip,latency,mtr,port scan,lan,mtu,bgp,lookup
 
 ## Category
 

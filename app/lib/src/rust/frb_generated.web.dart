@@ -12,6 +12,7 @@ import 'api/lookup.dart';
 import 'api/monitor.dart';
 import 'api/netinfo.dart';
 import 'api/probe.dart';
+import 'api/scan.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -85,7 +86,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<BwEvent> dco_decode_StreamSink_bw_event_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<LanEvent> dco_decode_StreamSink_lan_event_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<MtuEvent> dco_decode_StreamSink_mtu_event_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<PortScanEvent> dco_decode_StreamSink_port_scan_event_Sse(
+    dynamic raw,
+  );
 
   @protected
   String dco_decode_String(dynamic raw);
@@ -109,7 +118,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  LanHost dco_decode_box_autoadd_lan_host(dynamic raw);
+
+  @protected
   MtuProbe dco_decode_box_autoadd_mtu_probe(dynamic raw);
+
+  @protected
+  OpenPort dco_decode_box_autoadd_open_port(dynamic raw);
 
   @protected
   PathMtu dco_decode_box_autoadd_path_mtu(dynamic raw);
@@ -160,6 +175,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IfAddress dco_decode_if_address(dynamic raw);
 
   @protected
+  LanEvent dco_decode_lan_event(dynamic raw);
+
+  @protected
+  LanHost dco_decode_lan_host(dynamic raw);
+
+  @protected
+  LanNetwork dco_decode_lan_network(dynamic raw);
+
+  @protected
+  LanPhase dco_decode_lan_phase(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -167,6 +194,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<IfAddress> dco_decode_list_if_address(dynamic raw);
+
+  @protected
+  List<LanNetwork> dco_decode_list_lan_network(dynamic raw);
 
   @protected
   List<MonitorEvent> dco_decode_list_monitor_event(dynamic raw);
@@ -181,10 +211,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<NetInterface> dco_decode_list_net_interface(dynamic raw);
 
   @protected
+  List<OpenPort> dco_decode_list_open_port(dynamic raw);
+
+  @protected
   List<double?> dco_decode_list_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
   List<PathRouter> dco_decode_list_path_router(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_16_loose(dynamic raw);
 
   @protected
   Uint16List dco_decode_list_prim_u_16_strict(dynamic raw);
@@ -226,6 +262,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NetInterface dco_decode_net_interface(dynamic raw);
 
   @protected
+  OpenPort dco_decode_open_port(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -241,7 +280,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  LanHost? dco_decode_opt_box_autoadd_lan_host(dynamic raw);
+
+  @protected
   MtuProbe? dco_decode_opt_box_autoadd_mtu_probe(dynamic raw);
+
+  @protected
+  OpenPort? dco_decode_opt_box_autoadd_open_port(dynamic raw);
 
   @protected
   PathMtu? dco_decode_opt_box_autoadd_path_mtu(dynamic raw);
@@ -266,6 +311,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PingSummary dco_decode_ping_summary(dynamic raw);
+
+  @protected
+  PortScanEvent dco_decode_port_scan_event(dynamic raw);
 
   @protected
   ProbeKind dco_decode_probe_kind(dynamic raw);
@@ -351,7 +399,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<LanEvent> sse_decode_StreamSink_lan_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<MtuEvent> sse_decode_StreamSink_mtu_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<PortScanEvent> sse_decode_StreamSink_port_scan_event_Sse(
     SseDeserializer deserializer,
   );
 
@@ -377,7 +435,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  LanHost sse_decode_box_autoadd_lan_host(SseDeserializer deserializer);
+
+  @protected
   MtuProbe sse_decode_box_autoadd_mtu_probe(SseDeserializer deserializer);
+
+  @protected
+  OpenPort sse_decode_box_autoadd_open_port(SseDeserializer deserializer);
 
   @protected
   PathMtu sse_decode_box_autoadd_path_mtu(SseDeserializer deserializer);
@@ -428,6 +492,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IfAddress sse_decode_if_address(SseDeserializer deserializer);
 
   @protected
+  LanEvent sse_decode_lan_event(SseDeserializer deserializer);
+
+  @protected
+  LanHost sse_decode_lan_host(SseDeserializer deserializer);
+
+  @protected
+  LanNetwork sse_decode_lan_network(SseDeserializer deserializer);
+
+  @protected
+  LanPhase sse_decode_lan_phase(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -435,6 +511,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<IfAddress> sse_decode_list_if_address(SseDeserializer deserializer);
+
+  @protected
+  List<LanNetwork> sse_decode_list_lan_network(SseDeserializer deserializer);
 
   @protected
   List<MonitorEvent> sse_decode_list_monitor_event(
@@ -453,12 +532,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<OpenPort> sse_decode_list_open_port(SseDeserializer deserializer);
+
+  @protected
   List<double?> sse_decode_list_opt_box_autoadd_f_64(
     SseDeserializer deserializer,
   );
 
   @protected
   List<PathRouter> sse_decode_list_path_router(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_16_loose(SseDeserializer deserializer);
 
   @protected
   Uint16List sse_decode_list_prim_u_16_strict(SseDeserializer deserializer);
@@ -500,6 +585,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   NetInterface sse_decode_net_interface(SseDeserializer deserializer);
 
   @protected
+  OpenPort sse_decode_open_port(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -521,7 +609,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  LanHost? sse_decode_opt_box_autoadd_lan_host(SseDeserializer deserializer);
+
+  @protected
   MtuProbe? sse_decode_opt_box_autoadd_mtu_probe(SseDeserializer deserializer);
+
+  @protected
+  OpenPort? sse_decode_opt_box_autoadd_open_port(SseDeserializer deserializer);
 
   @protected
   PathMtu? sse_decode_opt_box_autoadd_path_mtu(SseDeserializer deserializer);
@@ -546,6 +640,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PingSummary sse_decode_ping_summary(SseDeserializer deserializer);
+
+  @protected
+  PortScanEvent sse_decode_port_scan_event(SseDeserializer deserializer);
 
   @protected
   ProbeKind sse_decode_probe_kind(SseDeserializer deserializer);
@@ -642,8 +739,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_lan_event_Sse(
+    RustStreamSink<LanEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_mtu_event_Sse(
     RustStreamSink<MtuEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_port_scan_event_Sse(
+    RustStreamSink<PortScanEvent> self,
     SseSerializer serializer,
   );
 
@@ -678,8 +787,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_lan_host(LanHost self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_mtu_probe(
     MtuProbe self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_open_port(
+    OpenPort self,
     SseSerializer serializer,
   );
 
@@ -732,6 +850,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_if_address(IfAddress self, SseSerializer serializer);
 
   @protected
+  void sse_encode_lan_event(LanEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_lan_host(LanHost self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_lan_network(LanNetwork self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_lan_phase(LanPhase self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
@@ -743,6 +873,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_if_address(
     List<IfAddress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_lan_network(
+    List<LanNetwork> self,
     SseSerializer serializer,
   );
 
@@ -768,6 +904,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_open_port(List<OpenPort> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_opt_box_autoadd_f_64(
     List<double?> self,
     SseSerializer serializer,
@@ -776,6 +915,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_path_router(
     List<PathRouter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_16_loose(
+    List<int> self,
     SseSerializer serializer,
   );
 
@@ -837,6 +982,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_net_interface(NetInterface self, SseSerializer serializer);
 
   @protected
+  void sse_encode_open_port(OpenPort self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -861,8 +1009,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_lan_host(
+    LanHost? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_mtu_probe(
     MtuProbe? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_open_port(
+    OpenPort? self,
     SseSerializer serializer,
   );
 
@@ -892,6 +1052,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ping_summary(PingSummary self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_port_scan_event(PortScanEvent self, SseSerializer serializer);
 
   @protected
   void sse_encode_probe_kind(ProbeKind self, SseSerializer serializer);

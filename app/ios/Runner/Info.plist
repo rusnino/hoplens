@@ -72,6 +72,6 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>HopLens pings, traces and tests the speed of devices on your local network, such as your router or an xfr server, when you ask it to.</string>
+	<string>HopLens finds the devices on your local network and pings, traces, scans or speed-tests them, such as your router or an xfr server, only when you ask it to.</string>
 </dict>
 </plist>

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import '../src/rust/api/app.dart' as app;
 import '../src/rust/api/bandwidth.dart' as bw;
@@ -6,6 +7,7 @@ import '../src/rust/api/lookup.dart' as lookup;
 import '../src/rust/api/monitor.dart' as monitor;
 import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
+import '../src/rust/api/scan.dart' as scan;
 
 export '../src/rust/api/bandwidth.dart'
     show BwDirection, BwEvent, BwProgress, BwProtocol, BwSummary;
@@ -14,6 +16,8 @@ export '../src/rust/api/lookup.dart'
 export '../src/rust/api/monitor.dart'
     show MonitorEvent, MonitorHop, MonitorSnapshot;
 export '../src/rust/api/netinfo.dart' show IfAddress, NetInterface, PublicIp;
+export '../src/rust/api/scan.dart'
+    show LanEvent, LanHost, LanNetwork, LanPhase, OpenPort, PortScanEvent;
 export '../src/rust/api/probe.dart'
     show
         MtuEvent,
@@ -73,6 +77,23 @@ abstract class NetEngine {
     int max = 1500,
     Duration timeout = const Duration(seconds: 1),
   });
+
+  /// IPv4 subnets of Wi-Fi, Ethernet and hotspot interfaces a LAN scan can
+  /// cover (a /24 at most around this device).
+  Future<List<scan.LanNetwork>> lanNetworks();
+
+  /// Find the devices of a subnet such as "192.168.1.0/24". A device's
+  /// address can come again with more details. Cancelling stops the scan.
+  Stream<scan.LanEvent> lanScan(String cidr);
+
+  /// The common ports (about 100 services), ascending.
+  Future<List<int>> commonPorts();
+
+  /// Parse "22, 80, 8000-8100"; throws with an explanation when invalid.
+  Future<List<int>> parsePorts(String spec);
+
+  /// TCP connect scan of [ports] on [ip]. Cancelling stops the scan.
+  Stream<scan.PortScanEvent> scanPorts(String ip, List<int> ports);
 
   /// The app version, e.g. `0.6.0`.
   String get appVersion;
@@ -231,6 +252,22 @@ class RustNetEngine implements NetEngine {
     int max = 1500,
     Duration timeout = const Duration(seconds: 1),
   }) => probe.pathMtu(target: ip, max: max, timeoutMs: timeout.inMilliseconds);
+
+  @override
+  Future<List<scan.LanNetwork>> lanNetworks() => scan.lanNetworks();
+
+  @override
+  Stream<scan.LanEvent> lanScan(String cidr) => scan.lanScan(cidr: cidr);
+
+  @override
+  Future<List<int>> commonPorts() => scan.commonPorts();
+
+  @override
+  Future<List<int>> parsePorts(String spec) => scan.parsePorts(spec: spec);
+
+  @override
+  Stream<scan.PortScanEvent> scanPorts(String ip, List<int> ports) =>
+      scan.scanPorts(target: ip, ports: Uint16List.fromList(ports));
 
   @override
   String get appVersion => app.appVersion();

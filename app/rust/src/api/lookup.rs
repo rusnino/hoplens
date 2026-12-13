@@ -144,11 +144,28 @@ pub fn hop_info(ip: String) -> HopInfo {
         ..DnsConfig::default()
     };
     std::thread::scope(|s| {
-        let host = s.spawn(|| lookup::ptr(ip, &cfg).ok().flatten());
+        let host = s.spawn(|| {
+            // Private addresses have no public reverse DNS: ask the network's
+            // own resolver (the router's DHCP names, mDNS on Apple) first.
+            if lookup::is_public(ip) {
+                lookup::ptr(ip, &cfg).ok().flatten()
+            } else {
+                system_name_within(ip, Duration::from_millis(1500))
+            }
+        });
         let asn = s.spawn(|| lookup::asn_for_ip(ip, &cfg).ok().flatten());
         HopInfo {
             hostname: host.join().ok().flatten(),
             asn: asn.join().ok().flatten().map(Into::into),
         }
     })
+}
+
+/// [`lookup::system_name`] with a deadline; a slow lookup finishes on its own.
+pub(crate) fn system_name_within(ip: IpAddr, wait: Duration) -> Option<String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(lookup::system_name(ip));
+    });
+    rx.recv_timeout(wait).ok().flatten()
 }

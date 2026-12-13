@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1100900663;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -250792877;
 
 // Section: executor
 
@@ -450,6 +450,38 @@ fn wire__crate__api__lookup__asn_lookup_impl(
         },
     )
 }
+fn wire__crate__api__scan__common_ports_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "common_ports",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::scan::common_ports())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__lookup__dns_query_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -584,6 +616,79 @@ fn wire__crate__api__probe__init_app_impl(
         },
     )
 }
+fn wire__crate__api__scan__lan_networks_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "lan_networks",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::scan::lan_networks()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__scan__lan_scan_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "lan_scan",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_cidr = <String>::sse_decode(&mut deserializer);
+            let api_events = <StreamSink<
+                crate::api::scan::LanEvent,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::scan::lan_scan(api_cidr, api_events)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__netinfo__local_interfaces_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -611,6 +716,41 @@ fn wire__crate__api__netinfo__local_interfaces_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::netinfo::local_interfaces()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__scan__parse_ports_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "parse_ports",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_spec = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::scan::parse_ports(api_spec)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -766,6 +906,47 @@ fn wire__crate__api__probe__resolve_host_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::probe::resolve_host(api_host)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__scan__scan_ports_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "scan_ports",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            let api_ports = <Vec<u16>>::sse_decode(&mut deserializer);
+            let api_events = <StreamSink<
+                crate::api::scan::PortScanEvent,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::scan::scan_ports(api_target, api_ports, api_events)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1001,7 +1182,27 @@ impl SseDecode
 }
 
 impl SseDecode
+    for StreamSink<crate::api::scan::LanEvent, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
     for StreamSink<crate::api::probe::MtuEvent, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
+    for StreamSink<crate::api::scan::PortScanEvent, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1210,6 +1411,78 @@ impl SseDecode for crate::api::netinfo::IfAddress {
     }
 }
 
+impl SseDecode for crate::api::scan::LanEvent {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_phase = <crate::api::scan::LanPhase>::sse_decode(deserializer);
+        let mut var_done = <u32>::sse_decode(deserializer);
+        let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_host = <Option<crate::api::scan::LanHost>>::sse_decode(deserializer);
+        return crate::api::scan::LanEvent {
+            phase: var_phase,
+            done: var_done,
+            total: var_total,
+            host: var_host,
+        };
+    }
+}
+
+impl SseDecode for crate::api::scan::LanHost {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_address = <String>::sse_decode(deserializer);
+        let mut var_pingMs = <Option<f64>>::sse_decode(deserializer);
+        let mut var_tcpMs = <Option<f64>>::sse_decode(deserializer);
+        let mut var_openPorts = <Vec<crate::api::scan::OpenPort>>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_hint = <Option<String>>::sse_decode(deserializer);
+        let mut var_isSelf = <bool>::sse_decode(deserializer);
+        return crate::api::scan::LanHost {
+            address: var_address,
+            ping_ms: var_pingMs,
+            tcp_ms: var_tcpMs,
+            open_ports: var_openPorts,
+            name: var_name,
+            hint: var_hint,
+            is_self: var_isSelf,
+        };
+    }
+}
+
+impl SseDecode for crate::api::scan::LanNetwork {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_interface_ = <String>::sse_decode(deserializer);
+        let mut var_kind = <String>::sse_decode(deserializer);
+        let mut var_address = <String>::sse_decode(deserializer);
+        let mut var_prefix = <u8>::sse_decode(deserializer);
+        let mut var_cidr = <String>::sse_decode(deserializer);
+        let mut var_hosts = <u32>::sse_decode(deserializer);
+        return crate::api::scan::LanNetwork {
+            interface: var_interface_,
+            kind: var_kind,
+            address: var_address,
+            prefix: var_prefix,
+            cidr: var_cidr,
+            hosts: var_hosts,
+        };
+    }
+}
+
+impl SseDecode for crate::api::scan::LanPhase {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::scan::LanPhase::Ping,
+            1 => crate::api::scan::LanPhase::Tcp,
+            2 => crate::api::scan::LanPhase::Services,
+            3 => crate::api::scan::LanPhase::Names,
+            _ => unreachable!("Invalid variant for LanPhase: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1241,6 +1514,18 @@ impl SseDecode for Vec<crate::api::netinfo::IfAddress> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::netinfo::IfAddress>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::scan::LanNetwork> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::scan::LanNetwork>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1293,6 +1578,18 @@ impl SseDecode for Vec<crate::api::netinfo::NetInterface> {
             ans_.push(<crate::api::netinfo::NetInterface>::sse_decode(
                 deserializer,
             ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::scan::OpenPort> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::scan::OpenPort>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1524,6 +1821,22 @@ impl SseDecode for crate::api::netinfo::NetInterface {
     }
 }
 
+impl SseDecode for crate::api::scan::OpenPort {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_port = <u16>::sse_decode(deserializer);
+        let mut var_service = <Option<String>>::sse_decode(deserializer);
+        let mut var_banner = <Option<String>>::sse_decode(deserializer);
+        let mut var_rttMs = <f64>::sse_decode(deserializer);
+        return crate::api::scan::OpenPort {
+            port: var_port,
+            service: var_service,
+            banner: var_banner,
+            rtt_ms: var_rttMs,
+        };
+    }
+}
+
 impl SseDecode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1581,11 +1894,33 @@ impl SseDecode for Option<f64> {
     }
 }
 
+impl SseDecode for Option<crate::api::scan::LanHost> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::scan::LanHost>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::probe::MtuProbe> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::probe::MtuProbe>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::scan::OpenPort> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::scan::OpenPort>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -1709,6 +2044,28 @@ impl SseDecode for crate::api::probe::PingSummary {
             stddev_ms: var_stddevMs,
             jitter_ms: var_jitterMs,
             p95_ms: var_p95Ms,
+        };
+    }
+}
+
+impl SseDecode for crate::api::scan::PortScanEvent {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_done = <u32>::sse_decode(deserializer);
+        let mut var_total = <u32>::sse_decode(deserializer);
+        let mut var_open = <u32>::sse_decode(deserializer);
+        let mut var_closed = <u32>::sse_decode(deserializer);
+        let mut var_filtered = <u32>::sse_decode(deserializer);
+        let mut var_unreachable = <u32>::sse_decode(deserializer);
+        let mut var_openPort = <Option<crate::api::scan::OpenPort>>::sse_decode(deserializer);
+        return crate::api::scan::PortScanEvent {
+            done: var_done,
+            total: var_total,
+            open: var_open,
+            closed: var_closed,
+            filtered: var_filtered,
+            unreachable: var_unreachable,
+            open_port: var_openPort,
         };
     }
 }
@@ -1846,17 +2203,22 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         6 => wire__crate__api__monitor__PathMonitor_round_impl(port, ptr, rust_vec_len, data_len),
         9 => wire__crate__api__lookup__asn_lookup_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__lookup__dns_query_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__lookup__hop_info_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__probe__init_app_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__netinfo__local_interfaces_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__probe__path_mtu_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__probe__ping_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__netinfo__public_ip_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__probe__resolve_host_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__probe__trace_hop_multipath_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__scan__common_ports_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__lookup__dns_query_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__lookup__hop_info_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__probe__init_app_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__scan__lan_networks_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__scan__lan_scan_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__netinfo__local_interfaces_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__scan__parse_ports_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__probe__path_mtu_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__probe__ping_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__netinfo__public_ip_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__probe__resolve_host_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__scan__scan_ports_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__probe__trace_hop_multipath_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1875,8 +2237,8 @@ fn pde_ffi_dispatcher_sync_impl(
         5 => wire__crate__api__monitor__PathMonitor_new_impl(ptr, rust_vec_len, data_len),
         7 => wire__crate__api__monitor__PathMonitor_snapshot_impl(ptr, rust_vec_len, data_len),
         8 => wire__crate__api__app__app_version_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__lookup__dns_record_types_impl(ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__lookup__dns_record_types_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2138,6 +2500,85 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::netinfo::IfAddress>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::LanEvent {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.phase.into_into_dart().into_dart(),
+            self.done.into_into_dart().into_dart(),
+            self.total.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::scan::LanEvent {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::LanEvent> for crate::api::scan::LanEvent {
+    fn into_into_dart(self) -> crate::api::scan::LanEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::LanHost {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.address.into_into_dart().into_dart(),
+            self.ping_ms.into_into_dart().into_dart(),
+            self.tcp_ms.into_into_dart().into_dart(),
+            self.open_ports.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.hint.into_into_dart().into_dart(),
+            self.is_self.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::scan::LanHost {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::LanHost> for crate::api::scan::LanHost {
+    fn into_into_dart(self) -> crate::api::scan::LanHost {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::LanNetwork {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.interface.into_into_dart().into_dart(),
+            self.kind.into_into_dart().into_dart(),
+            self.address.into_into_dart().into_dart(),
+            self.prefix.into_into_dart().into_dart(),
+            self.cidr.into_into_dart().into_dart(),
+            self.hosts.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::scan::LanNetwork {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::LanNetwork>
+    for crate::api::scan::LanNetwork
+{
+    fn into_into_dart(self) -> crate::api::scan::LanNetwork {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::LanPhase {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Ping => 0.into_dart(),
+            Self::Tcp => 1.into_dart(),
+            Self::Services => 2.into_dart(),
+            Self::Names => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::scan::LanPhase {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::LanPhase> for crate::api::scan::LanPhase {
+    fn into_into_dart(self) -> crate::api::scan::LanPhase {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::monitor::MonitorEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2325,6 +2766,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::netinfo::NetInterface>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::OpenPort {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.port.into_into_dart().into_dart(),
+            self.service.into_into_dart().into_dart(),
+            self.banner.into_into_dart().into_dart(),
+            self.rtt_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::scan::OpenPort {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::OpenPort> for crate::api::scan::OpenPort {
+    fn into_into_dart(self) -> crate::api::scan::OpenPort {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::probe::PathMtu {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2391,6 +2850,32 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::PingSummary>
     for crate::api::probe::PingSummary
 {
     fn into_into_dart(self) -> crate::api::probe::PingSummary {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::PortScanEvent {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.done.into_into_dart().into_dart(),
+            self.total.into_into_dart().into_dart(),
+            self.open.into_into_dart().into_dart(),
+            self.closed.into_into_dart().into_dart(),
+            self.filtered.into_into_dart().into_dart(),
+            self.unreachable.into_into_dart().into_dart(),
+            self.open_port.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::scan::PortScanEvent
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::PortScanEvent>
+    for crate::api::scan::PortScanEvent
+{
+    fn into_into_dart(self) -> crate::api::scan::PortScanEvent {
         self
     }
 }
@@ -2550,7 +3035,25 @@ impl SseEncode
 }
 
 impl SseEncode
+    for StreamSink<crate::api::scan::LanEvent, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
     for StreamSink<crate::api::probe::MtuEvent, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
+    for StreamSink<crate::api::scan::PortScanEvent, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2708,6 +3211,59 @@ impl SseEncode for crate::api::netinfo::IfAddress {
     }
 }
 
+impl SseEncode for crate::api::scan::LanEvent {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::scan::LanPhase>::sse_encode(self.phase, serializer);
+        <u32>::sse_encode(self.done, serializer);
+        <u32>::sse_encode(self.total, serializer);
+        <Option<crate::api::scan::LanHost>>::sse_encode(self.host, serializer);
+    }
+}
+
+impl SseEncode for crate::api::scan::LanHost {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.address, serializer);
+        <Option<f64>>::sse_encode(self.ping_ms, serializer);
+        <Option<f64>>::sse_encode(self.tcp_ms, serializer);
+        <Vec<crate::api::scan::OpenPort>>::sse_encode(self.open_ports, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.hint, serializer);
+        <bool>::sse_encode(self.is_self, serializer);
+    }
+}
+
+impl SseEncode for crate::api::scan::LanNetwork {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.interface, serializer);
+        <String>::sse_encode(self.kind, serializer);
+        <String>::sse_encode(self.address, serializer);
+        <u8>::sse_encode(self.prefix, serializer);
+        <String>::sse_encode(self.cidr, serializer);
+        <u32>::sse_encode(self.hosts, serializer);
+    }
+}
+
+impl SseEncode for crate::api::scan::LanPhase {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::scan::LanPhase::Ping => 0,
+                crate::api::scan::LanPhase::Tcp => 1,
+                crate::api::scan::LanPhase::Services => 2,
+                crate::api::scan::LanPhase::Names => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2734,6 +3290,16 @@ impl SseEncode for Vec<crate::api::netinfo::IfAddress> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::netinfo::IfAddress>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::scan::LanNetwork> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::scan::LanNetwork>::sse_encode(item, serializer);
         }
     }
 }
@@ -2774,6 +3340,16 @@ impl SseEncode for Vec<crate::api::netinfo::NetInterface> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::netinfo::NetInterface>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::scan::OpenPort> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::scan::OpenPort>::sse_encode(item, serializer);
         }
     }
 }
@@ -2945,6 +3521,16 @@ impl SseEncode for crate::api::netinfo::NetInterface {
     }
 }
 
+impl SseEncode for crate::api::scan::OpenPort {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u16>::sse_encode(self.port, serializer);
+        <Option<String>>::sse_encode(self.service, serializer);
+        <Option<String>>::sse_encode(self.banner, serializer);
+        <f64>::sse_encode(self.rtt_ms, serializer);
+    }
+}
+
 impl SseEncode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2995,12 +3581,32 @@ impl SseEncode for Option<f64> {
     }
 }
 
+impl SseEncode for Option<crate::api::scan::LanHost> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::scan::LanHost>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::probe::MtuProbe> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::probe::MtuProbe>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::scan::OpenPort> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::scan::OpenPort>::sse_encode(value, serializer);
         }
     }
 }
@@ -3091,6 +3697,19 @@ impl SseEncode for crate::api::probe::PingSummary {
         <Option<f64>>::sse_encode(self.stddev_ms, serializer);
         <Option<f64>>::sse_encode(self.jitter_ms, serializer);
         <Option<f64>>::sse_encode(self.p95_ms, serializer);
+    }
+}
+
+impl SseEncode for crate::api::scan::PortScanEvent {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.done, serializer);
+        <u32>::sse_encode(self.total, serializer);
+        <u32>::sse_encode(self.open, serializer);
+        <u32>::sse_encode(self.closed, serializer);
+        <u32>::sse_encode(self.filtered, serializer);
+        <u32>::sse_encode(self.unreachable, serializer);
+        <Option<crate::api::scan::OpenPort>>::sse_encode(self.open_port, serializer);
     }
 }
 

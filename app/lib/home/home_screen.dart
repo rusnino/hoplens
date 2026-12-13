@@ -6,6 +6,8 @@ import '../bandwidth/bandwidth_screen.dart';
 import '../lookup/lookup_screen.dart';
 import '../monitor/path_monitor_screen.dart';
 import '../mtu/path_mtu_screen.dart';
+import '../scan/lan_scan_screen.dart';
+import '../scan/port_scan_screen.dart';
 import '../net/net_engine.dart';
 import '../netinfo/network_info_screen.dart';
 import '../ping/ping_screen.dart';
@@ -189,12 +191,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
           : null,
       onTap: p == null
           ? null
-          : () => openTarget(
-              context,
-              engine: widget.engine,
-              host: p.ip,
-              tool: TargetTool.info,
-            ),
+          : () => openHostInfo(context, engine: widget.engine, host: p.ip),
     );
   }
 
@@ -275,6 +272,16 @@ class _OverviewScreenState extends State<OverviewScreen> {
                       ip: routerIp,
                       info: router?.info,
                     ),
+            ),
+            AdaptiveTile(
+              icon: const AdaptiveIcon(Icons.radar, CupertinoIcons.scope),
+              title: 'Devices on this network',
+              subtitle: 'LAN scan',
+              onTap: () => pushPage(
+                context,
+                title: 'LAN scan',
+                builder: (_) => LanScanScreen(engine: e),
+              ),
             ),
             AdaptiveTile(
               icon: const AdaptiveIcon(
@@ -390,6 +397,20 @@ final tools = <Tool>[
     Icons.straighten,
     CupertinoIcons.arrow_left_right,
     open: (engine) => PathMtuScreen(engine: engine),
+  ),
+  Tool(
+    'LAN scan',
+    'Devices on this network',
+    Icons.lan_outlined,
+    CupertinoIcons.wifi,
+    open: (engine) => LanScanScreen(engine: engine),
+  ),
+  Tool(
+    'Port scan',
+    'Open TCP ports of a host',
+    Icons.radar,
+    CupertinoIcons.scope,
+    open: (engine) => PortScanScreen(engine: engine),
   ),
   Tool(
     'DNS / WHOIS / ASN',

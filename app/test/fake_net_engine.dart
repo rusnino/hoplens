@@ -315,8 +315,201 @@ class FakeNetEngine implements NetEngine {
     );
   }
 
+  /// No Wi-Fi or Ethernet subnet (mobile data only).
+  bool noLan = false;
+
   @override
-  String get appVersion => '0.7.0';
+  Future<List<LanNetwork>> lanNetworks() async => noLan
+      ? const []
+      : const [
+          LanNetwork(
+            interface_: 'wlan0',
+            kind: 'Wi-Fi',
+            address: '192.168.1.23',
+            prefix: 24,
+            cidr: '192.168.1.0/24',
+            hosts: 254,
+          ),
+        ];
+
+  static const _services = {
+    22: 'SSH',
+    53: 'DNS',
+    80: 'HTTP',
+    443: 'HTTPS',
+    445: 'SMB file sharing',
+    631: 'IPP printing',
+    8123: 'Home Assistant',
+    9100: 'Printer (raw)',
+    62078: 'iPhone / iPad sync',
+  };
+
+  /// The simulated home network: (address, ping ms, open ports, name, hint).
+  /// .23 is this device; .42 (an iPhone) ignores ping and is found by TCP.
+  static const _lan = [
+    ('192.168.1.1', 1.2, [22, 53, 80, 443], 'openwrt.lan', 'Router'),
+    (
+      '192.168.1.10',
+      0.9,
+      [22, 80, 443, 445],
+      'nas.lan',
+      'Computer or NAS (file sharing)',
+    ),
+    ('192.168.1.23', 0.1, <int>[], null, null),
+    ('192.168.1.42', null, [62078], 'iPhone.lan', 'iPhone or iPad'),
+    ('192.168.1.50', 3.4, [80, 631, 9100], 'printer.lan', 'Printer'),
+    ('192.168.1.64', 1.8, [22, 8123], 'homeassistant.lan', 'Home Assistant'),
+    ('192.168.1.77', 12.5, <int>[], null, null),
+  ];
+
+  static LanHost lanHost(int i, {bool ports = true, bool name = true}) {
+    final (address, ping, open, host, hint) = _lan[i];
+    return LanHost(
+      address: address,
+      pingMs: ping,
+      tcpMs: open.isEmpty ? null : (ping ?? 45.0) * 0.8,
+      openPorts: [
+        if (ports)
+          for (final p in open)
+            OpenPort(port: p, service: _services[p], rttMs: (ping ?? 45) * 0.8),
+      ],
+      name: name ? host : null,
+      hint: ports ? hint : null,
+      isSelf: address == '192.168.1.23',
+    );
+  }
+
+  /// Every device of the simulated network, fully known.
+  static List<LanHost> get lanHosts => [
+    for (var i = 0; i < _lan.length; i++) lanHost(i),
+  ];
+
+  @override
+  Stream<LanEvent> lanScan(String cidr) async* {
+    _checkRoute('192.168.1.1');
+    const total = 254;
+    final pinged = [
+      for (var i = 0; i < _lan.length; i++)
+        if (_lan[i].$2 != null) i,
+    ];
+    yield const LanEvent(phase: LanPhase.ping, done: 0, total: total);
+    for (final i in pinged) {
+      yield LanEvent(
+        phase: LanPhase.ping,
+        done: 0,
+        total: total,
+        host: lanHost(i, ports: false, name: false),
+      );
+    }
+    final silent = total - pinged.length;
+    yield LanEvent(phase: LanPhase.tcp, done: 0, total: silent);
+    yield LanEvent(
+      phase: LanPhase.tcp,
+      done: 120,
+      total: silent,
+      host: lanHost(3, name: false),
+    );
+    yield LanEvent(phase: LanPhase.tcp, done: silent, total: silent);
+    final n = _lan.length;
+    for (var i = 0; i < n; i++) {
+      yield LanEvent(
+        phase: LanPhase.services,
+        done: i + 1,
+        total: n,
+        host: lanHost(i, name: false),
+      );
+    }
+    for (var i = 0; i < n; i++) {
+      yield LanEvent(
+        phase: LanPhase.names,
+        done: i + 1,
+        total: n,
+        host: lanHost(i),
+      );
+    }
+  }
+
+  @override
+  Future<List<int>> commonPorts() async => const [
+    21,
+    22,
+    23,
+    25,
+    53,
+    80,
+    110,
+    135,
+    139,
+    143,
+    443,
+    445,
+    3389,
+    8080,
+  ];
+
+  @override
+  Future<List<int>> parsePorts(String spec) async {
+    final out = <int>{};
+    for (final t in spec.split(RegExp(r'[,\s]+')).where((t) => t.isNotEmpty)) {
+      final parts = t.split('-').map(int.tryParse).toList();
+      final lo = parts.first;
+      final hi = parts.length == 2 ? parts.last : lo;
+      if (parts.length > 2 ||
+          lo == null ||
+          hi == null ||
+          lo < 1 ||
+          hi > 65535 ||
+          lo > hi) {
+        throw Exception('"$t" is not a port (1–65535) or range (8000-8100)');
+      }
+      for (var p = lo; p <= hi; p++) {
+        out.add(p);
+      }
+    }
+    if (out.isEmpty) throw Exception('no ports given');
+    return out.toList()..sort();
+  }
+
+  @override
+  Stream<PortScanEvent> scanPorts(String ip, List<int> ports) async* {
+    _checkRoute(ip);
+    final banners = ip == '192.168.1.1'
+        ? {22: 'SSH-2.0-dropbear_2022.83', 53: null, 80: null, 443: null}
+        : {22: 'SSH-2.0-OpenSSH_9.6p1 Debian-3', 80: null, 443: null};
+    const filtered = {135, 139, 445};
+    var (done, open, closed, quiet) = (0, 0, 0, 0);
+    for (final port in ports) {
+      done++;
+      OpenPort? found;
+      if (banners.containsKey(port)) {
+        open++;
+        found = OpenPort(
+          port: port,
+          service: _services[port],
+          banner: banners[port],
+          rttMs: 21.4,
+        );
+      } else if (filtered.contains(port)) {
+        quiet++;
+      } else {
+        closed++;
+      }
+      if (found != null || done % 25 == 0 || done == ports.length) {
+        yield PortScanEvent(
+          done: done,
+          total: ports.length,
+          open: open,
+          closed: closed,
+          filtered: quiet,
+          unreachable: 0,
+          openPort: found,
+        );
+      }
+    }
+  }
+
+  @override
+  String get appVersion => '0.8.0';
 
   @override
   List<String> get dnsRecordTypes => const [

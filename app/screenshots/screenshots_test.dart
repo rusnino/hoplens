@@ -27,6 +27,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../test/fake_net_engine.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 const _logicalSize = Size(390, 844); // iPhone 15-class viewport
 const _pixelRatio = 2.0;
 
@@ -94,6 +96,15 @@ Future<void> _shoot(
 
 void main() {
   setUpAll(_loadFonts);
+  // Explanations already seen, as after the first use.
+  setUp(
+    // A test helper; this folder is not test/, so the analyzer asks.
+    // ignore: invalid_use_of_visible_for_testing_member
+    () => SharedPreferences.setMockInitialValues({
+      'localNetworkExplained': true,
+      'scanNoticeAccepted': true,
+    }),
+  );
 
   final engine = FakeNetEngine(lossEvery: 23);
 
@@ -112,6 +123,27 @@ void main() {
       (tester) async {
         await openTarget(tester);
         await tester.tap(find.text('All paths'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    'lan-scan': (
+      null,
+      (tester) async {
+        await tester.tap(find.text('Devices on this network'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Scan'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    'port-scan': (
+      null,
+      (tester) async {
+        await tester.enterText(find.byType(EditableText), '192.168.1.1');
+        await tester.testTextInput.receiveAction(TextInputAction.go);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ports'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Scan'));
         await tester.pumpAndSettle();
       },
     ),

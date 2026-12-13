@@ -39,12 +39,39 @@ Future<void> openTool(
   await pumpApp(tester, engine ?? FakeNetEngine());
   await tester.tap(find.text('Tools'));
   await tester.pumpAndSettle();
+  await scrollToolsTo(tester, title);
   await tester.tap(find.text(title));
+  await tester.pumpAndSettle();
+}
+
+/// Scroll the Tools list until [title] is on screen.
+Future<void> scrollToolsTo(WidgetTester tester, String title) async {
+  final list = find
+      .ancestor(of: find.text('Traceroute'), matching: find.byType(Scrollable))
+      .first;
+  await tester.scrollUntilVisible(find.text(title), 100, scrollable: list);
+  await tester.pumpAndSettle();
+}
+
+/// Scroll the current page until [finder] is on screen.
+Future<void> scrollTo(WidgetTester tester, Finder finder) async {
+  await tester.scrollUntilVisible(
+    finder,
+    100,
+    scrollable: find.byType(Scrollable).hitTestable().first,
+  );
   await tester.pumpAndSettle();
 }
 
 Future<void> tapAction(WidgetTester tester, String label) async {
   await tester.tap(find.byKey(ValueKey('action:$label')));
+}
+
+/// The one-time "scan only your own networks" dialog: its Scan button.
+Future<void> acceptScanNotice(WidgetTester tester) async {
+  expect(find.text('Scan only your own networks'), findsOneWidget);
+  await tester.tap(find.text('Scan').last);
+  await tester.pumpAndSettle();
 }
 
 /// Lets the iOS confirmation HUD / Android snackbar finish.
@@ -74,7 +101,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.7.0'), findsOneWidget);
+    expect(find.text('Version 0.8.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -165,6 +192,7 @@ void main() {
     await pumpApp(tester, FakeNetEngine());
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
+    await scrollToolsTo(tester, 'About HopLens');
     await tester.tap(find.text('About HopLens'));
     await tester.pumpAndSettle();
     expect(find.text('Report a problem'), findsOneWidget);
@@ -249,6 +277,8 @@ void main() {
       'Ping',
       'Traceroute',
       'Path MTU',
+      'LAN scan',
+      'Port scan',
       'Path monitor',
       'Bandwidth',
     ]) {
@@ -269,10 +299,12 @@ void main() {
     expect(find.text('93.184.215.14'), findsWidgets);
     expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
 
-    // Info: the address is a name, so DNS records come first.
-    await tester.tap(find.text('Info'));
+    // Info button: the target is a name, so DNS records come first.
+    await tapAction(tester, 'DNS, ASN and WHOIS');
     await tester.pumpAndSettle();
     expect(find.textContaining('via 1.1.1.1:53'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
 
     // Back to the trace, which kept its result; tap a hop for its actions.
     await tester.tap(find.text('Trace'));
@@ -308,6 +340,113 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Typical of PPPoE (DSL, fibre)'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('LAN scan finds the devices, also one that ignores ping', (
+    tester,
+  ) async {
+    await openTool(tester, 'LAN scan');
+    expect(find.text('Wi-Fi · 192.168.1.0/24'), findsOneWidget);
+    expect(find.text('Find the devices on 192.168.1.0/24'), findsOneWidget);
+
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    await acceptScanNotice(tester);
+
+    expect(find.text('7 devices on 192.168.1.0/24'), findsOneWidget);
+    expect(find.text('openwrt.lan'), findsOneWidget);
+    // The first hop marks the router.
+    expect(
+      find.text('192.168.1.1 · Router · ports 22, 53, 80, 443'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('192.168.1.42 · iPhone or iPad · ports 62078 · ignores ping'),
+      findsOneWidget,
+    );
+    expect(find.text('This device'), findsOneWidget);
+    expect(find.text('Scan again'), findsOneWidget);
+
+    // A device opens as a target, pinging it.
+    await scrollTo(tester, find.text('printer.lan'));
+    await tester.tap(find.text('printer.lan'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('Ports'), findsOneWidget);
+    expect(find.textContaining('192.168.1.50'), findsWidgets);
+  }, variant: both);
+
+  testWidgets('LAN scan without Wi-Fi says why', (tester) async {
+    await openTool(tester, 'LAN scan', engine: FakeNetEngine()..noLan = true);
+    expect(
+      find.textContaining('No Wi-Fi or Ethernet network to scan'),
+      findsOneWidget,
+    );
+    expect(find.text('Scan'), findsNothing);
+  }, variant: both);
+
+  testWidgets('port scan: notice first, then open ports with banners', (
+    tester,
+  ) async {
+    await openTool(tester, 'Port scan');
+    // Cancelling the notice scans nothing.
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Which TCP ports of the host accept connections'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    await acceptScanNotice(tester);
+    expect(find.text('4 open · 7 closed · 3 no answer'), findsOneWidget);
+    expect(find.text('22 · SSH'), findsOneWidget);
+    expect(find.text('SSH-2.0-dropbear_2022.83'), findsOneWidget);
+    expect(find.text('443 · HTTPS'), findsOneWidget);
+
+    // Accepted once: the next scan starts right away.
+    await tester.tap(find.text('Scan again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan only your own networks'), findsNothing);
+    expect(find.text('4 open · 7 closed · 3 no answer'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('port scan: a custom list is checked', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'localNetworkExplained': true,
+      'scanNoticeAccepted': true,
+    });
+    await openTool(tester, 'Port scan');
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field.last, 'ssh');
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('"ssh" is not a port (1–65535) or range'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(field.last, '20-25, 80');
+    await tester.tap(find.text('Scan again'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 open · 5 closed · 0 no answer'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('target: Ports waits for Scan', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.enterText(field, '192.168.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ports'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Which TCP ports of the host accept connections'),
+      findsOneWidget,
+    );
+    expect(find.text('Scan'), findsOneWidget);
   }, variant: both);
 
   testWidgets('router row offers hop actions', (tester) async {

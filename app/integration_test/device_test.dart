@@ -7,6 +7,8 @@
 // CI runs them in the "device" jobs of android.yml (emulators) and ios.yml
 // (simulator). Real phones, and what only they can show: docs/testing.md.
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/net_engine.dart';
@@ -113,6 +115,38 @@ void main() {
         expect(events.where((e) => e.probe != null), hasLength(2));
       });
     }
+
+    test('LAN networks: private IPv4 subnets, a /24 at most', () async {
+      final list = await _engine.lanNetworks();
+      for (final n in list) {
+        expect(int.parse(n.cidr.split('/').last), greaterThanOrEqualTo(24));
+        expect(n.hosts, inInclusiveRange(1, 254));
+      }
+    });
+
+    test('LAN scan of loopback finds this device by ping', () async {
+      final events = await _engine.lanScan('127.0.0.1/32').toList();
+      final host = events.map((e) => e.host).nonNulls.last;
+      expect(host.address, '127.0.0.1');
+      expect(host.pingMs, isNotNull);
+      expect(host.isSelf, isTrue);
+      expect(events.first.phase, LanPhase.ping);
+    });
+
+    test('port scan of a local listener: open, with its banner', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((s) {
+        s.write('SSH-2.0-HopLensDevice\r\n');
+      });
+      addTearDown(server.close);
+      final events = await _engine.scanPorts('127.0.0.1', [
+        server.port,
+      ]).toList();
+      final open = events.map((e) => e.openPort).nonNulls.single;
+      expect(open.port, server.port);
+      expect(open.banner, 'SSH-2.0-HopLensDevice');
+      expect(events.last.done, 1);
+    });
 
     test('DNS lookup over the network', () async {
       final result = await _engine.dnsQuery('example.com', 'A');

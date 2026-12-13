@@ -20,6 +20,10 @@
 # that hash the first 4 bytes of the transport header (Linux's own multipath
 # hash ignores ICMP fields, so plain ECMP routes would not spread the probes).
 #
+# Scans (hoplens-scan): r1 also holds 10.99.1.20 on the client's subnet, which
+# ignores ping but resets TCP connections, like a device that filters ICMP;
+# the server drops TCP port 81 (a filtered port).
+#
 # Usage (root):  netns-topology.sh up | down
 # Then run tests inside the client namespace, e.g.:
 #   ip netns exec hl-client env HOPLENS_NETNS=1 cargo test -p hoplens-probe --test netns
@@ -151,6 +155,13 @@ up() {
   fi
   printf 'table %s hl_lb {\n  chain pre {\n    type filter hook prerouting priority mangle; policy accept;\n    %s\n  }\n}\n' \
     "$family" "$rules" | ns hl-r1 nft -f -
+
+  # A quiet device and a filtered port for the scan tests (see the top).
+  ns hl-r1 ip addr add 10.99.1.20/24 dev r1a
+  printf 'table ip hl_quiet {\n  chain in {\n    type filter hook input priority 0; policy accept;\n    ip daddr 10.99.1.20 icmp type echo-request drop\n  }\n}\n' \
+    | ns hl-r1 nft -f -
+  printf 'table %s hl_fw {\n  chain in {\n    type filter hook input priority 0; policy accept;\n    tcp dport 81 drop\n  }\n}\n' \
+    "$family" | ns hl-server nft -f -
 
   # Unprivileged ping sockets for every group, like Android allows apps
   # (the same range also covers ICMPv6 ping sockets).

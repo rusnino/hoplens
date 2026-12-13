@@ -6,6 +6,7 @@ import '../monitor/path_monitor_screen.dart';
 import '../mtu/path_mtu_screen.dart';
 import '../net/net_engine.dart';
 import '../ping/ping_screen.dart';
+import '../scan/port_scan_screen.dart';
 import '../trace/traceroute_screen.dart';
 import '../ui/adaptive.dart';
 
@@ -15,7 +16,7 @@ enum TargetTool {
   trace('Trace'),
   monitor('Monitor'),
   mtu('MTU'),
-  info('Info');
+  ports('Ports');
 
   const TargetTool(this.label);
 
@@ -24,6 +25,23 @@ enum TargetTool {
 
 bool _looksLikeIp(String s) =>
     RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(s) || s.contains(':');
+
+/// DNS records (for a name) or origin AS and WHOIS (for an address) of
+/// [host], on a page of its own.
+Future<void> openHostInfo(
+  BuildContext context, {
+  required NetEngine engine,
+  required String host,
+}) => pushPage(
+  context,
+  title: host,
+  builder: (_) => LookupScreen(
+    engine: engine,
+    initialQuery: host,
+    initialMode: _looksLikeIp(host) ? LookupMode.asn : LookupMode.dns,
+    autoRun: true,
+  ),
+);
 
 /// Opens [host] in the target screen with [tool] selected.
 Future<void> openTarget(
@@ -84,7 +102,7 @@ Future<void> showHopActions(
         label: 'ASN and WHOIS',
         icon: Icons.language,
         cupertinoIcon: CupertinoIcons.globe,
-        onPressed: () => open(TargetTool.info),
+        onPressed: () => openHostInfo(context, engine: engine, host: ip),
       ),
       SheetAction(
         label: 'Copy IP address',
@@ -96,7 +114,8 @@ Future<void> showHopActions(
   );
 }
 
-/// One target, several tools: Ping | Trace | Monitor | MTU | Info. The host is
+/// One target, several tools: Ping | Trace | Monitor | MTU | Ports, and its
+/// DNS / ASN / WHOIS behind the info button. The host is
 /// entered once; switching tools keeps each tool's state (a running monitor
 /// keeps running while you look at the trace).
 class TargetScreen extends StatefulWidget {
@@ -176,12 +195,8 @@ class _TargetScreenState extends State<TargetScreen> {
         initialHost: host,
         autoStart: auto,
       ),
-      TargetTool.info => LookupScreen(
-        engine: e,
-        initialQuery: host,
-        initialMode: _looksLikeIp(host) ? LookupMode.asn : LookupMode.dns,
-        autoRun: true,
-      ),
+      // A port scan never starts by itself, unlike the other tools.
+      TargetTool.ports => PortScanScreen(engine: e, initialHost: host),
     };
   }
 
@@ -206,6 +221,16 @@ class _TargetScreenState extends State<TargetScreen> {
       cupertinoIcon: CupertinoIcons.doc_on_doc,
       onPressed: () => copyWithNotice(context, widget.host.trim()),
     );
+    final info = AdaptiveAction(
+      label: 'DNS, ASN and WHOIS',
+      icon: Icons.info_outline,
+      cupertinoIcon: CupertinoIcons.info_circle,
+      onPressed: () => openHostInfo(
+        context,
+        engine: widget.engine,
+        host: widget.host.trim(),
+      ),
+    );
     final title = _Title(host: widget.host.trim(), subtitle: _subtitle);
 
     if (apple) {
@@ -213,7 +238,10 @@ class _TargetScreenState extends State<TargetScreen> {
         backgroundColor: CupertinoColors.systemGroupedBackground,
         navigationBar: CupertinoNavigationBar(
           middle: title,
-          trailing: copy.build(context),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [info.build(context), copy.build(context)],
+          ),
         ),
         child: SafeArea(
           bottom: false,
@@ -240,7 +268,7 @@ class _TargetScreenState extends State<TargetScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: title,
-          actions: [copy.build(context)],
+          actions: [info.build(context), copy.build(context)],
           bottom: TabBar.secondary(
             // Five fixed tabs: narrower padding keeps "Monitor" whole on a
             // 360 dp wide phone.

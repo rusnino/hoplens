@@ -1,0 +1,37 @@
+//! LAN and TCP port scans for HopLens, without raw sockets or root: ICMP
+//! datagram sockets for the ping sweep, plain `connect()` for ports, and the
+//! system resolver for names, so everything runs inside an iOS/Android app.
+//! See docs/scanning.md.
+
+mod lan;
+mod ports;
+mod tcp;
+
+pub use lan::{
+    interface_kind, lan_candidates, parse_cidr, scan_lan, scan_targets, LanCandidate, LanEvent,
+    LanHost, LanOptions, LanPhase, LIVENESS_PORTS, MAX_SCAN_PREFIX, SERVICE_PORTS,
+};
+pub use ports::{
+    common_ports, device_hint, parse_ports, service_name, PortSpecError, COMMON, MAX_PORTS,
+};
+pub use tcp::{clean_banner, scan_ports, PortResult, PortState, ScanOptions};
+
+/// Raise the soft open-file limit toward the hard one (iOS starts apps at
+/// 256), so a scan's sockets fit next to the app's own. Best effort.
+pub(crate) fn raise_fd_limit() {
+    #[cfg(unix)]
+    {
+        const WANT: libc::rlim_t = 4096;
+        let mut limit = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: both calls get a valid pointer to a live rlimit.
+        unsafe {
+            if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) == 0 && limit.rlim_cur < WANT {
+                limit.rlim_cur = WANT.min(limit.rlim_max);
+                libc::setrlimit(libc::RLIMIT_NOFILE, &limit);
+            }
+        }
+    }
+}

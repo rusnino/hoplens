@@ -1,0 +1,253 @@
+//! ICMP sweep: Echo Requests to many addresses from one socket (LAN scan).
+//!
+//! One unconnected ping socket sends to every address, paced, while a reader
+//! thread collects the replies; a reply counts when both its sequence number
+//! and its source match a probe. A second round goes only to the addresses
+//! that stayed silent.
+//!
+//! The socket has no `IP_RECVERR` (Linux): the "host unreachable" errors the
+//! kernel raises for every address nobody answers ARP for are then dropped
+//! instead of queueing up in the socket's buffer next to the replies.
+
+use std::io;
+use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use socket2::{Domain, Protocol, Socket, Type};
+
+use crate::{
+    build_echo_request, build_echo_request_v6, strip_ipv4_header, strip_ipv6_header,
+    ICMP6_ECHO_REPLY, ICMP_ECHO_REPLY,
+};
+
+#[derive(Debug, Clone)]
+pub struct SweepOptions {
+    /// Rounds; each one re-sends only to the addresses still silent.
+    pub rounds: u8,
+    /// Gap between two sends.
+    pub interval: Duration,
+    /// How long to wait for replies after a round's last send.
+    pub timeout: Duration,
+}
+
+impl Default for SweepOptions {
+    fn default() -> Self {
+        Self {
+            rounds: 2,
+            interval: Duration::from_millis(2),
+            timeout: Duration::from_secs(1),
+        }
+    }
+}
+
+/// Ping every address of `targets` (all of one family). `on_reply` gets the
+/// index and round-trip time of each first reply; `Break` stops the sweep.
+/// Returns the round-trip time per target, `None` for the silent ones.
+///
+/// Fails with the send error when most addresses cannot be sent to at all —
+/// e.g. iOS without the Local Network permission refuses them all, which
+/// would otherwise look like an empty network.
+pub fn sweep(
+    targets: &[IpAddr],
+    opts: &SweepOptions,
+    mut on_reply: impl FnMut(usize, Duration) -> ControlFlow<()>,
+) -> io::Result<Vec<Option<Duration>>> {
+    let n = targets.len();
+    let mut rtts: Vec<Option<Duration>> = vec![None; n];
+    let Some(first) = targets.first() else {
+        return Ok(rtts);
+    };
+    let v6 = first.is_ipv6();
+    if targets.iter().any(|t| t.is_ipv6() != v6) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a sweep takes addresses of one family",
+        ));
+    }
+    let rounds = usize::from(opts.rounds.max(1));
+    if n * rounds > usize::from(u16::MAX) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "too many addresses for one sweep",
+        ));
+    }
+
+    let sock = open_sweep_socket(v6)?;
+    let reader = sock.try_clone()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel::<(u16, IpAddr, Instant)>();
+    let stop_reader = Arc::clone(&stop);
+    let handle = thread::spawn(move || read_replies(&reader, v6, &stop_reader, &tx));
+    let result = run(&sock, targets, opts, rounds, &rx, &mut rtts, &mut on_reply);
+    stop.store(true, Ordering::Relaxed);
+    let _ = handle.join();
+    result.map(|()| rtts)
+}
+
+/// Send and match; returns early when `on_reply` breaks.
+fn run(
+    sock: &UdpSocket,
+    targets: &[IpAddr],
+    opts: &SweepOptions,
+    rounds: usize,
+    rx: &mpsc::Receiver<(u16, IpAddr, Instant)>,
+    rtts: &mut [Option<Duration>],
+    on_reply: &mut impl FnMut(usize, Duration) -> ControlFlow<()>,
+) -> io::Result<()> {
+    let n = targets.len();
+    let v6 = targets[0].is_ipv6();
+    let base = crate::random_u16();
+    let mut sent: Vec<Option<Instant>> = vec![None; n * rounds];
+    let (mut ok, mut failed) = (0usize, 0usize);
+    let mut last_error = None;
+
+    // Match one reply; `true` when the caller asked to stop.
+    let mut take = |(seq, from, at): (u16, IpAddr, Instant),
+                    sent: &[Option<Instant>],
+                    rtts: &mut [Option<Duration>]|
+     -> bool {
+        let k = usize::from(seq.wrapping_sub(base));
+        let (Some(Some(t)), Some(i)) = (sent.get(k), k.checked_rem(n)) else {
+            return false;
+        };
+        if from != targets[i] || rtts[i].is_some() {
+            return false;
+        }
+        let rtt = at.saturating_duration_since(*t);
+        rtts[i] = Some(rtt);
+        on_reply(i, rtt).is_break()
+    };
+
+    for round in 0..rounds {
+        let pending: Vec<usize> = (0..n).filter(|&i| rtts[i].is_none()).collect();
+        if pending.is_empty() {
+            break;
+        }
+        let mut due = Instant::now();
+        for &i in &pending {
+            // Pace the sends, matching replies while waiting.
+            loop {
+                let now = Instant::now();
+                if now >= due {
+                    break;
+                }
+                if let Ok(r) = rx.recv_timeout(due - now) {
+                    if take(r, &sent, rtts) {
+                        return Ok(());
+                    }
+                }
+            }
+            if rtts[i].is_some() {
+                continue;
+            }
+            let k = round * n + i;
+            let seq = base.wrapping_add(k as u16);
+            let packet = if v6 {
+                build_echo_request_v6(0, seq)
+            } else {
+                build_echo_request(0, seq)
+            };
+            // One address that cannot be sent to (no route) is just silent.
+            match send(sock, &packet, SocketAddr::new(targets[i], 0)) {
+                Ok(()) => {
+                    sent[k] = Some(Instant::now());
+                    ok += 1;
+                }
+                Err(e) => {
+                    failed += 1;
+                    last_error = Some(e);
+                }
+            }
+            due += opts.interval;
+        }
+        if round == 0 && failed > ok {
+            if let Some(e) = last_error.take() {
+                return Err(e);
+            }
+        }
+        let deadline = Instant::now() + opts.timeout;
+        while rtts.iter().any(Option::is_none) {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            if let Ok(r) = rx.recv_timeout(deadline - now) {
+                if take(r, &sent, rtts) {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn send(sock: &UdpSocket, packet: &[u8], to: SocketAddr) -> io::Result<()> {
+    let mut retries = 0;
+    loop {
+        match sock.send_to(packet, to) {
+            Ok(_) => return Ok(()),
+            Err(e) if crate::is_pending_icmp_error(&e) && retries < 4 => retries += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+fn read_replies(
+    sock: &UdpSocket,
+    v6: bool,
+    stop: &AtomicBool,
+    tx: &mpsc::Sender<(u16, IpAddr, Instant)>,
+) {
+    let mut buf = [0u8; 1500];
+    while !stop.load(Ordering::Relaxed) {
+        match sock.recv_from(&mut buf) {
+            Ok((len, from)) => {
+                let at = Instant::now();
+                let icmp = if v6 {
+                    strip_ipv6_header(&buf[..len])
+                } else {
+                    strip_ipv4_header(&buf[..len])
+                };
+                let reply = if v6 {
+                    ICMP6_ECHO_REPLY
+                } else {
+                    ICMP_ECHO_REPLY
+                };
+                if let Some(i) = icmp.filter(|i| i.len() >= 8 && i[0] == reply) {
+                    let seq = u16::from_be_bytes([i[6], i[7]]);
+                    if tx.send((seq, from.ip(), at)).is_err() {
+                        return;
+                    }
+                }
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) => {}
+            // Linux may still report an ICMP error here; keep reading.
+            Err(e) if crate::is_pending_icmp_error(&e) => {}
+            Err(_) => return,
+        }
+    }
+}
+
+/// A ping socket without `IP_RECVERR`, blocking with a short read timeout
+/// (so the reader notices `stop`) and a large receive buffer (Darwin's raw
+/// default is a few KiB, too small for a burst of replies).
+fn open_sweep_socket(v6: bool) -> io::Result<UdpSocket> {
+    let socket = if v6 {
+        Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))?
+    } else {
+        Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::ICMPV4))?
+    };
+    let _ = socket.set_recv_buffer_size(256 * 1024);
+    socket.set_read_timeout(Some(Duration::from_millis(20)))?;
+    Ok(socket.into())
+}

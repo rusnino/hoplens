@@ -27,6 +27,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 mod errqueue;
 mod flow;
 mod pmtu;
+mod sweep;
 mod target;
 
 pub use flow::{
@@ -37,6 +38,7 @@ pub use pmtu::{
     build_sized_echo_request, parse_too_big, path_mtu, path_mtu_with, tcp_mss, PmtuOptions,
     PmtuOutcome, PmtuProbe, PmtuResult,
 };
+pub use sweep::{sweep, SweepOptions};
 pub use target::{is_local_network, nat64_prefix_from, resolve, synthesize_nat64};
 
 pub(crate) const ICMP_ECHO_REPLY: u8 = 0;
@@ -222,6 +224,16 @@ pub(crate) fn is_icmp_errno(e: &io::Error) -> bool {
         e.raw_os_error(),
         Some(libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ECONNREFUSED | libc::EPROTO)
     )
+}
+
+/// A fresh pseudo-random number (start sequence numbers, so two runs that
+/// overlap on Darwin, where every ICMP socket sees every reply, stay apart).
+pub(crate) fn random_u16() -> u16 {
+    use std::hash::{BuildHasher, Hasher};
+    // Every RandomState has fresh keys, so this hash differs per call.
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u8(0);
+    h.finish() as u16
 }
 
 /// Linux / Android also report an ICMP error that arrived for an earlier

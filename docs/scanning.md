@@ -1,0 +1,105 @@
+# LAN scan and port scan
+
+Both run inside the app sandbox on iOS and Android: no raw sockets, no root,
+no ARP table. Code: `core/scan` (with the ICMP sweep in `core/probe/src/sweep.rs`
+and names in `core/lookup/src/system.rs`); bridge: `app/rust/src/api/scan.rs`.
+
+## LAN scan
+
+Which network: the IPv4 subnets with a private address (RFC 1918) on Wi-Fi,
+Ethernet and hotspot interfaces (`en0`/`wlan*` Wi-Fi, `en1+`/`eth*` Ethernet,
+`bridge*`/`ap*`/`swlan*` hotspot). Cellular (`pdp_ip*`, `rmnet*`, …), VPN
+(`utun*`, `tun*`, `wg*`, …) and IPv6 networks are left out: a carrier's or
+a VPN's address space is not "your network", and an IPv6 /64 cannot be swept.
+A subnet larger than a /24 is scanned in the /24 around the device (254
+addresses); the bridge accepts at most a /22.
+
+Four phases, reported as the scan goes:
+
+1. **Ping** — one ICMP datagram socket sends an Echo Request to every
+   address, 2 ms apart, then waits a second; a second round goes only to the
+   silent addresses. Replies count when their sequence number and source both
+   match. The socket has no `IP_RECVERR` on Linux / Android, so the "host
+   unreachable" errors the kernel raises for every address nobody answers ARP
+   for are dropped instead of filling the receive buffer next to the replies.
+   When most sends fail outright (iOS without the Local Network permission
+   refuses them all), the scan fails with that error instead of reporting an
+   empty network.
+2. **TCP** — addresses that ignored ping get connections to 80, 443, 22, 445
+   and 62078 (web, SSH, SMB, iPhone sync). A reset ("connection refused")
+   proves the device is there as much as an accepted connection: Windows
+   machines and sleeping iPhones often ignore ping but answer TCP. 96
+   attempts in flight, 500 ms timeout.
+3. **Services** — every device found gets 16 ports checked (22, 53, 80, 443,
+   445, 554, 631, 3389, 7000, 8008, 8080, 8123, 8291, 8728, 9100, 62078),
+   which give a hint of what it is: 62078 an iPhone or iPad, 8291/8728 a
+   MikroTik router, 8123 Home Assistant, 9100/631 a printer, 554 a camera,
+   7000 an AirPlay receiver, 8008 a Google Cast device, 3389 Windows, 445 a
+   computer or NAS, 53 with a web port a router. The hint is a guess.
+4. **Names** — `getnameinfo` asks the system resolver, which for private
+   addresses means the network's own DNS server (a router that knows its
+   DHCP leases) and, on Apple platforms, multicast DNS. 16 lookups at a time,
+   about 2 s each. Hop names in traceroutes use the same path for private
+   addresses since v0.8 (public DNS has no names for them).
+
+The router is the first hop toward the internet (the TTL 1 probe the
+Overview already uses), and "this device" is any of the device's own
+addresses.
+
+What a mobile app cannot see: MAC addresses and vendors (iOS and Android
+hide the ARP table and randomise or redact hardware addresses), devices that
+drop both ping and TCP, and anything outside the scanned /24.
+
+On a /24 with a few devices a scan takes about 10 seconds: the ping rounds
+3 s, TCP on the silent addresses most of the rest (each costs its timeout,
+since nobody answers ARP for it).
+
+## Port scan
+
+A TCP connect scan: `connect()` per port. Accepted = **open**, reset =
+**closed** (the host is up, nothing listens), no answer in time =
+**no answer** (filtered by a firewall, or the host is down), an immediate
+local error = **unreachable** (no route, ARP failed, or refused by the
+system). Open ports show the service usually found there and, when the
+service speaks first (SSH, FTP, SMTP, POP3, IMAP, MySQL…), the first
+readable line it sent, read for 600 ms. Nothing is sent to the service.
+
+Limits, so a scan stays gentle on the target and within the app's file
+descriptors: at most 4096 ports per scan, 64 attempts in flight, 250 new
+connections a second, a 1 s timeout (500 ms on the local network). Port
+sets: **Common** (about 100 services, from the IANA registry and practice,
+including MikroTik Winbox / API, Cisco Smart Install, NETCONF and BGP),
+**1–1024**, or **Custom** (`22, 80, 443, 8000-8100`).
+
+The open-file limit is raised toward its hard limit before a scan (iOS
+starts apps at 256).
+
+## Notice
+
+Before the first scan (LAN or port) the app asks the user to scan only
+networks and hosts they own or may test; the answer is remembered. Every
+scan screen repeats the reminder under its controls, and a port scan never
+starts by itself (the Ports tab waits for Scan).
+
+## Tests
+
+- Unit tests: port lists and parsing, banners, device hints, subnet ranges,
+  interface selection, loopback scans.
+- netns (`core/scan/tests/netns.rs`, Linux, CI): r1 holds a second address
+  on the client's subnet that ignores ping but resets TCP (nftables), the
+  server drops TCP port 81; the LAN scan must find the quiet address by TCP
+  and a listener on the client, the port scan must tell open (with banner),
+  closed and filtered apart.
+- Device tests on emulators and the simulator: a loopback LAN scan and a
+  port scan of a local listener through the real core.
+
+## Platform notes
+
+- **iOS**: the first packet to the local network makes iOS ask for the Local
+  Network permission (HopLens explains it first). Packets sent while the
+  question is open fail, so the very first scan can end with "Local Network
+  access is off"; scanning again after allowing works.
+- **Android 17**: apps targeting API 37 need the `ACCESS_LOCAL_NETWORK`
+  runtime permission for any traffic to the local network. HopLens targets
+  API 36, where apps with `INTERNET` keep implicit access; moving to 37
+  means declaring and requesting it (backlog).

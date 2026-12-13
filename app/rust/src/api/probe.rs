@@ -45,7 +45,7 @@ pub fn resolve_host(host: String) -> anyhow::Result<String> {
     Ok(hoplens_probe::resolve(&host)?.to_string())
 }
 
-fn parse_target(target: &str) -> anyhow::Result<IpAddr> {
+pub(crate) fn parse_target(target: &str) -> anyhow::Result<IpAddr> {
     target
         .trim()
         .parse()
@@ -53,7 +53,7 @@ fn parse_target(target: &str) -> anyhow::Result<IpAddr> {
 }
 
 /// Plain-language socket errors: the user should learn what to do next.
-fn probe_error(target: IpAddr, e: io::Error) -> anyhow::Error {
+pub(crate) fn probe_error(target: IpAddr, e: io::Error) -> anyhow::Error {
     let family = if target.is_ipv6() { "IPv6" } else { "IPv4" };
     let other = if target.is_ipv6() { "IPv4" } else { "IPv6" };
     match e.raw_os_error() {

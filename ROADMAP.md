@@ -15,7 +15,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.5 ✅ | IPv6 ping, traceroute and path monitor; IPv6-only / NAT64 networks (App Review): NAT64 for IPv4 literals, IPv6 first hop and DNS, plain-language errors |
 | v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8. v0.6.1: Open-source licenses screen (Rust crates via cargo-about, Flutter and Dart packages) |
 | v0.7 ✅ | Path MTU discovery (Don't Fragment probes, the reporting router, black holes, TCP MSS); traceroute **Single path** (Paris) and **All paths** (multipath detection, 95 % MDA stopping rule) — [docs/probing.md](docs/probing.md) |
-| v0.8 | LAN scan (ICMP sweep, TCP connect, reverse names; iOS Local Network) and port scan (rate and port limits, "scan only your own networks" notice) |
+| v0.8 ✅ | LAN scan (ping sweep, TCP for devices that ignore ping, service ports and hints, names from the router / mDNS) and port scan (common / 1–1024 / custom, banners, rate and port limits, "scan only your own networks" notice); host info behind an ⓘ button — [docs/scanning.md](docs/scanning.md) |
 
 ## Backlog
 
@@ -25,6 +25,13 @@ Play review if left undone. UX items come from the
 [UX review](docs/ux/ux-review.md) (§ numbers refer to it).
 
 **Platform guidelines and store readiness**
+
+- [ ] Android 17: declare and request `ACCESS_LOCAL_NETWORK` before moving
+      to target API 37 (until then apps with `INTERNET` keep implicit local
+      network access); every LAN probe depends on it —
+      [docs/scanning.md](docs/scanning.md)
+- [ ] On a real iPhone: the first LAN scan while the Local Network question
+      is still open, and names via mDNS — [docs/scanning.md](docs/scanning.md)
 
 - [ ] iOS polish on top of v0.4 (§6, §9): large titles
       (`CupertinoSliverNavigationBar`), pull-to-refresh on Overview and
@@ -95,6 +102,15 @@ Play review if left undone. UX items come from the
 - [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
       of "Fragmentation Needed" / "Packet Too Big" to them —
       [docs/probing.md](docs/probing.md)
+- [ ] LAN scan: Bonjour / mDNS service names (`NWBrowser` with declared
+      types on iOS, `NsdManager` on Android), NetBIOS names of Windows
+      machines (unicast UDP 137) — [docs/scanning.md](docs/scanning.md)
+- [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
+      iOS needs the multicast entitlement), VPN subnets (NetBird, WireGuard)
+      and subnets larger than a /24 — [docs/scanning.md](docs/scanning.md)
+- [ ] Port scan: share / export results; HTTP `Server` and TLS certificate
+      details for open web ports (sends a request, unlike today's passive
+      banners) — [docs/scanning.md](docs/scanning.md)
 
 **Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
 
