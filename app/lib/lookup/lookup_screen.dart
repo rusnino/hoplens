@@ -296,7 +296,6 @@ class _LookupScreenState extends State<LookupScreen> {
               ChoiceChip(
                 label: Text(t),
                 selected: _type == t,
-                visualDensity: VisualDensity.compact,
                 onSelected: (_) => _setType(t),
               ),
           ],

@@ -53,15 +53,18 @@ class AdaptiveAction {
 
   Widget build(BuildContext context) {
     if (isApple(context)) {
-      return Semantics(
+      // One node: the label on the button itself, so VoiceOver reads it.
+      return MergeSemantics(
         key: ValueKey('action:$label'),
-        label: label,
-        button: true,
-        child: CupertinoButton(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          minimumSize: const Size(44, 44),
-          onPressed: onPressed,
-          child: Icon(cupertinoIcon, size: 24),
+        child: Semantics(
+          label: label,
+          button: true,
+          child: CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            minimumSize: const Size(44, 44),
+            onPressed: onPressed,
+            child: Icon(cupertinoIcon, size: 24),
+          ),
         ),
       );
     }
@@ -240,7 +243,8 @@ class _BottomToolbar extends StatelessWidget {
       children: [
         Icon(action.cupertinoIcon, size: 20),
         const SizedBox(width: 8),
-        Text(action.label),
+        // Large Dynamic Type: wrap rather than overflow the button.
+        Flexible(child: Text(action.label, textAlign: TextAlign.center)),
       ],
     );
     return DecoratedBox(
@@ -316,6 +320,11 @@ Future<T?> pushPage<T>(
       : MaterialPageRoute<T>(builder: builder);
   return Navigator.of(context).push(route);
 }
+
+/// Text is scaled to 150% or more (Dynamic Type / Font size): rows that put
+/// figures beside a name stack them instead.
+bool largeText(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(10) >= 15;
 
 /// Segmented control: `CupertinoSlidingSegmentedControl` on iOS, M3
 /// `SegmentedButton` on Android.
@@ -847,8 +856,10 @@ class StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // The result in a line: full label colour on iOS, where secondaryLabel
+    // on the grouped background stays under 4.5:1 contrast.
     final color = isApple(context)
-        ? CupertinoColors.secondaryLabel.resolveFrom(context)
+        ? CupertinoColors.label.resolveFrom(context)
         : theme.colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),

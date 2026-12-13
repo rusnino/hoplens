@@ -9,6 +9,7 @@ import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
 
@@ -333,15 +334,26 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
                 const SizedBox(height: 8),
                 SizedBox(
                   height: 120,
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _LatencyChart(
-                      results: _results,
-                      gaps: [for (final a in _away) _received - awayMark(a)],
-                      bar: theme.colorScheme.primary,
-                      lost: theme.colorScheme.error,
-                      grid: theme.colorScheme.outlineVariant,
-                      gap: theme.colorScheme.onSurfaceVariant,
+                  child: ChartSemantics(
+                    label: describeSeries(
+                      'Latency chart',
+                      [
+                        for (final r in _results)
+                          r.kind == ProbeKind.echoReply ? r.rttMs : null,
+                      ],
+                      unit: 'ms',
+                      noun: 'probe',
+                    ),
+                    child: CustomPaint(
+                      size: Size.infinite,
+                      painter: _LatencyChart(
+                        results: _results,
+                        gaps: [for (final a in _away) _received - awayMark(a)],
+                        bar: theme.colorScheme.primary,
+                        lost: theme.colorScheme.error,
+                        grid: theme.colorScheme.outlineVariant,
+                        gap: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),

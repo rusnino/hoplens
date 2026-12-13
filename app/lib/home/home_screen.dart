@@ -68,7 +68,11 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         // Each tab keeps its own navigation stack, as iOS apps do.
-        tabBuilder: (_, i) => CupertinoTabView(builder: (_) => _page(i)),
+        // The root titles label the Back button of pages pushed above them.
+        tabBuilder: (_, i) => CupertinoTabView(
+          defaultTitle: const ['HopLens', 'History', 'Tools'][i],
+          builder: (_) => _page(i),
+        ),
       );
     }
     return Scaffold(

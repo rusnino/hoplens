@@ -9,6 +9,7 @@ import '../net/net_engine.dart';
 import '../history/history_store.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
 import 'public_server_picker.dart';
@@ -620,12 +621,20 @@ class _LiveCard extends StatelessWidget {
             SizedBox(
               height: 110,
               width: double.infinity,
-              child: CustomPaint(
-                painter: _ThroughputChart(
-                  values: [for (final s in samples) s.mbps],
-                  line: scheme.primary,
-                  grid: scheme.outlineVariant,
-                  label: theme.textTheme.bodySmall!,
+              child: ChartSemantics(
+                label: describeSeries(
+                  'Throughput chart',
+                  [for (final s in samples) s.mbps],
+                  unit: 'Mbit/s',
+                  noun: 'interval',
+                ),
+                child: CustomPaint(
+                  painter: _ThroughputChart(
+                    values: [for (final s in samples) s.mbps],
+                    line: scheme.primary,
+                    grid: scheme.outlineVariant,
+                    label: theme.textTheme.bodySmall!,
+                  ),
                 ),
               ),
             ),

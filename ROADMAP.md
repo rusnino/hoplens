@@ -25,6 +25,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.15 ✅ | History tab: every finished run kept on the phone (last 200) to open, share and run again; bandwidth results shareable too — [docs/sharing.md](docs/sharing.md) |
 | v0.16 ✅ | Lookup: DNS server choice — Public, This network (works where public DNS is blocked), Custom; one-tap pivots A → AS, NS/MX/CNAME → A, AS → WHOIS — [docs/lookup.md](docs/lookup.md) |
 | v0.17 ✅ | Network info: connection verdict (NAT, carrier-grade NAT, IPv6) and friendly interface names; Overview names what you type and opens "router" / "my IP" — [docs/lookup.md](docs/lookup.md) |
+| v0.18 ✅ | Accessibility: every screen at 200 % text on an iPhone SE, charts and verdicts read out by VoiceOver / TalkBack, named icon buttons, 48 dp targets and AA contrast on Android, tested on both UIs — [docs/accessibility.md](docs/accessibility.md) |
 
 ## Backlog
 
@@ -61,8 +62,9 @@ Play review if left undone. UX items come from the
       [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Check predictive back and edge-to-edge on a physical Android 15+
       device (enabled in v0.4, so far verified only in tests)
-- [ ] Dynamic Type / font scale 200 %, `Semantics` for charts, VoiceOver /
-      TalkBack pass
+- [ ] VoiceOver / TalkBack pass on a physical phone (200 % text, chart
+      descriptions and labels are tested since v0.18) —
+      [docs/accessibility.md](docs/accessibility.md)
 - [ ] iOS icon: dark and tinted variants
 - [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
       Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —

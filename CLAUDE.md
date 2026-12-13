@@ -53,6 +53,9 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   of raw `Scaffold`/`AppBar`/`SnackBar`; branch on `isApple(context)`, never
   `dart:io` `Platform`. Widget tests run with `variant: both` (Android and
   iOS); screenshots render both into `docs/screenshots/{android,ios}/`.
+- Accessibility (`docs/accessibility.md`): screens must lay out at 200 % text
+  on a 375-pt screen, drawn charts get a `ChartSemantics` description, icon
+  buttons a name. Add new screens to `app/test/accessibility_test.dart`.
 - License is MIT OR Apache-2.0. Code taken from `ttl`/`xfr` (same dual license)
   keeps its copyright notice. Do not copy GPL/AGPL code.
 - Never commit signing keys, keystores, provisioning profiles or API keys —

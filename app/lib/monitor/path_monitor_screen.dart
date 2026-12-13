@@ -13,6 +13,7 @@ import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
 import '../ui/verdict_card.dart';
@@ -455,16 +456,24 @@ class _HopRow extends StatelessWidget {
                 child: SizedBox(
                   height: 28,
                   width: double.infinity,
-                  child: CustomPaint(
-                    painter: _Sparkline(
-                      samples: hop.historyMs,
-                      scaleMs: scaleMs,
-                      gaps: gaps,
-                      bar: scheme.primary,
-                      lost: muted
-                          ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
-                          : scheme.error,
-                      gap: scheme.onSurfaceVariant,
+                  child: ChartSemantics(
+                    label: describeSeries(
+                      'Hop ${hop.ttl} history',
+                      hop.historyMs,
+                      unit: 'ms',
+                      noun: 'round',
+                    ),
+                    child: CustomPaint(
+                      painter: _Sparkline(
+                        samples: hop.historyMs,
+                        scaleMs: scaleMs,
+                        gaps: gaps,
+                        bar: scheme.primary,
+                        lost: muted
+                            ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
+                            : scheme.error,
+                        gap: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),

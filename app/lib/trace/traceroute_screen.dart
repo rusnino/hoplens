@@ -619,6 +619,29 @@ class _HopTile extends StatelessWidget {
     final silent = hop.responders.isEmpty;
     final lossy = hop.lossPct > 0 && !silent;
     final probes = [for (final p in hop.probes) _ms(p.rttMs)].join('  ');
+    final stacked = largeText(context);
+    final figures = Column(
+      crossAxisAlignment: stacked
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        Text(
+          silent ? '—' : '${_ms(hop.avgMs)} ms',
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        if (lossy)
+          Text(
+            limited
+                ? '${hop.lossPct.toStringAsFixed(0)}% · ICMP limit'
+                : '${hop.lossPct.toStringAsFixed(0)}% loss',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: limited ? scheme.onSurfaceVariant : scheme.error,
+            ),
+          ),
+      ],
+    );
 
     return AdaptiveCard(
       highlight: hop.isFinal,
@@ -655,29 +678,11 @@ class _HopTile extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                    if (stacked) figures,
                   ],
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    silent ? '—' : '${_ms(hop.avgMs)} ms',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  if (lossy)
-                    Text(
-                      limited
-                          ? '${hop.lossPct.toStringAsFixed(0)}% · ICMP limit'
-                          : '${hop.lossPct.toStringAsFixed(0)}% loss',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: limited ? scheme.onSurfaceVariant : scheme.error,
-                      ),
-                    ),
-                ],
-              ),
+              if (!stacked) figures,
             ],
           ),
         ),

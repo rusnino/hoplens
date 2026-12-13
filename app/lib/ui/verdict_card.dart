@@ -16,6 +16,12 @@ class VerdictCard extends StatelessWidget {
     if (verdict.severity == Severity.measuring) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final apple = isApple(context);
+    final kind = switch (verdict.severity) {
+      Severity.good => 'Good',
+      Severity.warning => 'Warning',
+      Severity.info => 'Note',
+      _ => 'Problem',
+    };
     final (IconData icon, Color color) = switch (verdict.severity) {
       Severity.good => (
         apple ? CupertinoIcons.check_mark_circled_solid : Icons.check_circle,
@@ -40,34 +46,37 @@ class VerdictCard extends StatelessWidget {
             : theme.colorScheme.error,
       ),
     };
-    return AdaptiveCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(verdict.headline, style: theme.textTheme.titleSmall),
-                  if (verdict.detail != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        verdict.detail!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+    // Read as one: "Warning. Loss at the target …", not three fragments.
+    return MergeSemantics(
+      child: AdaptiveCard(
+        margin: const EdgeInsets.only(bottom: 10),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, color: color, size: 22, semanticLabel: kind),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(verdict.headline, style: theme.textTheme.titleSmall),
+                    if (verdict.detail != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          verdict.detail!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

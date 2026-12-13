@@ -1,0 +1,259 @@
+// Large text, screen reader labels and tap targets on every screen, with the
+// Android (Material) and the iOS (Cupertino) UI — docs/ux/ux-review.md §6.
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show Scrollable, ValueKey;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hoplens/history/history_store.dart';
+import 'package:hoplens/home/saved_targets.dart';
+import 'package:hoplens/lookup/dns_settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_net_engine.dart';
+import 'widget_test.dart' show both, field, openTool, pumpApp;
+
+const _tools = [
+  'Ping',
+  'Traceroute',
+  'Path MTU',
+  'LAN scan',
+  'Port scan',
+  'Path monitor',
+  'Bandwidth',
+  'DNS / WHOIS / ASN',
+  'Network info',
+];
+
+bool get _apple => debugDefaultTargetPlatformOverride == TargetPlatform.iOS;
+
+/// An iPhone SE (375 pt): the narrowest screen the app supports.
+void _narrow(WidgetTester tester) {
+  tester.view.physicalSize = const Size(750, 1334);
+  tester.view.devicePixelRatio = 2;
+}
+
+/// Runs the tool's main action for a few seconds and stops it, so results
+/// (tables, charts, verdicts) are on screen.
+Future<void> _run(WidgetTester tester, String tool) async {
+  Finder? action;
+  for (final l in ['Start', 'Scan', 'Start test', 'Look up']) {
+    if (find.text(l).evaluate().isNotEmpty) action = find.text(l);
+  }
+  if (action == null) return;
+  if (field.evaluate().isNotEmpty &&
+      tool != 'DNS / WHOIS / ASN' &&
+      tool != 'Bandwidth') {
+    await tester.enterText(field.first, '192.0.2.1');
+  }
+  await tester.tap(action.first);
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(seconds: 1));
+  }
+  final stop = find.text('Stop');
+  if (stop.evaluate().isNotEmpty) await tester.tap(stop.first);
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pumpAndSettle();
+}
+
+/// Scroll to the end, so lazily built rows are laid out too.
+Future<void> _scrollAll(WidgetTester tester) async {
+  final lists = find.byType(Scrollable).hitTestable();
+  if (lists.evaluate().isEmpty) return;
+  for (var i = 0; i < 8; i++) {
+    await tester.drag(lists.first, const Offset(0, -400), warnIfMissed: false);
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Tappable nodes a screen reader would announce without a name. Flutter's
+/// Cupertino back button keeps its "Back" label on a child node, which
+/// VoiceOver reads, so a labelled child counts.
+List<String> _unlabeledTapTargets(WidgetTester tester) {
+  final found = <String>[];
+  bool labelled(SemanticsNode n) {
+    final d = n.getSemanticsData();
+    // Selectable text carries its words as the value.
+    if (d.label.isNotEmpty || d.tooltip.isNotEmpty || d.value.isNotEmpty) {
+      return true;
+    }
+    var any = false;
+    n.visitChildren((c) {
+      any = any || labelled(c);
+      return !any;
+    });
+    return any;
+  }
+
+  void visit(SemanticsNode n) {
+    final d = n.getSemanticsData();
+    final tappable =
+        d.hasAction(SemanticsAction.tap) ||
+        d.hasAction(SemanticsAction.longPress);
+    // A node merged into its parent is read as part of the parent.
+    if (tappable && !n.isInvisible && !n.isMergedIntoParent && !labelled(n)) {
+      found.add('$n');
+    }
+    n.visitChildren((c) {
+      visit(c);
+      return true;
+    });
+  }
+
+  for (final view in tester.binding.renderViews) {
+    final root = view.owner?.semanticsOwner?.rootSemanticsNode;
+    if (root != null) visit(root);
+  }
+  return found;
+}
+
+Future<void> _checkGuidelines(WidgetTester tester) async {
+  expect(_unlabeledTapTargets(tester), isEmpty);
+  if (_apple) {
+    // Apple's own controls (sliding segmented control, the text field's
+    // clear button) and colours (secondary labels, inactive tabs) are below
+    // the generic thresholds by design; the HIG governs them.
+    return;
+  }
+  await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+  await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  await expectLater(tester, meetsGuideline(textContrastGuideline));
+}
+
+void main() {
+  setUp(() {
+    SavedTargets.instance.reset();
+    HistoryStore.instance.reset();
+    DnsSettings.instance.reset();
+    SharedPreferences.setMockInitialValues({
+      'localNetworkExplained': true,
+      'scanNoticeAccepted': true,
+    });
+  });
+
+  group('200% text on a 375-pt screen lays out without overflow', () {
+    setUp(() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
+    });
+
+    for (final tool in _tools) {
+      testWidgets(tool, (tester) async {
+        await openTool(tester, tool);
+        _narrow(tester);
+        await tester.pumpAndSettle();
+        await _run(tester, tool);
+        await _scrollAll(tester);
+      }, variant: both);
+    }
+
+    testWidgets('Overview, History and the target screen', (tester) async {
+      await pumpApp(tester, FakeNetEngine());
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await _scrollAll(tester);
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Overview'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byType(Scrollable).hitTestable().first,
+        const Offset(0, 4000),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(field.first, 'example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      await _scrollAll(tester);
+    }, variant: both);
+  });
+
+  group('screen reader labels, tap targets and contrast', () {
+    for (final tool in _tools) {
+      testWidgets(tool, (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openTool(tester, tool);
+        await _run(tester, tool);
+        await _checkGuidelines(tester);
+        semantics.dispose();
+      }, variant: both);
+    }
+
+    testWidgets('Overview and the target screen', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, FakeNetEngine());
+      await tester.pumpAndSettle();
+      await _checkGuidelines(tester);
+      await tester.enterText(field.first, 'example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      await _checkGuidelines(tester);
+      semantics.dispose();
+    }, variant: both);
+  });
+
+  testWidgets('History, a saved result and About', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openTool(tester, 'Ping');
+    await _run(tester, 'Ping'); // Stop saves it to History
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
+    await tester.tap(find.textContaining('192.0.2.1').first);
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('action:About HopLens')));
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
+    semantics.dispose();
+  }, variant: both);
+
+  testWidgets('charts and verdicts are read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openTool(tester, 'Ping');
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Latency chart: \d+ probes, from [\d.]+ to [\d.]+ ms'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Stop'));
+    await tester.pump(const Duration(seconds: 2));
+    semantics.dispose();
+  }, variant: both);
+
+  testWidgets('path monitor: sparklines and the verdict', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openTool(tester, 'Path monitor');
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Hop 1 history: \d+ rounds')),
+      findsOneWidget,
+    );
+    // The verdict card is one node that starts with its severity.
+    expect(
+      find.bySemanticsLabel(RegExp(r'^(Good|Warning|Problem|Note)\n')),
+      findsWidgets,
+    );
+    await tester.tap(find.text('Stop'));
+    await tester.pump(const Duration(seconds: 2));
+    semantics.dispose();
+  }, variant: both);
+}
