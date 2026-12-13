@@ -148,6 +148,17 @@ void main() {
       expect(events.last.done, 1);
     });
 
+    test('errors of streaming calls arrive in the stream', () async {
+      await expectLater(
+        _engine.lanScan('not a subnet').toList(),
+        throwsA(predicate((e) => '$e'.contains('not an IPv4 subnet'))),
+      );
+      await expectLater(
+        _engine.scanPorts('127.0.0.1', const []).toList(),
+        throwsA(predicate((e) => '$e'.contains('0 ports'))),
+      );
+    });
+
     test('iperf3: busy on every port, explained', () async {
       // An iperf3 server already testing someone: it reads our cookie and
       // answers ACCESS_DENIED (-1). Two ports, both busy.

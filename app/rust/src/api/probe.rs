@@ -14,6 +14,7 @@ use hoplens_probe::{
 use hoplens_stats::HopStats;
 
 use crate::frb_generated::StreamSink;
+use crate::stream::errors_to_stream;
 
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
@@ -291,6 +292,15 @@ pub fn path_mtu(
     max: u16,
     timeout_ms: u32,
     events: StreamSink<MtuEvent>,
+) -> anyhow::Result<()> {
+    errors_to_stream(&events, || path_mtu_to(target, max, timeout_ms, &events))
+}
+
+fn path_mtu_to(
+    target: String,
+    max: u16,
+    timeout_ms: u32,
+    events: &StreamSink<MtuEvent>,
 ) -> anyhow::Result<()> {
     let ip = parse_target(&target)?;
     let opts = PmtuOptions {

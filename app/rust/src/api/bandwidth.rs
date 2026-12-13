@@ -7,6 +7,7 @@ use flutter_rust_bridge::frb;
 use hoplens_bandwidth::{self as bw, Backend, BandwidthTest, Direction, Protocol, TestOptions};
 
 use crate::frb_generated::StreamSink;
+use crate::stream::errors_to_stream;
 
 /// The server software: xfr (TCP, UDP, QUIC, PSK) or iperf3 (TCP, UDP; the
 /// public servers).
@@ -113,6 +114,10 @@ impl BandwidthSession {
 
     /// Run the test: a stream of live intervals ending with the result.
     pub fn run(&self, events: StreamSink<BwEvent>) -> anyhow::Result<()> {
+        errors_to_stream(&events, || self.run_to(&events))
+    }
+
+    fn run_to(&self, events: &StreamSink<BwEvent>) -> anyhow::Result<()> {
         let s = self.test.run(|p| {
             // The Dart side may have stopped listening; the test goes on.
             let _ = events.add(BwEvent {

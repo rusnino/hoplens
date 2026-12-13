@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clone_counts`, `first_host`, `ms`, `to_host`, `unreachable_errno`
+// These functions are ignored because they are not marked as `pub`: `clone_counts`, `first_host`, `lan_scan_to`, `ms`, `scan_ports_to`, `to_host`, `unreachable_errno`
 
 /// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
 /// interfaces. Cellular, VPN and IPv6 networks are not scanned.

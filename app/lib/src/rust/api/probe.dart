@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `probe_error`, `to_mtu_probe`, `to_result`
+// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `path_mtu_to`, `probe_error`, `to_mtu_probe`, `to_result`
 
 /// Resolve a host name or IP literal to the address to probe: the system
 /// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an

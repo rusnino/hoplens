@@ -170,9 +170,6 @@ Play review if left undone. UX items come from the
       export compliance and France (ANSSI), Play trader status, developer
       verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets
-- [ ] Run the `release` workflow once with the action versions from
-      Dependabot PR #1 (checkout v7, setup-java v6, upload-artifact v7): not
-      exercised since — [docs/release.md](docs/release.md)
 - [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
       with the workflow token triggers nothing, but `workflow_dispatch` does),
       so the signed APK is attached without a manual run —

@@ -9,6 +9,7 @@ use hoplens_scan as scan;
 
 use super::probe::{parse_target, probe_error};
 use crate::frb_generated::StreamSink;
+use crate::stream::errors_to_stream;
 
 /// A local subnet this device can scan.
 pub struct LanNetwork {
@@ -89,6 +90,10 @@ pub struct LanEvent {
 /// Scan an IPv4 subnet (at most 1024 addresses, e.g. "192.168.1.0/24").
 /// Stops when the Dart side stops listening.
 pub fn lan_scan(cidr: String, events: StreamSink<LanEvent>) -> anyhow::Result<()> {
+    errors_to_stream(&events, || lan_scan_to(cidr, &events))
+}
+
+fn lan_scan_to(cidr: String, events: &StreamSink<LanEvent>) -> anyhow::Result<()> {
     let (network, prefix) =
         scan::parse_cidr(&cidr).ok_or_else(|| anyhow!("not an IPv4 subnet: {cidr}"))?;
     let own: Vec<IpAddr> = hoplens_netinfo::interfaces()
@@ -193,6 +198,14 @@ pub fn scan_ports(
     target: String,
     ports: Vec<u16>,
     events: StreamSink<PortScanEvent>,
+) -> anyhow::Result<()> {
+    errors_to_stream(&events, || scan_ports_to(target, ports, &events))
+}
+
+fn scan_ports_to(
+    target: String,
+    ports: Vec<u16>,
+    events: &StreamSink<PortScanEvent>,
 ) -> anyhow::Result<()> {
     let ip = parse_target(&target)?;
     if ports.is_empty() || ports.len() > scan::MAX_PORTS {
