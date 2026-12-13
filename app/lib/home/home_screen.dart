@@ -9,6 +9,7 @@ import '../mtu/path_mtu_screen.dart';
 import '../scan/lan_scan_screen.dart';
 import '../scan/port_scan_screen.dart';
 import '../net/net_engine.dart';
+import '../net/target_kind.dart';
 import '../netinfo/network_info_screen.dart';
 import '../ping/ping_screen.dart';
 import '../target/target_screen.dart';
@@ -125,6 +126,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
     super.initState();
     _refresh();
     SavedTargets.instance.load();
+    _target.addListener(_typed);
   }
 
   @override
@@ -133,6 +135,30 @@ class _OverviewScreenState extends State<OverviewScreen> {
     _target.dispose();
     super.dispose();
   }
+
+  TargetKind _kind = TargetKind.empty;
+
+  void _typed() {
+    final kind = classifyTarget(_target.text).kind;
+    if (kind != _kind) setState(() => _kind = kind);
+  }
+
+  /// What the field holds, under it: catches typos before Go, and shows
+  /// what "router" and "my IP" stand for.
+  String _helper() => switch (_kind) {
+    TargetKind.empty => 'Also: “router”, “my IP”',
+    TargetKind.ipv4 => 'IPv4 address',
+    TargetKind.ipv6 => 'IPv6 address',
+    TargetKind.host => 'Host name',
+    TargetKind.asn => 'AS number · opens its WHOIS',
+    TargetKind.router =>
+      _router?.ip == null ? 'Your router' : 'Your router · ${_router!.ip}',
+    TargetKind.myIp => switch (_v4?.ip ?? _v6?.ip) {
+      null => 'Your public address',
+      final ip => 'Your public address · $ip',
+    },
+    TargetKind.invalid => 'Not a host name, IP address or AS number',
+  };
 
   Future<void> _refresh() async {
     final run = ++_run;
@@ -166,25 +192,62 @@ class _OverviewScreenState extends State<OverviewScreen> {
     if (mounted && run == _run) setState(() => _loading = false);
   }
 
-  void _open([String? text]) {
-    final q = (text ?? _target.text).trim();
-    if (q.isEmpty) return;
+  Future<void> _open([String? text]) async {
+    final (:kind, :target) = classifyTarget(text ?? _target.text);
+    if (kind == TargetKind.empty) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    if (RegExp(r'^AS\d+$', caseSensitive: false).hasMatch(q)) {
-      SavedTargets.instance.addRecent(q);
-      pushPage(
-        context,
-        title: q,
-        builder: (_) => LookupScreen(
-          engine: widget.engine,
-          initialQuery: q.toUpperCase(),
-          initialMode: LookupMode.whois,
-          autoRun: true,
-        ),
-      );
-      return;
+    switch (kind) {
+      case TargetKind.asn:
+        SavedTargets.instance.addRecent(target);
+        pushPage(
+          context,
+          title: target,
+          builder: (_) => LookupScreen(
+            engine: widget.engine,
+            initialQuery: target,
+            initialMode: LookupMode.whois,
+            autoRun: true,
+          ),
+        );
+      case TargetKind.router:
+        final ip = _router?.ip ?? await _probeRouter();
+        if (!mounted) return;
+        if (ip == null) {
+          showNotice(
+            context,
+            'Your router does not answer probes; Network info may show its '
+            'address.',
+            error: true,
+          );
+          return;
+        }
+        openTarget(context, engine: widget.engine, host: ip);
+      case TargetKind.myIp:
+        final ip = _v4?.ip ?? _v6?.ip;
+        if (ip == null) {
+          showNotice(
+            context,
+            _loading
+                ? 'Still detecting your public address — try again in a moment.'
+                : 'Your public address could not be detected.',
+            error: !_loading,
+          );
+          return;
+        }
+        openTarget(context, engine: widget.engine, host: ip);
+      default:
+        openTarget(context, engine: widget.engine, host: target);
     }
-    openTarget(context, engine: widget.engine, host: q);
+  }
+
+  /// The first hop, when Overview has not found it yet.
+  Future<String?> _probeRouter() async {
+    try {
+      final h = await probeFirstHop(widget.engine, firstSeq: 0xf200);
+      return h.responders.firstOrNull;
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget _publicTile(String family, PublicIp? p, String? error) {
@@ -244,6 +307,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
         AdaptiveTextField(
           controller: _target,
           label: 'Host, IP address or AS number',
+          helper: _helper(),
           prefix: const AdaptiveIcon(Icons.search, CupertinoIcons.search),
           onSubmitted: _open,
         ),

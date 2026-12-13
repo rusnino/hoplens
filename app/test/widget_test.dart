@@ -7,6 +7,8 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
+import 'package:hoplens/net/network_verdict.dart';
+import 'package:hoplens/net/target_kind.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
@@ -23,7 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:hoplens/net/net_engine.dart'
-    show BwProtocol, BwServer, DnsRecord;
+    show BwProtocol, BwServer, DnsRecord, IfAddress, NetInterface, PublicIp;
 
 import 'fake_net_engine.dart';
 import 'fake_sharer.dart';
@@ -172,7 +174,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.16.0'), findsOneWidget);
+    expect(find.text('Version 0.17.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -340,6 +342,58 @@ void main() {
     expect(find.text('Router'), findsOneWidget);
     expect(find.text('Trace to 1.1.1.1'), findsOneWidget);
   }, variant: both);
+
+  testWidgets('overview: the field names its input; router and my IP', (
+    tester,
+  ) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.pumpAndSettle();
+    expect(find.text('Also: “router”, “my IP”'), findsOneWidget);
+
+    for (final (input, helper) in [
+      ('1.1.1.1', 'IPv4 address'),
+      ('2001:db8::1', 'IPv6 address'),
+      ('example.com', 'Host name'),
+      ('as13335', 'AS number · opens its WHOIS'),
+      ('1.1.1.256', 'Not a host name, IP address or AS number'),
+      ('router', 'Your router · 192.168.1.1'),
+      ('My IP', 'Your public address · 203.0.113.77'),
+    ]) {
+      await tester.enterText(field, input);
+      await tester.pump();
+      expect(find.text(helper), findsOneWidget, reason: input);
+    }
+
+    // "my IP" opens the public address as a target.
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('203.0.113.77'), findsWidgets);
+    expect(SavedTargets.instance.recent.first, '203.0.113.77');
+  }, variant: both);
+
+  test('target kinds, links and AS numbers', () {
+    ({TargetKind kind, String target}) c(String s) => classifyTarget(s);
+    expect(c('  '), (kind: TargetKind.empty, target: ''));
+    expect(c('https://example.com/a?b'), (
+      kind: TargetKind.host,
+      target: 'example.com',
+    ));
+    expect(c('http://[2001:db8::1]:8080/'), (
+      kind: TargetKind.ipv6,
+      target: '2001:db8::1',
+    ));
+    expect(c('fe80::1%wlan0').kind, TargetKind.ipv6);
+    expect(c('as0').kind, TargetKind.invalid);
+    expect(c('AS4294967295'), (kind: TargetKind.asn, target: 'AS4294967295'));
+    expect(c('Gateway').kind, TargetKind.router);
+    expect(c('_dmarc.example.com').kind, TargetKind.host);
+    expect(c('яндекс.рф').kind, TargetKind.host);
+    expect(c('nas').kind, TargetKind.host);
+    expect(c('example..com').kind, TargetKind.invalid);
+    expect(c('-bad.example').kind, TargetKind.invalid);
+    expect(c('1.2.3').kind, TargetKind.invalid);
+    expect(c('2001:db8::g').kind, TargetKind.invalid);
+  });
 
   testWidgets('tools tab lists the diagnostic tools', (tester) async {
     await pumpApp(tester, FakeNetEngine());
@@ -674,7 +728,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.16.0 · Ping · example.com'),
+      startsWith('HopLens 0.17.0 · Ping · example.com'),
     );
 
     await tester.tap(find.text('Run again'));
@@ -765,7 +819,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.16.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.17.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1091,22 +1145,37 @@ void main() {
   ) async {
     await openTool(tester, 'Network info');
 
+    // Wi-Fi (the router is in its subnet); the hop past it is private.
+    expect(find.text('Behind NAT, possibly twice'), findsOneWidget);
+    expect(find.text('IPv6 works'), findsOneWidget);
     expect(find.text('203.0.113.77'), findsOneWidget);
     expect(find.text('203.0.113.0/24 · KZ'), findsOneWidget);
     expect(find.text('2001:db8:4a:1::23'), findsOneWidget); // public IPv6
     expect(find.text('2001:db8:4a::/48 · KZ'), findsOneWidget);
-    expect(find.text('192.168.1.1'), findsOneWidget); // first hop
-    expect(find.text('wlan0'), findsOneWidget);
-    expect(find.text('192.168.1.23/24'), findsOneWidget);
     final list = find.byType(Scrollable).last;
+    await tester.scrollUntilVisible(
+      find.text('Wi-Fi  wlan0', findRichText: true),
+      200,
+      scrollable: list,
+    );
+    expect(find.text('192.168.1.1'), findsOneWidget); // first hop
+    expect(find.text('192.168.1.23/24'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('carrier NAT'),
       200,
       scrollable: list,
     );
     expect(find.text('100.72.14.9/30'), findsOneWidget);
+    expect(
+      find.text('Mobile data  rmnet_data0', findRichText: true),
+      findsOneWidget,
+    );
 
-    await tester.scrollUntilVisible(find.text('lo'), 200, scrollable: list);
+    await tester.scrollUntilVisible(
+      find.text('Loopback  lo', findRichText: true),
+      200,
+      scrollable: list,
+    );
     expect(find.text('127.0.0.1/8'), findsOneWidget);
   }, variant: both);
 
@@ -1118,8 +1187,69 @@ void main() {
     );
 
     expect(find.textContaining('no IPv6 connectivity'), findsOneWidget);
+    expect(find.text('No IPv6 on this network'), findsOneWidget);
     expect(find.text('203.0.113.77'), findsOneWidget);
   }, variant: both);
+
+  test('connection verdict: NAT, CGNAT, no NAT, IPv6-only', () {
+    PublicIp ip(String a) => PublicIp(ip: a);
+    NetInterface iface(String name, String a, int len) => NetInterface(
+      name: name,
+      up: true,
+      loopback: false,
+      addresses: [
+        IfAddress(ip: a, prefixLen: len, scope: 'test', isIpv6: false),
+      ],
+    );
+    final wifi = iface('wlan0', '192.168.1.23', 24);
+    final mobile = iface('pdp_ip0', '10.71.4.9', 32);
+    String judge({
+      PublicIp? v4,
+      PublicIp? v6,
+      List<NetInterface> ifaces = const [],
+      String? hop1,
+      String? hop2,
+    }) => judgeNetwork(
+      v4: v4,
+      v6: v6,
+      interfaces: ifaces,
+      hop1: hop1,
+      hop2: hop2,
+    ).ipv4.headline;
+
+    final pub = ip('203.0.113.7');
+    expect(
+      judge(v4: pub, ifaces: [wifi], hop1: '192.168.1.1', hop2: '198.51.100.1'),
+      'Behind your router’s NAT',
+    );
+    expect(
+      judge(v4: pub, ifaces: [wifi], hop1: '192.168.1.1', hop2: '100.80.0.1'),
+      'Carrier-grade NAT behind your router',
+    );
+    // Mobile data with a private address: the operator's NAT, even with
+    // Wi-Fi off and a silent first hop.
+    expect(judge(v4: pub, ifaces: [mobile]), 'Carrier-grade NAT (CGNAT)');
+    // Wi-Fi wins over mobile data when the router is in its subnet.
+    expect(
+      judge(v4: pub, ifaces: [mobile, wifi], hop1: '192.168.1.1'),
+      'Behind your router’s NAT',
+    );
+    expect(
+      judge(v4: pub, ifaces: [iface('en0', '203.0.113.7', 24)]),
+      'Public IPv4, no NAT',
+    );
+    expect(judge(v6: ip('2001:db8::1')), 'IPv6-only network');
+    expect(judge(), 'No internet connection found');
+
+    expect(interfaceKind('en0'), InterfaceKind.wifi);
+    expect(interfaceKind('pdp_ip1'), InterfaceKind.mobile);
+    expect(interfaceKind('ccmni0'), InterfaceKind.mobile);
+    expect(interfaceKind('utun3'), InterfaceKind.vpn);
+    expect(interfaceKind('bridge100'), InterfaceKind.hotspot);
+    expect(interfaceKind('awdl0'), InterfaceKind.peer);
+    expect(interfaceKind('en5'), InterfaceKind.ethernet);
+    expect(interfaceKind('anpi0'), InterfaceKind.other);
+  });
 
   testWidgets('path monitor runs rounds, shows per-hop loss, exports JSON', (
     tester,
@@ -1157,7 +1287,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.16.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.17.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

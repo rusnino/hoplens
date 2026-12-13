@@ -21,7 +21,15 @@ enum HopLoss {
   real,
 }
 
-enum Severity { measuring, good, warning, problem }
+enum Severity {
+  measuring,
+  good,
+  warning,
+  problem,
+
+  /// Worth knowing, neither good nor bad (no IPv6, an IPv6-only network).
+  info,
+}
 
 class PathVerdict {
   const PathVerdict({

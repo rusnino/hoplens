@@ -83,6 +83,10 @@ void main() {
   });
 
   group('bandwidth against real servers on the host', () {
+    // An iperf3 server closes its listening socket while it tidies up after
+    // a test, so one started right after the last is refused: give it time.
+    setUp(() => Future<void>.delayed(const Duration(seconds: 2)));
+
     test('iperf3: TCP download', () async {
       final r = await _bandwidth(
         kind: BwServer.iperf3,

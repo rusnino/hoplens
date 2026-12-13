@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 13 December 2026 (updated for v0.16)_
+_Effective: 13 December 2026 (updated for v0.17)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -54,7 +54,7 @@ and handles it under its own privacy policy:
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
 | Bandwidth test | The xfr or iperf3 server you enter or pick receives test traffic (TCP, UDP or QUIC) from your address. An iperf3 server also receives the app's name and version and the test's own figures (bytes, loss), as the iperf3 protocol exchanges results. With an xfr pre-shared key, the key is used to authenticate. |
 | Public iperf3 servers | Run by their providers (the app names the provider of each server), who handle test traffic under their own policies. The list is part of the app, taken from the Public iPerf3 Serverlist (iperf3serverlist.net); the app does not download it, and HopLens does not provide or contact any server of its own. **Find the nearest** sends one ping (ICMP Echo Request) to each listed server, and resolves their names with your device's resolver, only when you tap it. |
-| Network info | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. A probe is also sent toward 1.1.1.1 (2606:4700:4700::1111 on IPv6-only networks) with a TTL of 1, which reaches only your first router. |
+| Network info | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. Probes are also sent toward 1.1.1.1 (2606:4700:4700::1111 on IPv6-only networks) with a TTL of 1 and 2, which reach only your first router and the one after it (your provider's), to judge NAT. |
 
 These requests are made only when you open a tool or press Start / Scan /
 Search; a scan never starts by itself.

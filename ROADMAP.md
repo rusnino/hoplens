@@ -24,6 +24,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.14 ✅ | Path verdict in Path monitor and Traceroute: loss counts only if it reaches the target, rate-limited and silent hops muted, where loss starts and where the delay is added — [docs/monitor.md](docs/monitor.md) |
 | v0.15 ✅ | History tab: every finished run kept on the phone (last 200) to open, share and run again; bandwidth results shareable too — [docs/sharing.md](docs/sharing.md) |
 | v0.16 ✅ | Lookup: DNS server choice — Public, This network (works where public DNS is blocked), Custom; one-tap pivots A → AS, NS/MX/CNAME → A, AS → WHOIS — [docs/lookup.md](docs/lookup.md) |
+| v0.17 ✅ | Network info: connection verdict (NAT, carrier-grade NAT, IPv6) and friendly interface names; Overview names what you type and opens "router" / "my IP" — [docs/lookup.md](docs/lookup.md) |
 
 ## Backlog
 
@@ -75,12 +76,8 @@ Play review if left undone. UX items come from the
 - [ ] History: the network each run was on (Wi-Fi or mobile, public AS),
       compare two runs of the same target; rename and reorder favourites
       (§4, §5.3) — [docs/sharing.md](docs/sharing.md)
-- [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
-      pseudo-targets "router" and "my public IP" (§5.1)
 - [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in
       thumb reach everywhere
-- [ ] Network info: CGNAT / IPv6 verdict, friendly interface names, actions
-      on the first hop
 - [ ] Monitor: pause vs new session, time axis, shared / per-hop scale
 
 **Features**

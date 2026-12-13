@@ -81,6 +81,45 @@ link-local, loopback). MAC addresses are not read — both platforms hide them.
 The default gateway is not readable from an app sandbox, so the app finds
 the first-hop router with a TTL 1 probe instead.
 
+Interfaces get friendly names from their system names
+(`interfaceKind` in `lib/net/network_verdict.dart`): `en0` / `wlan*` Wi-Fi,
+`pdp_ip*` / `rmnet*` / `ccmni*` / `clat*` mobile data, `utun*` / `tun*` /
+`ipsec*` VPN or tunnel, `bridge*` / `swlan*` hotspot, `awdl*` / `llw*` /
+`p2p*` Wi-Fi peer-to-peer, `rndis*` / `usb*` USB tethering, `eth*` / `en*`
+Ethernet. iOS also has system interfaces (`anpi*`, `ipsec*` for its own
+services) that keep their system name. The system name stays next to the
+friendly one.
+
+## Connection verdict
+
+Network info opens with two sentences (`judgeNetwork`):
+
+- **IPv4 / NAT.** The active IPv4 address is the one whose subnet holds the
+  first hop, else Wi-Fi or Ethernet, else mobile data (phones keep mobile
+  data up on Wi-Fi). Then: that address is the public one → no NAT; it is in
+  100.64.0.0/10, it is a private address on mobile data, or the first hop is
+  in 100.64.0.0/10 → carrier-grade NAT; the hop past the router (a TTL 2
+  probe toward 1.1.1.1) is in 100.64.0.0/10 → CGNAT behind the router; that
+  hop is private → "possibly twice" (providers also number core links
+  privately, so this stays a hint); otherwise NAT at the router.
+- **IPv6.** The public IPv6 was detected → works (and no NAT when the phone
+  has a global address); no IPv6 → said plainly; IPv6 but no IPv4 →
+  IPv6-only network with NAT64.
+
+The router's own WAN address is not visible from the phone, so a CGNAT
+whose next hop answers from a public address is not caught. The verdict
+waits for all four checks.
+
+## Overview search field
+
+The field names its input as you type (`classifyTarget` in
+`lib/net/target_kind.dart`): IPv4, IPv6, host name (letters of any script,
+underscores), AS number, or "not a host name, IP address or AS number"
+(`1.1.1.256`, `example..com`). A pasted link opens its host; `[v6]` brackets
+are dropped. Pseudo-targets: **router** / **gateway** opens the first hop
+(probing it if Overview has not found it yet), **my IP** / **me** opens the
+public address.
+
 ## WHOIS
 
 TCP/43, starting at `whois.iana.org` and following `refer:` / `whois:`

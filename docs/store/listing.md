@@ -53,8 +53,12 @@ DNS / WHOIS / ASN
 • Origin AS, prefix and holder of any public IP
 • WHOIS for domains, IP addresses and AS numbers, following referrals from
   IANA to the registry
+• Ask public DNS, your network's own servers (where public DNS is blocked)
+  or any server you choose; follow a record to its addresses or owner in a tap
 
 NETWORK INFO
+• Behind NAT, carrier-grade NAT or a public address? Does IPv6 work? In a
+  sentence
 • Your public IPv4 and IPv6 address and the network they belong to
 • Your first-hop router
 • Local interfaces and addresses, labelled private, carrier NAT, global…

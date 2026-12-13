@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../net/path_verdict.dart';
 import 'adaptive.dart';
 
-/// The path verdict above the hops: what the numbers mean in a sentence.
+/// A verdict in a sentence: the path above the hops, the connection in
+/// Network info.
 class VerdictCard extends StatelessWidget {
   const VerdictCard(this.verdict, {super.key});
 
@@ -27,6 +28,10 @@ class VerdictCard extends StatelessWidget {
         apple
             ? CupertinoColors.systemOrange.resolveFrom(context)
             : Colors.amber.shade800,
+      ),
+      Severity.info => (
+        apple ? CupertinoIcons.info_circle_fill : Icons.info,
+        theme.colorScheme.primary,
       ),
       _ => (
         apple ? CupertinoIcons.exclamationmark_circle_fill : Icons.error,

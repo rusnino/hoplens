@@ -2,10 +2,13 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../net/network_verdict.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
+import '../ui/verdict_card.dart';
 
-/// Public IPv4/IPv6 with ASN, the first-hop router and local interfaces.
+/// A verdict on the connection (NAT, CGNAT, IPv6), public IPv4/IPv6 with
+/// ASN, the first-hop router and local interfaces.
 class NetworkInfoScreen extends StatefulWidget {
   const NetworkInfoScreen({super.key, required this.engine});
 
@@ -26,7 +29,8 @@ class _Load<T> {
   final bool loading;
 }
 
-typedef _FirstHop = ({TraceHop hop, HopInfo? info});
+/// The router, and the address of the hop past it (for the NAT verdict).
+typedef _FirstHop = ({TraceHop hop, HopInfo? info, String? next});
 
 class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
   _Load<PublicIp> _v4 = const _Load.loading();
@@ -75,10 +79,35 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
   }
 
   Future<_FirstHop> _firstHop() async {
-    final hop = await probeFirstHop(widget.engine);
+    final e = widget.engine;
+    final hop = await probeFirstHop(e);
     final ip = hop.responders.firstOrNull;
-    final info = ip == null ? null : await widget.engine.hopInfo(ip);
-    return (hop: hop, info: info);
+    // TTL 2 over IPv4: a carrier NAT address there means CGNAT behind the
+    // router. Only when the router answered over IPv4.
+    final next = ip != null && !ip.contains(':')
+        ? e
+              .traceHop('1.1.1.1', ttl: 2, firstSeq: 0xf010)
+              .then<String?>(
+                (h) => h.responders.firstOrNull,
+                onError: (Object _) => null,
+              )
+        : Future<String?>.value();
+    final info = ip == null ? null : await e.hopInfo(ip);
+    return (hop: hop, info: info, next: await next);
+  }
+
+  /// Both verdicts once everything they rest on has loaded.
+  List<Widget> _verdict() {
+    final loads = [_v4.loading, _v6.loading, _hop.loading, _ifaces.loading];
+    if (loads.any((l) => l)) return const [_Spinner()];
+    final v = judgeNetwork(
+      v4: _v4.data,
+      v6: _v6.data,
+      interfaces: _ifaces.data ?? const [],
+      hop1: _hop.data?.hop.responders.firstOrNull,
+      hop2: _hop.data?.next,
+    );
+    return [VerdictCard(v.ipv4), VerdictCard(v.ipv6)];
   }
 
   @override
@@ -95,6 +124,8 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
         ),
       ],
       children: [
+        const _Header('Connection'),
+        ..._verdict(),
         const _Header('Public address'),
         _PublicIpTile(label: 'IPv4', load: _v4),
         _PublicIpTile(label: 'IPv6', load: _v6),
@@ -105,7 +136,8 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
         const SizedBox(height: 16),
         Text(
           'The public address is detected over DNS (Google, OpenDNS). '
-          'The first hop is found with a TTL 1 probe.',
+          'The first hop is found with a TTL 1 probe, the hop past it with '
+          'TTL 2; NAT is judged from those and the interfaces.',
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -274,7 +306,7 @@ class _FirstHopTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     if (load.loading) return const _Spinner();
     if (load.error != null) return _ErrorText(load.error!);
-    final (:hop, :info) = load.data!;
+    final (:hop, :info, next: _) = load.data!;
     final ip = hop.responders.firstOrNull;
 
     return AdaptiveCard(
@@ -321,6 +353,7 @@ class _InterfaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final kind = interfaceKind(iface.name);
     return AdaptiveCard(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
@@ -330,7 +363,28 @@ class _InterfaceCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(iface.name, style: theme.textTheme.titleMedium),
+                // "Wi-Fi  wlan0": the friendly name, then the system's.
+                Flexible(
+                  child: Text.rich(
+                    TextSpan(
+                      text: kind == InterfaceKind.other
+                          ? iface.name
+                          : kind.label,
+                      style: theme.textTheme.titleMedium,
+                      children: [
+                        if (kind != InterfaceKind.other) ...[
+                          const TextSpan(text: '  '),
+                          TextSpan(
+                            text: iface.name,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(width: 8),
                 Icon(
                   Icons.circle,
