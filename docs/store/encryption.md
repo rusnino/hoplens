@@ -9,7 +9,10 @@ may need to change too. Not legal advice.
 
 Only in bandwidth tests against the user's own [xfr](https://github.com/lance0/xfr)
 server (xfr 0.15.1, client side, `core/bandwidth`). Ping, traceroute, monitor,
-DNS, ASN, WHOIS and network info use none. Links open in the system browser,
+DNS, ASN, WHOIS and network info use none, and so do bandwidth tests against
+iperf3 servers (since v0.9, `core/bandwidth/src/iperf3.rs`): the iperf3
+protocol is plaintext, and HopLens does not implement iperf3's optional RSA
+authentication. Links open in the system browser,
 which uses the operating system's encryption. Nothing contacts a server run by
 the developer.
 

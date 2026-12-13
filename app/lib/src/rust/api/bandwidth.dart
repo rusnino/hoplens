@@ -13,8 +13,12 @@ abstract class BandwidthSession implements RustOpaqueInterface {
   void cancel();
 
   /// `server` is "host", "host:port" or "[ipv6]:port" (default port 5201).
+  /// `extra_ports`: more ports of an iperf3 server to try while one is
+  /// busy (a public server's range).
   factory BandwidthSession({
+    required BwServer kind,
     required String server,
+    required List<int> extraPorts,
     required BwProtocol protocol,
     required BwDirection direction,
     required int streams,
@@ -22,7 +26,9 @@ abstract class BandwidthSession implements RustOpaqueInterface {
     int? bitrateMbps,
     String? psk,
   }) => RustLib.instance.api.crateApiBandwidthBandwidthSessionNew(
+    kind: kind,
     server: server,
+    extraPorts: extraPorts,
     protocol: protocol,
     direction: direction,
     streams: streams,
@@ -112,6 +118,10 @@ class BwProgress {
 }
 
 enum BwProtocol { tcp, udp, quic }
+
+/// The server software: xfr (TCP, UDP, QUIC, PSK) or iperf3 (TCP, UDP; the
+/// public servers).
+enum BwServer { xfr, iperf3 }
 
 class BwSummary {
   final int durationMs;

@@ -10,7 +10,7 @@ Shared by Google Play and the App Store. Limits are noted per field.
 
 ## Short description — Google Play (≤ 80)
 
-Ping, traceroute, LAN and port scan, path MTU, DNS and WHOIS. Open source.
+Ping, traceroute, LAN and port scan, MTU, iperf3, DNS and WHOIS. Open source.
 
 ## Full description (≤ 4000)
 
@@ -38,6 +38,11 @@ LAN SCAN
 • Names from your router, open service ports and a hint of what each
   device is (router, printer, iPhone, NAS, Home Assistant…)
 
+BANDWIDTH
+• Download and upload speed against about 145 free public iperf3 servers
+  worldwide, your own iperf3 server or an xfr server
+• TCP or UDP, up to 8 parallel streams; RTT, loss and jitter
+
 PORT SCAN
 • Open TCP ports of a host with the service and its banner
 • Common ports, 1–1024 or your own list; gentle rate limits
@@ -63,7 +68,7 @@ Works without root or special permissions.
 
 ## Keywords — App Store (≤ 100, comma-separated)
 
-ping,traceroute,dns,whois,asn,network,ip,latency,mtr,port scan,lan,mtu,bgp,lookup
+ping,traceroute,dns,whois,asn,network,ip,latency,mtr,port scan,lan,mtu,bgp,lookup,iperf3,speed
 
 ## Category
 

@@ -13,14 +13,18 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/bandwidth_screen.dart';
+import 'package:hoplens/bandwidth/public_server_picker.dart';
+import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
+import 'package:hoplens/net/net_engine.dart' show BwServer;
 import 'package:hoplens/netinfo/network_info_screen.dart';
 import 'package:hoplens/ping/ping_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -59,6 +63,9 @@ Future<void> _loadFonts() async {
             '$inter/$face-$w.otf',
         ]
       : roboto;
+  // Flags in the iperf3 server list (see _withEmoji).
+  const emoji = '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf';
+  if (File(emoji).existsSync()) await _loadFont('NotoColorEmoji', [emoji]);
   await _loadFont('CupertinoSystemText', sf('Inter'));
   await _loadFont('CupertinoSystemDisplay', sf('InterDisplay'));
 
@@ -74,6 +81,31 @@ Future<void> _loadFonts() async {
     '${root.toFilePath()}/assets/CupertinoIcons.ttf',
   ]);
 }
+
+/// Flag emoji. Phones fall back to their emoji font on their own; the test
+/// engine has no font fallback, so the emoji font is named in the theme.
+Widget _withEmoji(Widget child) => Builder(
+  builder: (context) {
+    const emoji = ['NotoColorEmoji'];
+    final material = Theme.of(context);
+    final cupertino = CupertinoTheme.of(context);
+    return Theme(
+      data: material.copyWith(
+        textTheme: material.textTheme.apply(fontFamilyFallback: emoji),
+      ),
+      child: CupertinoTheme(
+        data: cupertino.copyWith(
+          textTheme: cupertino.textTheme.copyWith(
+            textStyle: cupertino.textTheme.textStyle.copyWith(
+              fontFamilyFallback: emoji,
+            ),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  },
+);
 
 Future<void> _shoot(
   WidgetTester tester,
@@ -107,6 +139,10 @@ void main() {
   );
 
   final engine = FakeNetEngine(lossEvery: 23);
+
+  // The bundled iperf3 server list, read from disk: no asset I/O in the test.
+  Future<PublicServerList> servers() async =>
+      parsePublicServers(File('assets/iperf3/servers.json').readAsStringSync());
 
   /// Overview → type a target → Go: the target screen traces it.
   Future<void> openTarget(WidgetTester tester) async {
@@ -190,6 +226,24 @@ void main() {
       ),
       null,
     ),
+    'bandwidth-iperf3': (
+      _withEmoji(
+        BandwidthScreen(
+          engine: engine,
+          initialKind: BwServer.iperf3,
+          loadServers: servers,
+        ),
+      ),
+      (tester) async {
+        await tester.tap(find.text('Public servers'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText), 'Frankfurt');
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Frankfurt · Clouvider'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    'public-servers': (_withEmoji(PublicServerPicker(load: servers)), null),
     'netinfo': (NetworkInfoScreen(engine: engine), null),
     'lookup-dns': (
       LookupScreen(

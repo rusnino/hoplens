@@ -34,9 +34,20 @@ jobs:
       - name: Allow unprivileged ping sockets (Linux)
         if: runner.os == 'Linux'
         run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
+      - name: iperf3, the peer for the iperf3 client tests
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update -q
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq iperf3
+          else
+            brew install iperf3
+          fi
+          iperf3 --version
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test -- --nocapture
+        env:
+          HOPLENS_IPERF3: "1"
 
   bridge:
     name: Bridge crate + generated bindings up to date

@@ -1,17 +1,29 @@
-//! Bandwidth tests against an [xfr](https://github.com/lance0/xfr) server.
+//! Bandwidth tests against an [xfr](https://github.com/lance0/xfr) server or
+//! an iperf3 server (such as the public ones).
 //!
-//! xfr (MIT OR Apache-2.0) does the work; this crate gives it a blocking,
+//! xfr (MIT OR Apache-2.0) does the work for xfr servers; [`iperf3`] is this
+//! crate's own client for the iperf3 protocol. Both get the same blocking,
 //! runtime-free face for the app: [`BandwidthTest::run`] drives its own
 //! Tokio runtime on the calling thread, reports progress through a callback
 //! and can be stopped from another thread with [`BandwidthTest::cancel`].
+
+mod iperf3;
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, Context};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 pub use xfr::{Direction, Protocol};
+
+/// The server software a test talks to (their protocols differ).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Backend {
+    #[default]
+    Xfr,
+    Iperf3,
+}
 
 /// Default xfr port (TCP control + data, UDP and QUIC).
 pub const DEFAULT_PORT: u16 = 5201;
@@ -26,9 +38,13 @@ pub struct TestOptions {
     pub duration: Duration,
     /// Target rate in bits/s. UDP needs one; `None` = xfr's default.
     pub bitrate_bps: Option<u64>,
-    /// Pre-shared key if the server runs with `--psk`.
+    /// Pre-shared key if the server runs with `--psk` (xfr only).
     pub psk: Option<String>,
     pub connect_timeout: Duration,
+    pub backend: Backend,
+    /// More ports to try when `port` is busy: an iperf3 server runs one
+    /// test at a time, so public ones offer a range (e.g. 5201–5210).
+    pub extra_ports: Vec<u16>,
 }
 
 impl Default for TestOptions {
@@ -43,6 +59,8 @@ impl Default for TestOptions {
             bitrate_bps: None,
             psk: None,
             connect_timeout: Duration::from_secs(5),
+            backend: Backend::Xfr,
+            extra_ports: Vec::new(),
         }
     }
 }
@@ -51,7 +69,7 @@ impl Default for TestOptions {
 pub fn parse_server(input: &str) -> anyhow::Result<(String, u16)> {
     let s = input.trim();
     if s.is_empty() {
-        bail!("enter the xfr server address");
+        bail!("enter the server address");
     }
     if let Some(rest) = s.strip_prefix('[') {
         let (host, tail) = rest
@@ -104,13 +122,40 @@ pub struct Summary {
 }
 
 pub struct BandwidthTest {
-    client: Arc<xfr::Client>,
+    inner: Inner,
+}
+
+enum Inner {
+    Xfr(Arc<xfr::Client>),
+    Iperf3 {
+        opts: iperf3::Options,
+        stop: watch::Sender<bool>,
+    },
 }
 
 impl BandwidthTest {
     pub fn new(opts: TestOptions) -> anyhow::Result<Self> {
         if opts.streams == 0 {
             bail!("at least one stream is needed");
+        }
+        if opts.backend == Backend::Iperf3 {
+            let mut ports = vec![opts.port];
+            ports.extend(opts.extra_ports.iter().filter(|&&p| p != opts.port));
+            return Ok(Self {
+                inner: Inner::Iperf3 {
+                    opts: iperf3::Options {
+                        host: opts.host,
+                        ports,
+                        protocol: opts.protocol,
+                        direction: opts.direction,
+                        streams: opts.streams,
+                        duration: opts.duration,
+                        bitrate_bps: opts.bitrate_bps,
+                        connect_timeout: opts.connect_timeout,
+                    },
+                    stop: watch::channel(false).0,
+                },
+            });
         }
         let config = xfr::ClientConfig {
             host: opts.host,
@@ -126,7 +171,7 @@ impl BandwidthTest {
         };
         config.validate()?;
         Ok(Self {
-            client: Arc::new(xfr::Client::new(config)),
+            inner: Inner::Xfr(Arc::new(xfr::Client::new(config))),
         })
     }
 
@@ -141,7 +186,13 @@ impl BandwidthTest {
             .enable_all()
             .build()
             .context("cannot start the async runtime")?;
-        let client = Arc::clone(&self.client);
+        let client = match &self.inner {
+            Inner::Xfr(c) => Arc::clone(c),
+            Inner::Iperf3 { opts, stop } => {
+                stop.send_replace(false);
+                return rt.block_on(iperf3::run(opts, stop.subscribe(), on_progress));
+            }
+        };
         rt.block_on(async move {
             let (tx, mut rx) = mpsc::channel(64);
             let run = client.run(Some(tx));
@@ -163,7 +214,14 @@ impl BandwidthTest {
     /// Ask a running test to stop; [`run`](Self::run) then returns the
     /// partial result. A no-op when nothing is running.
     pub fn cancel(&self) {
-        let _ = self.client.cancel();
+        match &self.inner {
+            Inner::Xfr(c) => {
+                let _ = c.cancel();
+            }
+            Inner::Iperf3 { stop, .. } => {
+                stop.send_replace(true);
+            }
+        }
     }
 }
 

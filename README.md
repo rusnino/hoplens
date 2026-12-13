@@ -12,12 +12,12 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.8.0. Ping, traceroute (Paris single path or all ECMP paths,
+> Status: v0.9.0. Ping, traceroute (Paris single path or all ECMP paths,
 > with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
-> scan, continuous path monitoring, bandwidth tests against your own xfr
-> server,
-> DNS / WHOIS / ASN lookups and network info work end to end (Flutter → Rust
-> core → network) over IPv4 and IPv6, tested in CI against real Linux routers, a real xfr server
+> scan, continuous path monitoring, bandwidth tests against public iperf3
+> servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and
+> network info work end to end (Flutter → Rust core → network) over IPv4 and
+> IPv6, tested in CI against real Linux routers, real iperf3 and xfr servers
 > and the live internet; not yet tried on a physical phone. The UI follows
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
 
@@ -37,7 +37,7 @@ is not affiliated with any of them.
   &nbsp;
   <img src="docs/screenshots/android/port-scan-dark.png" alt="Android: port scan of the router with an SSH banner, dark theme" width="200">
   &nbsp;
-  <img src="docs/screenshots/android/bandwidth-light.png" alt="Android: bandwidth test against an xfr server" width="200">
+  <img src="docs/screenshots/android/public-servers-light.png" alt="Android: public iperf3 servers by continent, with ports, link speed and UDP / IPv6 support" width="200">
 </p>
 
 iOS on top (HIG: navigation bar, tab bar, segmented control, action sheet),
@@ -61,7 +61,7 @@ core/           Rust workspace — networking engine shared by both platforms
   lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS, public IP over DNS
   netinfo/      local interfaces (getifaddrs) and address scopes
   monitor/      continuous per-hop monitoring, route-change events, JSON export
-  bandwidth/    throughput tests via the xfr library
+  bandwidth/    throughput tests: own iperf3 client, xfr library
 docs/           design notes
 ```
 
@@ -70,8 +70,8 @@ The Rust core is bound to Flutter with
 Mobile apps cannot open raw sockets, so probing uses ICMP datagram sockets —
 see [docs/probing.md](docs/probing.md). Lookups use their own DNS client —
 see [docs/lookup.md](docs/lookup.md). Path monitor internals and its JSON export:
-[docs/monitor.md](docs/monitor.md). Bandwidth tests and running an xfr
-server: [docs/bandwidth.md](docs/bandwidth.md). UX review, customer journey
+[docs/monitor.md](docs/monitor.md). Bandwidth tests (iperf3, xfr), the public
+server list and running a server: [docs/bandwidth.md](docs/bandwidth.md). UX review, customer journey
 and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 
 ## Roadmap

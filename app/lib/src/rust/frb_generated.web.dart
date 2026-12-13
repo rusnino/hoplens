@@ -154,6 +154,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BwProtocol dco_decode_bw_protocol(dynamic raw);
 
   @protected
+  BwServer dco_decode_bw_server(dynamic raw);
+
+  @protected
   BwSummary dco_decode_bw_summary(dynamic raw);
 
   @protected
@@ -469,6 +472,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BwProtocol sse_decode_bw_protocol(SseDeserializer deserializer);
+
+  @protected
+  BwServer sse_decode_bw_server(SseDeserializer deserializer);
 
   @protected
   BwSummary sse_decode_bw_summary(SseDeserializer deserializer);
@@ -827,6 +833,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bw_protocol(BwProtocol self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bw_server(BwServer self, SseSerializer serializer);
 
   @protected
   void sse_encode_bw_summary(BwSummary self, SseSerializer serializer);

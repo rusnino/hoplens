@@ -10,7 +10,7 @@ import '../src/rust/api/probe.dart' as probe;
 import '../src/rust/api/scan.dart' as scan;
 
 export '../src/rust/api/bandwidth.dart'
-    show BwDirection, BwEvent, BwProgress, BwProtocol, BwSummary;
+    show BwDirection, BwEvent, BwProgress, BwProtocol, BwServer, BwSummary;
 export '../src/rust/api/lookup.dart'
     show AsnResult, DnsRecord, DnsResult, HopInfo, WhoisPart;
 export '../src/rust/api/monitor.dart'
@@ -120,10 +120,14 @@ abstract class NetEngine {
   /// Throws when there is no connectivity for that family.
   Future<netinfo.PublicIp> publicIp({required bool ipv6});
 
-  /// Start a bandwidth test against an xfr server ("host[:port]").
+  /// Start a bandwidth test against a server ("host[:port]").
   /// Throws for an invalid configuration (e.g. a bad address).
+  /// [kind]: an xfr server (TCP, UDP, QUIC, PSK) or an iperf3 server (TCP,
+  /// UDP), whose [extraPorts] are tried while one is busy.
   BandwidthRun startBandwidth({
+    bw.BwServer kind = bw.BwServer.xfr,
     required String server,
+    List<int> extraPorts = const [],
     required bw.BwProtocol protocol,
     required bw.BwDirection direction,
     int streams = 1,
@@ -301,7 +305,9 @@ class RustNetEngine implements NetEngine {
 
   @override
   BandwidthRun startBandwidth({
+    bw.BwServer kind = bw.BwServer.xfr,
     required String server,
+    List<int> extraPorts = const [],
     required bw.BwProtocol protocol,
     required bw.BwDirection direction,
     int streams = 1,
@@ -310,7 +316,9 @@ class RustNetEngine implements NetEngine {
     String? psk,
   }) => _RustBandwidthRun(
     bw.BandwidthSession(
+      kind: kind,
       server: server,
+      extraPorts: Uint16List.fromList(extraPorts),
       protocol: protocol,
       direction: direction,
       streams: streams,

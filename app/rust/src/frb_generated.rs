@@ -118,7 +118,9 @@ fn wire__crate__api__bandwidth__BandwidthSession_new_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_kind = <crate::api::bandwidth::BwServer>::sse_decode(&mut deserializer);
             let api_server = <String>::sse_decode(&mut deserializer);
+            let api_extra_ports = <Vec<u16>>::sse_decode(&mut deserializer);
             let api_protocol = <crate::api::bandwidth::BwProtocol>::sse_decode(&mut deserializer);
             let api_direction = <crate::api::bandwidth::BwDirection>::sse_decode(&mut deserializer);
             let api_streams = <u8>::sse_decode(&mut deserializer);
@@ -129,7 +131,9 @@ fn wire__crate__api__bandwidth__BandwidthSession_new_impl(
             transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                 (move || {
                     let output_ok = crate::api::bandwidth::BandwidthSession::new(
+                        api_kind,
                         api_server,
+                        api_extra_ports,
                         api_protocol,
                         api_direction,
                         api_streams,
@@ -1307,6 +1311,18 @@ impl SseDecode for crate::api::bandwidth::BwProtocol {
     }
 }
 
+impl SseDecode for crate::api::bandwidth::BwServer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::bandwidth::BwServer::Xfr,
+            1 => crate::api::bandwidth::BwServer::Iperf3,
+            _ => unreachable!("Invalid variant for BwServer: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::bandwidth::BwSummary {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2389,6 +2405,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::bandwidth::BwProtocol>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::bandwidth::BwServer {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Xfr => 0.into_dart(),
+            Self::Iperf3 => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::bandwidth::BwServer
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::bandwidth::BwServer>
+    for crate::api::bandwidth::BwServer
+{
+    fn into_into_dart(self) -> crate::api::bandwidth::BwServer {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::bandwidth::BwSummary {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3133,6 +3170,22 @@ impl SseEncode for crate::api::bandwidth::BwProtocol {
                 crate::api::bandwidth::BwProtocol::Tcp => 0,
                 crate::api::bandwidth::BwProtocol::Udp => 1,
                 crate::api::bandwidth::BwProtocol::Quic => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::bandwidth::BwServer {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::bandwidth::BwServer::Xfr => 0,
+                crate::api::bandwidth::BwServer::Iperf3 => 1,
                 _ => {
                     unimplemented!("");
                 }

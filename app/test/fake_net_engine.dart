@@ -509,7 +509,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.8.0';
+  String get appVersion => '0.9.0';
 
   @override
   List<String> get dnsRecordTypes => const [
@@ -727,9 +727,15 @@ class FakeNetEngine implements NetEngine {
   /// Address that makes the fake test fail like a closed port.
   static const deadServer = '192.0.2.99';
 
+  /// The last test started, for assertions.
+  ({BwServer kind, String server, List<int> extraPorts, BwProtocol protocol})?
+  lastBandwidth;
+
   @override
   BandwidthRun startBandwidth({
+    BwServer kind = BwServer.xfr,
     required String server,
+    List<int> extraPorts = const [],
     required BwProtocol protocol,
     required BwDirection direction,
     int streams = 1,
@@ -738,8 +744,14 @@ class FakeNetEngine implements NetEngine {
     String? psk,
   }) {
     if (server.trim().isEmpty) {
-      throw Exception('enter the xfr server address');
+      throw Exception('enter the server address');
     }
+    lastBandwidth = (
+      kind: kind,
+      server: server,
+      extraPorts: extraPorts,
+      protocol: protocol,
+    );
     return FakeBandwidthRun(
       seconds: duration.inSeconds,
       fail: server.startsWith(deadServer),

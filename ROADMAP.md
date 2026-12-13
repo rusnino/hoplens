@@ -16,6 +16,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.6 ✅ | Store readiness: About screen with the privacy policy; iOS Local Network explanation and "access is off" state; iOS privacy manifest with a CI check; export-compliance key; explicit R8. v0.6.1: Open-source licenses screen (Rust crates via cargo-about, Flutter and Dart packages) |
 | v0.7 ✅ | Path MTU discovery (Don't Fragment probes, the reporting router, black holes, TCP MSS); traceroute **Single path** (Paris) and **All paths** (multipath detection, 95 % MDA stopping rule) — [docs/probing.md](docs/probing.md) |
 | v0.8 ✅ | LAN scan (ping sweep, TCP for devices that ignore ping, service ports and hints, names from the router / mDNS) and port scan (common / 1–1024 / custom, banners, rate and port limits, "scan only your own networks" notice); host info behind an ⓘ button — [docs/scanning.md](docs/scanning.md) |
+| v0.9 ✅ | Bandwidth against iperf3 servers — own iperf3 client (TCP / UDP, up / down / both, busy servers' other ports) and a bundled list of ~145 public iperf3 servers from iperf3serverlist.net, refreshed by the weekly task — [docs/bandwidth.md](docs/bandwidth.md) |
 
 ## Backlog
 
@@ -84,6 +85,14 @@ Play review if left undone. UX items come from the
 - [ ] Bandwidth: saved servers, PSK in Keychain / Keystore
 - [ ] Bandwidth: xfr server discovery over mDNS (`NWBrowser` on iOS,
       `MulticastLock` on Android) — [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] Public iperf3 servers: suggest the nearest by latency (one TCP
+      connect each, a few at a time) — [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] Public iperf3 servers: refresh the list in the app between releases
+      (its host would see the user's IP: update the privacy policy) —
+      [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] iperf3: TCP RTT and retransmits measured on the phone (`TCP_INFO` on
+      Android; iOS has no public equivalent) —
+      [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Android foreground service, so the path monitor keeps running in the
       background (iOS does not allow this; FGS type must be justified in Play
       Console) — [docs/monitor.md](docs/monitor.md)
@@ -140,8 +149,10 @@ Play review if left undone. UX items come from the
 - [x] Device tests: Flutter `integration_test` with the real Rust core on
       Android emulators (API 29, 35) and an iOS simulator in CI, also runnable
       on phones — [docs/testing.md](docs/testing.md)
-- [ ] Device tests: a bandwidth run against an xfr server on the host (TCP
-      and QUIC with a pre-shared key) — [docs/testing.md](docs/testing.md)
+- [ ] Device tests: a bandwidth run against an xfr server (TCP and QUIC
+      with a pre-shared key) and an `iperf3 -s` on the host; today the
+      iperf3 client is tested on devices only against busy fake servers —
+      [docs/testing.md](docs/testing.md)
 - [ ] Device tests in CI use iOS 26.5, the newest simulator runtime on
       `macos-latest` in December 2026; move to iOS 27 when the runner image
       has it (until then iOS 27 is covered on a phone) —
@@ -159,6 +170,9 @@ Play review if left undone. UX items come from the
       export compliance and France (ANSSI), Play trader status, developer
       verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets
+- [ ] Run the `release` workflow once with the action versions from
+      Dependabot PR #1 (checkout v7, setup-java v6, upload-artifact v7): not
+      exercised since — [docs/release.md](docs/release.md)
 - [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
       with the workflow token triggers nothing, but `workflow_dispatch` does),
       so the signed APK is attached without a manual run —

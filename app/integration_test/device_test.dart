@@ -148,6 +148,44 @@ void main() {
       expect(events.last.done, 1);
     });
 
+    test('iperf3: busy on every port, explained', () async {
+      // An iperf3 server already testing someone: it reads our cookie and
+      // answers ACCESS_DENIED (-1). Two ports, both busy.
+      Future<ServerSocket> busyServer() async {
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((s) {
+          var got = 0;
+          s.listen((data) {
+            got += data.length;
+            if (got >= 37) {
+              s.add([0xFF]);
+              s.close();
+            }
+          }, onError: (_) {});
+        });
+        addTearDown(server.close);
+        return server;
+      }
+
+      final first = await busyServer();
+      final second = await busyServer();
+      final run = _engine.startBandwidth(
+        kind: BwServer.iperf3,
+        server: '127.0.0.1:${first.port}',
+        extraPorts: [second.port],
+        protocol: BwProtocol.tcp,
+        direction: BwDirection.upload,
+        duration: const Duration(seconds: 2),
+      );
+      addTearDown(run.dispose);
+      await expectLater(
+        run.events.toList(),
+        throwsA(
+          predicate((e) => '$e'.contains('busy with other tests (2 ports')),
+        ),
+      );
+    });
+
     test('DNS lookup over the network', () async {
       final result = await _engine.dnsQuery('example.com', 'A');
       expect(result.records, isNotEmpty);

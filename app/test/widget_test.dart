@@ -4,10 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/licenses_screen.dart';
+import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/ui/links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:hoplens/net/net_engine.dart' show BwProtocol, BwServer;
 
 import 'fake_net_engine.dart';
 
@@ -101,7 +104,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.8.0'), findsOneWidget);
+    expect(find.text('Version 0.9.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -182,6 +185,8 @@ void main() {
 
     expect(find.text('0.17.14 · Apache-2.0, ISC'), findsOneWidget);
     expect(find.text('2 licenses'), findsOneWidget);
+    // The bundled list of public iperf3 servers is MIT-licensed data.
+    expect(find.text('Public iPerf3 Serverlist'), findsOneWidget);
     await tester.tap(find.text('flutter'));
     await tester.pumpAndSettle();
     expect(find.text('BSD text.'), findsOneWidget);
@@ -789,5 +794,77 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Start test'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('bandwidth: a public iperf3 server from the list', (
+    tester,
+  ) async {
+    // The asset loads with real I/O, outside the test's fake clock.
+    await tester.runAsync(loadPublicServers);
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Bandwidth', engine: engine);
+    await tester.tap(find.text('iperf3'));
+    await tester.pumpAndSettle();
+    // iperf3 has no QUIC and no pre-shared key.
+    expect(find.text('QUIC'), findsNothing);
+    expect(find.text('Pre-shared key (optional)'), findsNothing);
+
+    await tester.tap(find.text('Public servers'));
+    await tester.pumpAndSettle();
+    // Continents in alphabetical order; the list's licence and date below.
+    expect(
+      find.textContaining(RegExp(r'Africa \(', caseSensitive: false)),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(EditableText), 'alwyzon');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(RegExp(r'Europe \(1\)', caseSensitive: false)),
+      findsOneWidget,
+    );
+    await tester.tap(find.textContaining('Vienna · Alwyzon'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('iperf3-vie-at.alwyzon.net:5201'), findsOneWidget);
+    expect(
+      find.textContaining('Vienna · Alwyzon · ports 5201'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('on mobile data'), findsOneWidget);
+
+    await tester.tap(find.text('Start test'));
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pumpAndSettle();
+    final run = engine.lastBandwidth!;
+    expect(run.kind, BwServer.iperf3);
+    expect(run.server, 'iperf3-vie-at.alwyzon.net:5201');
+    expect(run.extraPorts, [for (var p = 5202; p <= 5210; p++) p]);
+  }, variant: both);
+
+  testWidgets('bandwidth: an IPv4 iperf3 server over NAT64, no UDP', (
+    tester,
+  ) async {
+    // The asset loads with real I/O, outside the test's fake clock.
+    await tester.runAsync(loadPublicServers);
+    final engine = FakeNetEngine()..noIpv4 = true;
+    await openTool(tester, 'Bandwidth', engine: engine);
+    await tester.tap(find.text('iperf3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Public servers'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Schruns');
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Schruns ·'));
+    await tester.pumpAndSettle();
+    // This server offers no UDP.
+    expect(find.text('UDP'), findsNothing);
+
+    await tester.tap(find.text('Start test'));
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pumpAndSettle();
+    final run = engine.lastBandwidth!;
+    expect(run.server, '[${FakeNetEngine.nat64('194.208.89.3')}]:5200');
+    expect(run.extraPorts, [5201, 5202]);
+    expect(run.protocol, BwProtocol.tcp);
   }, variant: both);
 }

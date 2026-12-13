@@ -1,11 +1,19 @@
-//! Bandwidth test API for Dart — a session over `hoplens-bandwidth` (xfr).
+//! Bandwidth test API for Dart — a session over `hoplens-bandwidth` (xfr or
+//! iperf3 servers).
 
 use std::time::Duration;
 
 use flutter_rust_bridge::frb;
-use hoplens_bandwidth::{self as bw, BandwidthTest, Direction, Protocol, TestOptions};
+use hoplens_bandwidth::{self as bw, Backend, BandwidthTest, Direction, Protocol, TestOptions};
 
 use crate::frb_generated::StreamSink;
+
+/// The server software: xfr (TCP, UDP, QUIC, PSK) or iperf3 (TCP, UDP; the
+/// public servers).
+pub enum BwServer {
+    Xfr,
+    Iperf3,
+}
 
 pub enum BwProtocol {
     Tcp,
@@ -60,9 +68,14 @@ pub struct BandwidthSession {
 
 impl BandwidthSession {
     /// `server` is "host", "host:port" or "[ipv6]:port" (default port 5201).
+    /// `extra_ports`: more ports of an iperf3 server to try while one is
+    /// busy (a public server's range).
     #[frb(sync)]
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
+        kind: BwServer,
         server: String,
+        extra_ports: Vec<u16>,
         protocol: BwProtocol,
         direction: BwDirection,
         streams: u8,
@@ -89,6 +102,11 @@ impl BandwidthSession {
             bitrate_bps: bitrate_mbps.map(|m| u64::from(m) * 1_000_000),
             psk,
             connect_timeout: Duration::from_secs(5),
+            backend: match kind {
+                BwServer::Xfr => Backend::Xfr,
+                BwServer::Iperf3 => Backend::Iperf3,
+            },
+            extra_ports,
         })?;
         Ok(BandwidthSession { test })
     }

@@ -32,7 +32,7 @@ Shown as **0.6.2 (1048)**: `MAJOR.MINOR.PATCH` plus a build number.
 
 | When | What | Release |
 |---|---|---|
-| Mondays 08:59 Almaty | scheduled agent run: `cargo update`, `flutter pub upgrade`, licences, advisory triage, all checks; a pull request whose CI runs the device tests | no: keeps each step small |
+| Mondays 08:59 Almaty | scheduled agent run: `cargo update`, `flutter pub upgrade`, licences, the public iperf3 server list (`app/tool/iperf3_servers.py`), advisory triage, all checks; a pull request whose CI runs the device tests | no: keeps each step small |
 | First Monday of the month | the same pull request also bumps the patch version and adds release notes | patch, once merged |
 | Within 3 days | an advisory that hits exposed code (below), high or critical: run the weekly task at once (ask Claude), its pull request is marked URGENT | patch |
 | When planned | major upgrades: Flutter, rustls / quinn / xfr, Gradle and AGP | own task; minor if behaviour changes |

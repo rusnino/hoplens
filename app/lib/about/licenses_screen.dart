@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../bandwidth/public_servers.dart';
 import '../ui/adaptive.dart';
 
 /// Licences of the Rust crates linked into the native core, generated from
@@ -170,11 +171,26 @@ class _LicensesScreenState extends State<LicensesScreen> {
                 'include, and the Dart packages the app uses.',
             children: [for (final p in flutter) _PackageTile(package: p)],
           ),
+          AdaptiveSection(
+            header: 'Data',
+            footer: 'The public iperf3 servers offered for bandwidth tests.',
+            children: [_PackageTile(package: _serverList)],
+          ),
         ],
       );
     },
   );
 }
+
+final _serverList = LicensedPackage('Public iPerf3 Serverlist')
+  ..licenses.add(
+    const PackageLicense(
+      LicenseEntryWithLineBreaks([
+        'Public iPerf3 Serverlist',
+      ], publicServersLicense),
+      id: 'MIT',
+    ),
+  );
 
 class _PackageTile extends StatelessWidget {
   const _PackageTile({required this.package});

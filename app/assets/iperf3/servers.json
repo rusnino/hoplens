@@ -1,0 +1,2152 @@
+{
+ "source": "https://github.com/R0GGER/public-iperf3-servers",
+ "export": "https://export.iperf3serverlist.net/listed_iperf3_servers.json",
+ "license": "MIT License, Copyright (c) 2022 R0GGER",
+ "fetched": "2026-12-13",
+ "servers": [
+  {
+   "host": "102.130.68.171",
+   "ports": [
+    9210,
+    9240
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "AO",
+   "city": "Luanda",
+   "provider": "Paratus"
+  },
+  {
+   "host": "160.242.19.254",
+   "ports": [
+    9210,
+    9240
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "AO",
+   "city": "Luanda",
+   "provider": "Paratus"
+  },
+  {
+   "host": "105.235.237.2",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "GQ",
+   "city": "Bata",
+   "provider": "Guineanet"
+  },
+  {
+   "host": "gw1.malabo.guineanet.net",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "GQ",
+   "city": "Bata",
+   "provider": "Guine@net"
+  },
+  {
+   "host": "speed.mymanga.pro",
+   "ports": [
+    9202,
+    9240
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "KE",
+   "city": "Nairobi",
+   "provider": "Mymanga",
+   "gbps": "10"
+  },
+  {
+   "host": "197.227.12.18",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "MU",
+   "city": "Floreal",
+   "provider": "Mauritius Telecom",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtestfl.telecom.mu",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Africa",
+   "country": "MU",
+   "city": "Floreal",
+   "provider": "Mauritius Telecom"
+  },
+  {
+   "host": "speedtest-mweb-cpt.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Cape Town",
+   "provider": "Mweb"
+  },
+  {
+   "host": "speedtest-ntt-cpt.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Cape Town",
+   "provider": "NTT DATA"
+  },
+  {
+   "host": "speedtest-wa-cpt.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Cape Town",
+   "provider": "Webafrica Networks"
+  },
+  {
+   "host": "speedtest-mweb-dbn.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Durban",
+   "provider": "Mweb"
+  },
+  {
+   "host": "speedtest-ntt-dbn.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Durban",
+   "provider": "NTT DATA"
+  },
+  {
+   "host": "speedtest-wa-dbn.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Durban",
+   "provider": "Webafrica Networks"
+  },
+  {
+   "host": "speedtest-mweb-jhb.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Johannesburg",
+   "provider": "Mweb"
+  },
+  {
+   "host": "speedtest-ntt-jhb.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Johannesburg",
+   "provider": "NTT DATA"
+  },
+  {
+   "host": "speedtest-wa-jhb.as20011.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Africa",
+   "country": "ZA",
+   "city": "Johannesburg",
+   "provider": "Webafrica Networks"
+  },
+  {
+   "host": "189.25.101.151",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "AE",
+   "city": "Dubai",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "189.25.97.217",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "AE",
+   "city": "Dubai",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.ultel.net",
+   "ports": [
+    5201,
+    5208
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "AZ",
+   "city": "Baku",
+   "provider": "ULTEL",
+   "gbps": "1"
+  },
+  {
+   "host": "speedtest.uninet.az",
+   "ports": [
+    5201,
+    5208
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "AZ",
+   "city": "Baku",
+   "provider": "CityNet",
+   "gbps": "1"
+  },
+  {
+   "host": "116.169.118.91",
+   "ports": [
+    5201,
+    5220
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "CN",
+   "city": "Chengdu",
+   "provider": "China Telecom"
+  },
+  {
+   "host": "59.56.22.40",
+   "ports": [
+    5201,
+    5220
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "CN",
+   "city": "Fuzhou",
+   "provider": "China Telecom"
+  },
+  {
+   "host": "114.230.93.99",
+   "ports": [
+    5201,
+    5220
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "CN",
+   "city": "Nanjing",
+   "provider": "China Telecom"
+  },
+  {
+   "host": "122.228.230.122",
+   "ports": [
+    5201,
+    5220
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "CN",
+   "city": "Ningbo",
+   "provider": "China Telecom"
+  },
+  {
+   "host": "123.53.44.221",
+   "ports": [
+    5201,
+    5220
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "CN",
+   "city": "Zhengzhou",
+   "provider": "China Telecom"
+  },
+  {
+   "host": "lg-hkg.fdcservers.net",
+   "ports": [
+    5201,
+    5202
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "HK",
+   "city": "Hong Kong",
+   "provider": "fdcservers.net",
+   "gbps": "2"
+  },
+  {
+   "host": "speedtest.hkg12.hk.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "HK",
+   "city": "Hong Kong",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.tangerang2.myrepublic.net.id",
+   "ports": [
+    9205,
+    9240
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "ID",
+   "city": "Kediri",
+   "provider": "MyRepublic"
+  },
+  {
+   "host": "69.48.236.198",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "IN",
+   "city": "Pune",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.tyo11.jp.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "JP",
+   "city": "Tokyo",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "coverage1.mobicom.mn",
+   "ports": [
+    5201,
+    5202
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "MN",
+   "city": "Ulaanbaatar",
+   "provider": "Mobicom"
+  },
+  {
+   "host": "176.23.128.102",
+   "ports": [
+    30002,
+    30009
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "SG",
+   "city": "Singapore",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "sgp.proof.ovh.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "SG",
+   "city": "Singapore",
+   "provider": "OVH",
+   "gbps": "1"
+  },
+  {
+   "host": "speedtest.sin1.sg.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "SG",
+   "city": "Singapore",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "iperf.pendc.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "TR",
+   "city": "Bursa",
+   "provider": "PENDC",
+   "gbps": "10"
+  },
+  {
+   "host": "69.48.237.66",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "TR",
+   "city": "Istanbul",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "189.25.98.63",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Asia",
+   "country": "TW",
+   "city": "Taipei",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.uztelecom.uz",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "UZ",
+   "city": "Tashkent",
+   "provider": "UZ Telecom",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest2.uztelecom.uz",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Asia",
+   "country": "UZ",
+   "city": "Tashkent",
+   "provider": "UZTELECOM",
+   "gbps": "10"
+  },
+  {
+   "host": "194.208.89.3",
+   "ports": [
+    5200,
+    5202
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "AT",
+   "city": "Schruns",
+   "provider": "Montafonerbahn",
+   "gbps": "10"
+  },
+  {
+   "host": "iperf3-vie-at.alwyzon.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "AT",
+   "city": "Vienna",
+   "provider": "Alwyzon",
+   "gbps": "2x100"
+  },
+  {
+   "host": "185.3.160.57",
+   "ports": [
+    5201,
+    5240
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "BE",
+   "city": "Liège",
+   "provider": "VOO"
+  },
+  {
+   "host": "speedtest.init7.net",
+   "ports": [
+    5201,
+    5204
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "CH",
+   "city": "Winterthur",
+   "provider": "Init7",
+   "gbps": "20"
+  },
+  {
+   "host": "speedtest.iway.ch",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "CH",
+   "city": "Zürich",
+   "provider": "iWay",
+   "gbps": "10"
+  },
+  {
+   "host": "t5.cscs.ch",
+   "ports": [
+    5201,
+    5203
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "CH",
+   "city": "Zürich",
+   "provider": "CSCS",
+   "gbps": "100"
+  },
+  {
+   "host": "a110.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Berlin",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "a209.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Berlin",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "a208.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Düsseldorf",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "a205.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "a210.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "fra.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-desrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.fra1.de.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.ip-projects.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "IP Projects",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.level66.services",
+   "ports": [
+    5201,
+    5205
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Frankfurt",
+   "provider": "level66.network",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.wtnet.de",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Norderstedt",
+   "provider": "wilhelm.tel",
+   "gbps": "40"
+  },
+  {
+   "host": "a400.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Wolfsburg",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DE",
+   "city": "Wolfsburg",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "speedtest.hiper.dk",
+   "ports": [
+    5201,
+    5205
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "DK",
+   "city": "Copenhagen",
+   "provider": "Hiper"
+  },
+  {
+   "host": "bwtest.linxtelecom.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "EE",
+   "city": "Tallinn",
+   "provider": "CITIC",
+   "gbps": "1"
+  },
+  {
+   "host": "148.230.45.213",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "ES",
+   "city": "Madrid",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-essrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "ES",
+   "city": "Madrid",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-fisrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "FI",
+   "city": "Helsinki",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.milkywan.fr",
+   "ports": [
+    9200,
+    9240
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Croissy-Beaubourg",
+   "provider": "MilkyWan",
+   "gbps": "40"
+  },
+  {
+   "host": "perf1.moji1.sapi.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Nanterre",
+   "provider": "Sapinet",
+   "gbps": "40"
+  },
+  {
+   "host": "96.45.42.156",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Paris",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "iperf.online.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Paris",
+   "provider": "Scaleway",
+   "gbps": "100"
+  },
+  {
+   "host": "iperf3.moji.fr",
+   "ports": [
+    5200,
+    5240
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Paris",
+   "provider": "moji",
+   "gbps": "100"
+  },
+  {
+   "host": "ping-90ms.online.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Paris",
+   "provider": "Scaleway",
+   "gbps": "100"
+  },
+  {
+   "host": "spd-frsrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Paris",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "ping.online.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "FR",
+   "city": "Vitry-sur-Seine",
+   "provider": "Scaleway",
+   "gbps": "100"
+  },
+  {
+   "host": "iperf.as42831.net",
+   "ports": [
+    5300,
+    5400
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "London",
+   "provider": "UK Servers"
+  },
+  {
+   "host": "lon.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "London",
+   "provider": "Cloudvider",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-uksrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "London",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.lon1.uk.leaseweb.net",
+   "ports": [
+    5202,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "London",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.lon12.uk.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "London",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest2.lightningfibre.net.uk",
+   "ports": [
+    4000,
+    4007
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "London",
+   "provider": "Lightning Fibre",
+   "gbps": "10"
+  },
+  {
+   "host": "man.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "GB",
+   "city": "Manchester",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-icsrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "IS",
+   "city": "Reykjavik",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "it1.speedtest.aruba.it",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "IT",
+   "city": "Arezzo",
+   "provider": "Aruba.it"
+  },
+  {
+   "host": "185.152.46.33",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "IT",
+   "city": "Milan",
+   "provider": "Dimensione",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-itsrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "IT",
+   "city": "Milan",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "217.61.40.96",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "IT",
+   "city": "Ponte San Pietro",
+   "provider": "Aruba.it"
+  },
+  {
+   "host": "195.32.110.29",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "IT",
+   "city": "Roma",
+   "provider": "Dimensione",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtestlondon.telecom.mu",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "MU",
+   "city": "London",
+   "provider": "Mauritius Telecom"
+  },
+  {
+   "host": "a204.speedtest.wobcom.de",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "WOBCOM",
+   "gbps": "2x25"
+  },
+  {
+   "host": "ams.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "iperf-ams-nl.eranium.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "Eranium",
+   "gbps": "100"
+  },
+  {
+   "host": "ping-ams1.online.net",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "Scaleway",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-nlsrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.ams1.nl.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.ams2.nl.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.netone.nl",
+   "ports": [
+    5201,
+    5201
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Amsterdam",
+   "provider": "NetOne",
+   "gbps": "10"
+  },
+  {
+   "host": "nl.speed.vps1.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Dronten",
+   "provider": "vps1"
+  },
+  {
+   "host": "iperf1.surfwireless.nl",
+   "ports": [
+    5201,
+    5220
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Lelystad",
+   "provider": "SURFnet"
+  },
+  {
+   "host": "iperf.worldstream.nl",
+   "ports": [
+    5201,
+    5205
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "NL",
+   "city": "Naaldwijk",
+   "provider": "Worldstream",
+   "gbps": "10"
+  },
+  {
+   "host": "speedsrv.multinet24.pl",
+   "ports": [
+    5301,
+    5310
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "PL",
+   "city": "Debica",
+   "provider": "Multinet24",
+   "gbps": "1"
+  },
+  {
+   "host": "spd-plsrv.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "PL",
+   "city": "Warsaw",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "lg.serverscamp.com",
+   "ports": [
+    5201,
+    5205
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "RO",
+   "city": "Bucharest",
+   "provider": "SERVERSCAM",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest1.sox.rs",
+   "ports": [
+    9206,
+    9240
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "RS",
+   "city": "Belgrade",
+   "provider": "SOX",
+   "gbps": "50"
+  },
+  {
+   "host": "iperf.fegis.nu",
+   "ports": [
+    5201,
+    5207
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "SE",
+   "city": "Alvsjo",
+   "provider": "Hostup",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.kamel.network",
+   "ports": [
+    5201,
+    5205
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "SE",
+   "city": "Kista",
+   "provider": "Kamel Networks",
+   "gbps": "1"
+  },
+  {
+   "host": "spd-tr.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "TR",
+   "city": "Istanbul",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "speed.cosmonova.net",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Europe",
+   "country": "UA",
+   "city": "Kyiv",
+   "provider": "Cosmonova",
+   "gbps": "40"
+  },
+  {
+   "host": "iperf.westnet.com.ua",
+   "ports": [
+    5201,
+    5203
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Europe",
+   "country": "UA",
+   "city": "Lutsk",
+   "provider": "WestNet",
+   "gbps": "1"
+  },
+  {
+   "host": "148.230.60.200",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "Latin America",
+   "country": "BR",
+   "city": "Sao Paulo",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "sp11.wom.cl",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Latin America",
+   "country": "CL",
+   "city": "Antofagasta",
+   "provider": "WOM Chile",
+   "gbps": "40"
+  },
+  {
+   "host": "sp13.wom.cl",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Latin America",
+   "country": "CL",
+   "city": "Concepción",
+   "provider": "WOM Chile",
+   "gbps": "40"
+  },
+  {
+   "host": "speedtest-mqui.grupogtd.com",
+   "ports": [
+    5202,
+    5205
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Latin America",
+   "country": "CL",
+   "city": "Quilicura",
+   "provider": "Grupo GTD",
+   "gbps": "20"
+  },
+  {
+   "host": "speedtest.masnet.ec",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Latin America",
+   "country": "EC",
+   "city": "Portoviejo",
+   "provider": "MásNet",
+   "gbps": "1"
+  },
+  {
+   "host": "speedtest1.flowjamaica.com",
+   "ports": [
+    5506,
+    5520
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Latin America",
+   "country": "JM",
+   "city": "Portmore",
+   "provider": "Flow",
+   "gbps": "1"
+  },
+  {
+   "host": "speedtest1.cwpanama.net",
+   "ports": [
+    5505,
+    5509
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Latin America",
+   "country": "PA",
+   "city": "Colón",
+   "provider": "CW Panama",
+   "gbps": "1"
+  },
+  {
+   "host": "speedtest6.cwpanama.net",
+   "ports": [
+    5505,
+    5509
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Latin America",
+   "country": "PA",
+   "city": "Panamá",
+   "provider": "CW Panama",
+   "gbps": "1"
+  },
+  {
+   "host": "ookla-prod.digo.net.pe",
+   "ports": [
+    5201,
+    5208
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Latin America",
+   "country": "PE",
+   "city": "Arequipa",
+   "provider": "Digo Telecom",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.goco.ca",
+   "ports": [
+    9205,
+    9240
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "North America",
+   "country": "CA",
+   "city": "Montreal",
+   "provider": "TELUS",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.mtl2.ca.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "CA",
+   "city": "Montreal",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "204.155.243.172",
+   "ports": [
+    30002,
+    30009
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "North America",
+   "country": "CA",
+   "city": "Toronto",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "yyc-speedtest.xplore.ca",
+   "ports": [
+    8070,
+    8099
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "CA",
+   "city": "Woodstock",
+   "provider": "Xplore"
+  },
+  {
+   "host": "ash.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Ashburn",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "atl.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Atlanta",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "chi.speedtest.clouvider.net",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Chicago",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.chi11.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Chicago",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "dal.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Dallas",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "dfw.speedtest.is.cc",
+   "ports": [
+    5203,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "North America",
+   "country": "US",
+   "city": "Dallas",
+   "provider": "InterServer.net",
+   "gbps": "100"
+  },
+  {
+   "host": "speedtest.dal13.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Dallas",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.nocix.net",
+   "ports": [
+    5201,
+    5205
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Kansas City",
+   "provider": "NOCIX",
+   "gbps": "200"
+  },
+  {
+   "host": "la.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Los Angeles",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.lax12.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Los Angeles",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.mia11.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Miami",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "spd-uswb.hostkey.com",
+   "ports": [
+    5201,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "North America",
+   "country": "US",
+   "city": "New York",
+   "provider": "HOSTKEY",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.nyc1.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "New York City",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "phx.speedtest.clouvider.net",
+   "ports": [
+    5200,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Phoenix",
+   "provider": "Clouvider",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.phx1.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Phoenix",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "209.40.123.215",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "North America",
+   "country": "US",
+   "city": "Plano",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.xmission.com",
+   "ports": [
+    5202,
+    5209
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Salt Lake",
+   "provider": "XMISSION"
+  },
+  {
+   "host": "speedtest.sfo12.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "San Francisco",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "148.230.59.38",
+   "ports": [
+    30002,
+    30009
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": false,
+   "continent": "North America",
+   "country": "US",
+   "city": "San Jose",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.sea11.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Seattle",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.wdc2.us.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "North America",
+   "country": "US",
+   "city": "Washington",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "speedtest.syd12.au.leaseweb.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Oceania",
+   "country": "AU",
+   "city": "Sydney",
+   "provider": "LeaseWeb",
+   "gbps": "10"
+  },
+  {
+   "host": "syd.proof.ovh.net",
+   "ports": [
+    5201,
+    5210
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": true,
+   "continent": "Oceania",
+   "country": "AU",
+   "city": "Sydney",
+   "provider": "OVH",
+   "gbps": "1"
+  },
+  {
+   "host": "speedtest.lagoon.nc",
+   "ports": [
+    5202,
+    5210
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Oceania",
+   "country": "NC",
+   "city": "Noumea",
+   "provider": "Lagoon",
+   "gbps": "10"
+  },
+  {
+   "host": "72.1.86.46",
+   "ports": [
+    30001,
+    30009
+   ],
+   "reverse": true,
+   "udp": true,
+   "ipv6": false,
+   "continent": "Oceania",
+   "country": "NZ",
+   "city": "Auckland",
+   "provider": "FortiSASE",
+   "gbps": "10"
+  },
+  {
+   "host": "akl.linetest.nz",
+   "ports": [
+    5301,
+    5309
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Oceania",
+   "country": "NZ",
+   "city": "Auckland",
+   "provider": "2Degrees",
+   "gbps": "10"
+  },
+  {
+   "host": "chch.linetest.nz",
+   "ports": [
+    5301,
+    5309
+   ],
+   "reverse": true,
+   "udp": false,
+   "ipv6": true,
+   "continent": "Oceania",
+   "country": "NZ",
+   "city": "Christchurch",
+   "provider": "2Degrees",
+   "gbps": "10"
+  }
+ ]
+}

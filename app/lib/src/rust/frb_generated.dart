@@ -92,7 +92,9 @@ abstract class RustLibApi extends BaseApi {
   });
 
   BandwidthSession crateApiBandwidthBandwidthSessionNew({
+    required BwServer kind,
     required String server,
+    required List<int> extraPorts,
     required BwProtocol protocol,
     required BwDirection direction,
     required int streams,
@@ -249,7 +251,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @override
   BandwidthSession crateApiBandwidthBandwidthSessionNew({
+    required BwServer kind,
     required String server,
+    required List<int> extraPorts,
     required BwProtocol protocol,
     required BwDirection direction,
     required int streams,
@@ -261,7 +265,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bw_server(kind, serializer);
           sse_encode_String(server, serializer);
+          sse_encode_list_prim_u_16_loose(extraPorts, serializer);
           sse_encode_bw_protocol(protocol, serializer);
           sse_encode_bw_direction(direction, serializer);
           sse_encode_u_8(streams, serializer);
@@ -277,7 +283,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         ),
         constMeta: kCrateApiBandwidthBandwidthSessionNewConstMeta,
         argValues: [
+          kind,
           server,
+          extraPorts,
           protocol,
           direction,
           streams,
@@ -294,7 +302,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "BandwidthSession_new",
         argNames: [
+          "kind",
           "server",
+          "extraPorts",
           "protocol",
           "direction",
           "streams",
@@ -1337,6 +1347,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BwServer dco_decode_bw_server(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return BwServer.values[raw as int];
+  }
+
+  @protected
   BwSummary dco_decode_bw_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2214,6 +2230,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return BwProtocol.values[inner];
+  }
+
+  @protected
+  BwServer sse_decode_bw_server(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return BwServer.values[inner];
   }
 
   @protected
@@ -3329,6 +3352,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void sse_encode_bw_protocol(BwProtocol self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_bw_server(BwServer self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
   }

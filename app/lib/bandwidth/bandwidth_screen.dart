@@ -7,19 +7,28 @@ import 'package:material_ui/material_ui.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
+import 'public_server_picker.dart';
+import 'public_servers.dart';
 
-/// Throughput test against a self-hosted xfr server (TCP / UDP / QUIC).
+/// Throughput test against a self-hosted xfr server (TCP / UDP / QUIC) or an
+/// iperf3 server, such as one of the bundled public ones (TCP / UDP).
 class BandwidthScreen extends StatefulWidget {
   const BandwidthScreen({
     super.key,
     required this.engine,
     this.initialServer = '',
+    this.initialKind = BwServer.xfr,
     this.initialSamples,
     this.initialResult,
+    this.loadServers = loadPublicServers,
   });
 
   final NetEngine engine;
   final String initialServer;
+  final BwServer initialKind;
+
+  /// The public iperf3 servers (the bundled snapshot).
+  final Future<PublicServerList> Function() loadServers;
 
   /// Pre-filled state (used for screenshots).
   final List<BwProgress>? initialSamples;
@@ -34,6 +43,10 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
   final _bitrate = TextEditingController(text: '100');
   final _psk = TextEditingController();
 
+  late BwServer _kind = widget.initialKind;
+
+  /// The public server picked, while the field still holds its address.
+  PublicServer? _picked;
   BwProtocol _protocol = BwProtocol.tcp;
   BwDirection _direction = BwDirection.download;
   int _streams = 1;
@@ -46,6 +59,48 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
   String? _error;
 
   bool get _running => _run != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _server.addListener(() {
+      if (_picked != null && _server.text != _picked!.address) {
+        setState(() => _picked = null);
+      }
+    });
+  }
+
+  void _setKind(BwServer kind) => setState(() {
+    _kind = kind;
+    _picked = null;
+    if (kind == BwServer.iperf3 && _protocol == BwProtocol.quic) {
+      _protocol = BwProtocol.tcp;
+    }
+  });
+
+  Future<void> _pick() async {
+    final s = await pickPublicServer(context, load: widget.loadServers);
+    if (s == null || !mounted) return;
+    setState(() {
+      _kind = BwServer.iperf3;
+      _server.text = s.address;
+      _picked = s;
+      if (_protocol == BwProtocol.quic ||
+          (_protocol == BwProtocol.udp && !s.udp)) {
+        _protocol = BwProtocol.tcp;
+      }
+      if (!s.reverse) _direction = BwDirection.upload;
+    });
+  }
+
+  /// The port of "host:port" or "[v6]:port"; 5201 when none is given.
+  static int _serverPort(String server) {
+    final s = server.trim();
+    final m =
+        RegExp(r'^\[[^\]]+\]:(\d+)$').firstMatch(s) ??
+        RegExp(r'^[^:]+:(\d+)$').firstMatch(s);
+    return int.tryParse(m?.group(1) ?? '') ?? 5201;
+  }
 
   @override
   void dispose() {
@@ -71,11 +126,19 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
 
   Future<void> _start() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final kind = _kind;
+    var server = _server.text;
     // A server on the local network: explain iOS's Local Network alert first.
     try {
       final ip = await widget.engine.resolve(_serverHost(_server.text));
       if (!mounted) return;
       await explainLocalNetworkOnce(context, ip);
+      // iperf3: connect to the address found, which on an IPv6-only network
+      // is the NAT64 form of an IPv4 server.
+      if (kind == BwServer.iperf3) {
+        final port = _serverPort(_server.text);
+        server = ip.contains(':') ? '[$ip]:$port' : '$ip:$port';
+      }
     } catch (_) {
       // The test itself reports an unknown host.
     }
@@ -83,7 +146,9 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
     final BandwidthRun run;
     try {
       run = widget.engine.startBandwidth(
-        server: _server.text,
+        kind: kind,
+        server: server,
+        extraPorts: _picked?.extraPorts ?? const [],
         protocol: _protocol,
         direction: _direction,
         streams: _streams,
@@ -91,7 +156,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
         bitrateMbps: _protocol == BwProtocol.udp
             ? int.tryParse(_bitrate.text.trim())
             : null,
-        psk: _psk.text.isEmpty ? null : _psk.text,
+        psk: kind == BwServer.xfr && _psk.text.isNotEmpty ? _psk.text : null,
       );
     } catch (e) {
       setState(() => _error = _explain(errorText(e)));
@@ -125,6 +190,27 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
   /// Plain-language hints for the errors people actually hit.
   String _explain(String e) {
     final l = e.toLowerCase();
+    if (_kind == BwServer.iperf3) {
+      if (l.contains('busy')) {
+        return '$e\n\nA public iperf3 server runs one test at a time. Try '
+            'again in a minute, or pick another server.';
+      }
+      if (l.contains('not an iperf3 server')) {
+        return '$e\n\nThe port answers, but not as iperf3. Is it an xfr '
+            'server? Then switch to xfr.';
+      }
+      if (l.contains('refused') ||
+          l.contains('did not answer') ||
+          l.contains('timed out')) {
+        return '$e\n\nIs an iperf3 server running there (`iperf3 -s`)? '
+            'Public servers go offline now and then: pick another one.';
+      }
+      if (l.contains('udp')) {
+        return '$e\n\nThe server or a firewall on the way lets TCP through '
+            'but not UDP. Try TCP.';
+      }
+      return e;
+    }
     if (l.contains('refused') ||
         l.contains('timed out') ||
         l.contains('timeout')) {
@@ -142,6 +228,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
   Widget build(BuildContext context) {
     final last = _samples.lastOrNull;
     final progress = (last?.elapsedMs ?? 0) / (_seconds * 1000);
+    final iperf3 = _kind == BwServer.iperf3;
 
     return AdaptivePage(
       title: 'Bandwidth',
@@ -160,21 +247,46 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
               onPressed: _start,
             ),
       children: [
+        AdaptiveSegmented<BwServer>(
+          segments: const {BwServer.xfr: 'xfr', BwServer.iperf3: 'iperf3'},
+          selected: _kind,
+          onChanged: _running ? null : _setKind,
+        ),
+        const SizedBox(height: 12),
         AdaptiveTextField(
           controller: _server,
           enabled: !_running,
-          label: 'xfr server',
-          hint: 'nas.lan or 192.168.1.10:5201',
+          label: iperf3 ? 'iperf3 server' : 'xfr server',
+          hint: iperf3
+              ? 'iperf.example.net or 192.168.1.10:5201'
+              : 'nas.lan or 192.168.1.10:5201',
         ),
+        if (iperf3)
+          AdaptiveSection(
+            children: [
+              AdaptiveTile(
+                icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),
+                title: 'Public servers',
+                subtitle: _picked == null
+                    ? 'Free iperf3 servers around the world'
+                    : [
+                        '${_picked!.flag} ${_picked!.city}',
+                        if (_picked!.provider.isNotEmpty) _picked!.provider,
+                        'ports ${_picked!.portLabel}',
+                      ].join(' · '),
+                onTap: _running ? null : _pick,
+              ),
+            ],
+          ),
         const SizedBox(height: 12),
         _Choice<BwProtocol>(
           label: 'Protocol',
           value: _protocol,
           enabled: !_running,
-          options: const {
+          options: {
             BwProtocol.tcp: 'TCP',
-            BwProtocol.udp: 'UDP',
-            BwProtocol.quic: 'QUIC',
+            if (_picked?.udp ?? true) BwProtocol.udp: 'UDP',
+            if (!iperf3) BwProtocol.quic: 'QUIC',
           },
           onChanged: (v) => setState(() => _protocol = v),
         ),
@@ -182,10 +294,10 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
           label: 'Direction',
           value: _direction,
           enabled: !_running,
-          options: const {
-            BwDirection.download: 'Download',
+          options: {
+            if (_picked?.reverse ?? true) BwDirection.download: 'Download',
             BwDirection.upload: 'Upload',
-            BwDirection.bidir: 'Both',
+            if (_picked?.reverse ?? true) BwDirection.bidir: 'Both',
           },
           onChanged: (v) => setState(() => _direction = v),
         ),
@@ -215,17 +327,30 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
               suffixText: 'Mbit/s',
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: AdaptiveTextField(
-            controller: _psk,
-            enabled: !_running,
-            obscureText: true,
-            keyboardType: TextInputType.visiblePassword,
-            textInputAction: TextInputAction.done,
-            label: 'Pre-shared key (optional)',
+        if (!iperf3)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: AdaptiveTextField(
+              controller: _psk,
+              enabled: !_running,
+              obscureText: true,
+              keyboardType: TextInputType.visiblePassword,
+              textInputAction: TextInputAction.done,
+              label: 'Pre-shared key (optional)',
+            ),
           ),
-        ),
+        if (_picked != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'Run by ${_picked!.provider.isEmpty ? 'others' : _picked!.provider}. '
+              'A test can move hundreds of megabytes; on mobile data that '
+              'counts against your plan.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         const SizedBox(height: 16),
         if (_error != null) ErrorNotice(_error!),
         if (_running || _samples.isNotEmpty || _result != null)
@@ -267,11 +392,17 @@ class _Choice<T extends Object> extends StatelessWidget {
             child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
           ),
           Expanded(
-            child: AdaptiveSegmented<T>(
-              segments: options,
-              selected: value,
-              onChanged: enabled ? onChanged : null,
-            ),
+            // One choice (the server offers nothing else): just say which.
+            child: options.length < 2
+                ? Text(
+                    '${options.values.firstOrNull ?? ''} only',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  )
+                : AdaptiveSegmented<T>(
+                    segments: options,
+                    selected: value,
+                    onChanged: enabled ? onChanged : null,
+                  ),
           ),
         ],
       ),

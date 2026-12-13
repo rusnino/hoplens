@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 13 December 2026 (updated for v0.8)_
+_Effective: 13 December 2026 (updated for v0.9)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -31,7 +31,8 @@ and handles it under its own privacy policy:
 | LAN scan | Every address of your local subnet (at most 254 around your device) receives ICMP Echo Requests and TCP connection attempts to a few common ports (22, 53, 80, 443, 445, 554, 631, 3389, 7000, 8008, 8080, 8123, 8291, 8728, 9100, 62078). Your device's normal resolver, usually your router, receives the addresses of the devices found, to look up their names. |
 | Port scan | The host you enter receives TCP connection attempts to the ports you choose (at most 4096, at most 250 per second). |
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
-| Bandwidth test | The xfr server you enter receives test traffic (TCP, UDP or QUIC) and, if you set one, your pre-shared key is used to authenticate. HopLens does not provide or contact any server of its own. |
+| Bandwidth test | The xfr or iperf3 server you enter or pick receives test traffic (TCP, UDP or QUIC) from your address. An iperf3 server also receives the app's name and version and the test's own figures (bytes, loss), as the iperf3 protocol exchanges results. With an xfr pre-shared key, the key is used to authenticate. |
+| Public iperf3 servers | Run by their providers (the app names the provider of each server), who handle test traffic under their own policies. The list is part of the app, taken from the Public iPerf3 Serverlist (iperf3serverlist.net); the app does not download it, and HopLens does not provide or contact any server of its own. |
 | Network info | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. A probe is also sent toward 1.1.1.1 (2606:4700:4700::1111 on IPv6-only networks) with a TTL of 1, which reaches only your first router. |
 
 These requests are made only when you open a tool or press Start / Scan /
@@ -42,7 +43,7 @@ Search; a scan never starts by itself.
 - Android: `INTERNET` — required to send the diagnostics above.
 - iOS: **Local Network** — iOS asks once before the app can reach devices on
   your local network (for example pinging your router, scanning your network
-  or testing against an xfr server at home). HopLens explains this just before iOS asks. Declining
+  or testing against a bandwidth server at home). HopLens explains this just before iOS asks. Declining
   only blocks local addresses; you can change it in Settings › Privacy &
   Security › Local Network.
 
