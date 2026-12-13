@@ -20,6 +20,12 @@ class FakeNetEngine implements NetEngine {
 
   @override
   Future<String> resolve(String host) async {
+    if (host.trim().endsWith('.invalid')) {
+      throw Exception(
+        'cannot resolve ${host.trim()}: failed to lookup address '
+        'information: Name or service not known',
+      );
+    }
     final ip = host == 'example.com' ? '93.184.215.14' : host;
     if (noIpv4 && !ip.contains(':')) return nat64(ip);
     return ip;
@@ -509,7 +515,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.11.0';
+  String get appVersion => '0.12.0';
 
   @override
   List<String> get dnsRecordTypes => const [

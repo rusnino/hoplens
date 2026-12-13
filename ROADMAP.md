@@ -19,6 +19,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.9 ✅ | Bandwidth against iperf3 servers — own iperf3 client (TCP / UDP, up / down / both, busy servers' other ports) and a bundled list of ~145 public iperf3 servers from iperf3serverlist.net, refreshed by the weekly task — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.10 ✅ | Share any result as mtr-style text, an image or a JSON file (Ping, Traceroute, Path monitor, port and LAN scans); the screen stays on while Ping, Monitor and bandwidth tests run; time in the background marked — [docs/sharing.md](docs/sharing.md) |
 | v0.11 ✅ | Recent and favourite targets on Overview: the last 10 targets opened, ☆ to keep one under the search field, swipe or long-press to remove; stored on the phone only — [docs/privacy.md](docs/privacy.md) |
+| v0.12 ✅ | Errors in plain words with what to try next (unknown host, no route, blocked DNS or WHOIS, refused connection, no ping on this phone), the original error kept as a detail — UX review §5.5 |
 
 ## Backlog
 
@@ -73,7 +74,6 @@ Play review if left undone. UX items come from the
       shipped in v0.11
 - [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
       pseudo-targets "router" and "my public IP" (§5.1)
-- [ ] Plain-language errors with a next step (§5.5)
 - [ ] Path verdict; mute loss on hops that only rate-limit ICMP
 - [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in
       thumb reach everywhere

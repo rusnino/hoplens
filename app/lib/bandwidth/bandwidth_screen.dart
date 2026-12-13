@@ -370,7 +370,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
             ),
           ),
         const SizedBox(height: 16),
-        if (_error != null) ErrorNotice(_error!),
+        if (_error != null) ErrorNotice(_error!, explain: false),
         if (_running || _samples.isNotEmpty || _result != null)
           _LiveCard(
             samples: _samples,

@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ui/adaptive.dart';
 import '../ui/links.dart';
+import 'explain.dart';
 
 /// Start of the message the Rust core returns for probes refused by iOS
 /// Local Network privacy (`app/rust/src/api/probe.rs`).
@@ -77,9 +78,13 @@ bool mayBeLocalNetworkDenied(String error) =>
 /// An error line; on iOS, when Local Network access may be off, with a hint
 /// and a button to this app's page in Settings.
 class ErrorNotice extends StatelessWidget {
-  const ErrorNotice(this.text, {super.key});
+  const ErrorNotice(this.text, {super.key, this.explain = true});
 
   final String text;
+
+  /// Word the error for people ([explainError]); off where the screen
+  /// already explains its own errors.
+  final bool explain;
 
   @override
   Widget build(BuildContext context) {
@@ -89,12 +94,32 @@ class ErrorNotice extends StatelessWidget {
         ? '\n\nIf this device is on your local network, Local Network access '
               'may be off for HopLens.'
         : '';
+    final e = explain ? explainError(text) : (message: text, next: null);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$text$hint', style: TextStyle(color: theme.colorScheme.error)),
+          Text(
+            '${e.message}$hint',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+          if (e.next != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(e.next!, style: theme.textTheme.bodyMedium),
+            ),
+          // The original error, for whoever needs the details.
+          if (e.message != text)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                text,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
           if (localNetwork)
             Align(
               alignment: Alignment.centerLeft,

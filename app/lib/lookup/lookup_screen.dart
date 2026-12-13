@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
 
@@ -191,8 +192,7 @@ class _LookupScreenState extends State<LookupScreen> {
             child: Center(child: AdaptiveSpinner(size: 24)),
           ),
         const SizedBox(height: 16),
-        if (_error != null)
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+        if (_error != null) ErrorNotice(_error!),
         if (_dns != null) _DnsResultView(result: _dns!),
         if (_asn != null) _AsnView(ip: _asnIp!, info: _asn!),
         if (_asnNone)

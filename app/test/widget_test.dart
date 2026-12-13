@@ -10,6 +10,7 @@ import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
+import 'package:hoplens/net/explain.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/share/share_report.dart';
@@ -164,7 +165,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.11.0'), findsOneWidget);
+    expect(find.text('Version 0.12.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -628,6 +629,17 @@ void main() {
     expect(find.text('Start'), findsOneWidget);
   }, variant: both);
 
+  testWidgets('an unknown host is explained, with what to try', (tester) async {
+    await openTool(tester, 'Ping');
+    await tester.enterText(field, 'no-such-host.invalid');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('This host name was not found.'), findsOneWidget);
+    expect(find.textContaining('Check the spelling'), findsOneWidget);
+    // The original error stays as a detail.
+    expect(find.textContaining('Name or service not known'), findsOneWidget);
+  }, variant: both);
+
   testWidgets('ping keeps the screen on while it runs', (tester) async {
     final calls = watchKeepAwake(tester);
     await openTool(tester, 'Ping');
@@ -671,7 +683,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.11.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.12.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -948,7 +960,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.11.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.12.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
@@ -1166,5 +1178,34 @@ void main() {
     ]);
     final width = ByteData.sublistView(png, 16, 20).getUint32(0);
     expect(width, 1200);
+  });
+
+  test('errors are explained in plain words', () {
+    expect(
+      explainError('1.1.1.1:53: no answer (timeout)').message,
+      'The DNS server did not answer.',
+    );
+    expect(
+      explainError('whois.iana.org:43: Connection refused (os error 111)')
+          .message,
+      'The WHOIS server did not answer.',
+    );
+    expect(
+      explainError('cannot send ICMP probes: Permission denied (os error 13)')
+          .message,
+      'This phone does not let apps send ping packets.',
+    );
+    expect(
+      explainError('cannot connect to 192.0.2.1: Connection refused').message,
+      'The host refused the connection.',
+    );
+    // Already worded for people, or unknown: unchanged and without a step.
+    const route =
+        'This network has no IPv4 route. Try a host name or an IPv6 address.';
+    expect(explainError(route), (message: route, next: null));
+    expect(explainError('something odd'), (
+      message: 'something odd',
+      next: null,
+    ));
   });
 }
