@@ -173,10 +173,9 @@ Play review if left undone. UX items come from the
       export compliance and France (ANSSI), Play trader status, developer
       verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets
-- [ ] `tag-release` starts the `release` build for the new tag (a tag pushed
-      with the workflow token triggers nothing, but `workflow_dispatch` does),
-      so the signed APK is attached without a manual run —
-      [docs/release.md](docs/release.md)
+- [x] `tag-release` starts the `release` build for a new tag once the upload
+      key is in the secrets, so the signed APK is attached without a manual
+      run — [docs/release.md](docs/release.md)
 - [ ] Test the release build on a physical Android phone and iPhone: device
       tests plus the manual checks in [docs/testing.md](docs/testing.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature

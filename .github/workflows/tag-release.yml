@@ -27,7 +27,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write # start the release build for a new tag
 
 # The three CI workflows finish at different times; handle them one by one.
 concurrency:
@@ -50,4 +50,6 @@ jobs:
           REQUIRE_CI: ${{ github.event_name == 'workflow_run' && '1' || '' }}
           PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.prerelease) || 'true' }}
           INPUT_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.commit }}
+          # Only whether the secret exists; the key itself stays in release.yml.
+          HAS_UPLOAD_KEY: ${{ secrets.HOPLENS_KEYSTORE_BASE64 != '' }}
         run: .github/scripts/tag-release.sh "$INPUT_COMMIT"

@@ -29,8 +29,11 @@ gh workflow run tag-release -R rusnino/hoplens -f prerelease=false
 ```
 
 Re-running for an existing tag only refreshes the notes and flags. A tag
-pushed by a workflow does not start other workflows, so start the build
-yourself: `gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
+pushed by a workflow does not start other workflows, but a dispatch does:
+when it publishes a new release and the upload key is in the secrets,
+`tag-release` starts the `release` build for the tag, which attaches the
+signed APK. Without the key it skips that build (a notice in the run says
+so). To build by hand: `gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
 
 The workflow token (`GITHUB_TOKEN`) cannot create a tag on a commit whose
 `.github/workflows/` files exist on no branch any more — an older commit,
@@ -88,8 +91,9 @@ gh secret set HOPLENS_KEY_PASSWORD -R rusnino/hoplens        # prompts
 
 - Manually: `gh workflow run release -R rusnino/hoplens`, or Actions →
   release → Run workflow.
-- From a tag (see Versions above) — with the upload key configured, the signed
-  APK is attached to the tag's GitHub Release.
+- For every new version, automatically once the upload key is configured:
+  `tag-release` starts this build for the new tag and the signed APK is
+  attached to its GitHub Release.
 
 The run uploads `hoplens-<version>-<build>.aab` (for Play) and `.apk` (for
 direct install). Without the secrets the files end in `-debugsigned`: they

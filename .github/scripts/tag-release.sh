@@ -74,9 +74,23 @@ newest=$(git tag -l 'v*' --sort=-v:refname | head -1)
 latest=$([ "$newest" = "$tag" ] && echo true || echo false)
 pre=$([ "${PRERELEASE:-true}" = true ] && echo --prerelease || echo --prerelease=false)
 
+new_release=false
 if gh release view "$tag" >/dev/null 2>&1; then
   gh release edit "$tag" --title "HopLens $version" --notes "$body" "$pre" --latest="$latest"
 else
   gh release create "$tag" --verify-tag --title "HopLens $version" --notes "$body" "$pre" --latest="$latest"
+  new_release=true
 fi
 echo "Released $tag at ${commit:0:7}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+# A tag pushed with the workflow token starts no workflow, but a dispatch
+# does: build the signed APK for the new release (release.yml attaches it).
+# Without the upload key the build would be debug-signed and attach nothing.
+if [ "$new_release" = true ]; then
+  if [ "${HAS_UPLOAD_KEY:-false}" = true ]; then
+    gh workflow run release.yml --ref "$tag"
+    echo "Started the release build for $tag" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  else
+    echo "::notice::No upload key in the secrets: no release build for $tag (docs/release.md)"
+  fi
+fi
