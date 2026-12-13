@@ -14,6 +14,7 @@ import 'package:hoplens/net/explain.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/share/share_report.dart';
+import 'package:hoplens/ui/adaptive.dart' show AdaptiveSection;
 import 'package:hoplens/ui/links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -165,7 +166,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.12.0'), findsOneWidget);
+    expect(find.text('Version 0.13.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -683,7 +684,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.12.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.13.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -960,7 +961,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.12.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.13.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
@@ -1073,6 +1074,50 @@ void main() {
     expect(run.kind, BwServer.iperf3);
     expect(run.server, 'iperf3-vie-at.alwyzon.net:5201');
     expect(run.extraPorts, [for (var p = 5202; p <= 5210; p++) p]);
+  }, variant: both);
+
+  testWidgets('bandwidth: the nearest public servers by ping', (tester) async {
+    await tester.runAsync(loadPublicServers);
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Bandwidth', engine: engine);
+    await tester.tap(find.text('iperf3'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Public servers'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('One ping to each listed server'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Find the nearest'));
+    await tester.pumpAndSettle();
+    final list = await loadPublicServers();
+    expect(
+      find.textContaining(
+        '${list.servers.length} of ${list.servers.length} '
+        'servers answered',
+      ),
+      findsOneWidget,
+    );
+    // The five fastest, with their round-trip time; each also in its
+    // continent's list.
+    final nearest = find.ancestor(
+      of: find.text('Measure again'),
+      matching: find.byType(AdaptiveSection),
+    );
+    expect(
+      find.descendant(of: nearest, matching: find.textContaining(' ms')),
+      findsNWidgets(5),
+    );
+    final first = find
+        .descendant(of: nearest, matching: find.textContaining(' · '))
+        .first;
+    final title = tester.widget<Text>(first).data!;
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    // Back on the bandwidth screen with that server picked.
+    expect(find.textContaining(title.split(' · ').first), findsOneWidget);
+    expect(find.textContaining('on mobile data'), findsOneWidget);
   }, variant: both);
 
   testWidgets('bandwidth: an IPv4 iperf3 server over NAT64, no UDP', (

@@ -20,6 +20,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.10 ✅ | Share any result as mtr-style text, an image or a JSON file (Ping, Traceroute, Path monitor, port and LAN scans); the screen stays on while Ping, Monitor and bandwidth tests run; time in the background marked — [docs/sharing.md](docs/sharing.md) |
 | v0.11 ✅ | Recent and favourite targets on Overview: the last 10 targets opened, ☆ to keep one under the search field, swipe or long-press to remove; stored on the phone only — [docs/privacy.md](docs/privacy.md) |
 | v0.12 ✅ | Errors in plain words with what to try next (unknown host, no route, blocked DNS or WHOIS, refused connection, no ping on this phone), the original error kept as a detail — UX review §5.5 |
+| v0.13 ✅ | Public iperf3 servers: Find the nearest — one ping to each listed server, the five fastest on top — [docs/bandwidth.md](docs/bandwidth.md) |
 
 ## Backlog
 
@@ -89,8 +90,6 @@ Play review if left undone. UX items come from the
 - [ ] Bandwidth: saved servers, PSK in Keychain / Keystore
 - [ ] Bandwidth: xfr server discovery over mDNS (`NWBrowser` on iOS,
       `MulticastLock` on Android) — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] Public iperf3 servers: suggest the nearest by latency (one TCP
-      connect each, a few at a time) — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Public iperf3 servers: refresh the list in the app between releases
       (its host would see the user's IP: update the privacy policy) —
       [docs/bandwidth.md](docs/bandwidth.md)

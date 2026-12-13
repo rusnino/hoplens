@@ -68,7 +68,10 @@ network.
   task runs it, so a changed list ships with the next patch release
   (`docs/dependencies.md`).
 - The picker groups servers by continent and searches city, country,
-  provider and host. Each entry shows its ports, link speed and what it
+  provider and host. **Find the nearest** pings every listed server once
+  (12 at a time, ICMP, so the iperf3 service itself is not touched) and
+  shows the five with the shortest round trip; servers that drop pings
+  are left out of that ranking but stay in the list. Each entry shows its ports, link speed and what it
   supports; options a server does not offer (UDP, download) are hidden
   after picking it.
 - The servers belong to their providers, who run them for free. A test
@@ -135,6 +138,6 @@ needed for any of these.
   server reports them (Linux servers do). Upload has none: the phone's own
   TCP counters are not read.
 - **Public servers**: the list is as fresh as the app; a server that went
-  away since then fails with "did not answer". Nearest servers are not
-  suggested — pick one near you or search for your country.
+  away since then fails with "did not answer". The nearest by ping is not
+  always the fastest for throughput.
 - Results are not saved yet.

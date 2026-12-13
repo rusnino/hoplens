@@ -93,7 +93,11 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
   });
 
   Future<void> _pick() async {
-    final s = await pickPublicServer(context, load: widget.loadServers);
+    final s = await pickPublicServer(
+      context,
+      engine: widget.engine,
+      load: widget.loadServers,
+    );
     if (s == null || !mounted) return;
     setState(() {
       _kind = BwServer.iperf3;

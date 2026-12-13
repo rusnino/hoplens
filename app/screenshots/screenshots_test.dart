@@ -263,7 +263,13 @@ void main() {
         await tester.pumpAndSettle();
       },
     ),
-    'public-servers': (_withEmoji(PublicServerPicker(load: servers)), null),
+    'public-servers': (
+      _withEmoji(PublicServerPicker(engine: engine, load: servers)),
+      (tester) async {
+        await tester.tap(find.text('Find the nearest'));
+        await tester.pumpAndSettle();
+      },
+    ),
     'share-sheet': (
       null,
       (tester) async {
