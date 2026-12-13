@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../net/path_verdict.dart';
 import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
+import '../ui/verdict_card.dart';
 
 /// Continuous per-hop latency and loss, PingPlotter-style. Each round probes
 /// every hop once (in parallel, in Rust); this screen only paces the rounds.
@@ -170,6 +172,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final snap = _snap;
+    final verdict = snap == null ? null : monitorVerdict(snap, _info);
     final hops = snap?.hops ?? const <MonitorHop>[];
     // One latency scale for all sparklines, so hops compare at a glance.
     final scaleMs = math.max(
@@ -215,6 +218,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
         const SizedBox(height: 12),
         if (_error != null) ErrorNotice(_error!),
         if (snap != null) _StatusLine(snap: snap, target: _target),
+        if (verdict != null) VerdictCard(verdict),
         for (final a in _away.reversed.take(3))
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
@@ -237,6 +241,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
             info: h.address == null ? null : _info[h.address!],
             isTarget: h.ttl == snap?.targetTtl,
             scaleMs: scaleMs,
+            limited: verdict?.of(h.ttl) == HopLoss.limited,
             gaps: [for (final a in _away) (snap?.rounds ?? 0) - awayMark(a)],
             onTap: h.address == null
                 ? null
@@ -317,9 +322,13 @@ class _HopRow extends StatelessWidget {
     required this.info,
     required this.isTarget,
     required this.scaleMs,
+    this.limited = false,
     this.gaps = const [],
     this.onTap,
   });
+
+  /// The hop's loss is only ICMP rate limiting (see [judgePath]).
+  final bool limited;
 
   final MonitorHop hop;
   final HopInfo? info;
@@ -335,7 +344,10 @@ class _HopRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final loss = hop.lossPct;
-    final lossColor = loss == 0
+    // A hop that never answers is not losing anything we send through it.
+    final silent = hop.received == 0;
+    final muted = limited || silent;
+    final lossColor = loss == 0 || muted
         ? scheme.onSurfaceVariant
         : loss < 10
         ? Colors.amber.shade800
@@ -415,11 +427,20 @@ class _HopRow extends StatelessWidget {
                         style: theme.textTheme.titleSmall,
                       ),
                       Text(
-                        '${loss.toStringAsFixed(loss == 0 || loss >= 10 ? 0 : 1)}% loss',
+                        silent
+                            ? 'silent'
+                            : '${loss.toStringAsFixed(loss == 0 || loss >= 10 ? 0 : 1)}% loss',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: lossColor,
                         ),
                       ),
+                      if (limited)
+                        Text(
+                          'ICMP limit',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -436,7 +457,9 @@ class _HopRow extends StatelessWidget {
                       scaleMs: scaleMs,
                       gaps: gaps,
                       bar: scheme.primary,
-                      lost: scheme.error,
+                      lost: muted
+                          ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
+                          : scheme.error,
                       gap: scheme.onSurfaceVariant,
                     ),
                   ),
@@ -523,6 +546,8 @@ Report monitorReport({
 }) {
   final hops = snap.hops;
   final targetHop = hops.where((h) => h.ttl == snap.targetTtl).firstOrNull;
+  final verdict = monitorVerdict(snap, info);
+  final judged = verdict.severity != Severity.measuring;
   return Report(
     tool: 'monitor',
     title: 'Path monitor',
@@ -532,6 +557,7 @@ Report monitorReport({
     facts: [
       if (address != null) ('Address', address),
       ('Rounds', '${snap.rounds}, every $intervalSec s'),
+      if (judged) ('Verdict', verdict.headline),
       (
         'Target',
         targetHop == null
@@ -595,6 +621,7 @@ Report monitorReport({
       ],
     ),
     notes: [
+      if (judged && verdict.detail != null) verdict.detail!,
       for (final e in snap.events.reversed.take(10))
         'Round ${e.round}: ${e.text}',
       for (final a in away) awayLine(a, unit: 'round'),
@@ -603,6 +630,7 @@ Report monitorReport({
       'address': address,
       'interval_s': intervalSec,
       'rounds': snap.rounds,
+      if (judged) 'verdict': verdict.toJson(),
       'hops': [
         for (final h in hops)
           {
@@ -633,3 +661,19 @@ Report monitorReport({
     },
   );
 }
+
+/// The verdict on a monitor session ([judgePath]).
+PathVerdict monitorVerdict(MonitorSnapshot snap, Map<String, HopInfo> info) =>
+    judgePath(
+      [
+        for (final h in snap.hops)
+          (ttl: h.ttl, sent: h.sent, lost: h.sent - h.received, avgMs: h.avgMs),
+      ],
+      targetTtl: snap.targetTtl,
+      name: (ttl) {
+        final ip = snap.hops.where((h) => h.ttl == ttl).firstOrNull?.address;
+        if (ip == null) return 'no reply';
+        final as = asCell(info[ip]).split(' ').first;
+        return as.isEmpty ? ip : '$ip, $as';
+      },
+    );

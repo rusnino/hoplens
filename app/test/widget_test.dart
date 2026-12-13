@@ -166,7 +166,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.13.0'), findsOneWidget);
+    expect(find.text('Version 0.14.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -684,7 +684,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.13.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.14.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -711,8 +711,12 @@ void main() {
     // Paris traceroute: one flow, so one router of the load-balanced pair.
     expect(find.text('198.51.100.17'), findsOneWidget);
     expect(find.text('198.51.100.21'), findsNothing);
-    expect(find.text('33% loss'), findsOneWidget);
+    // The target loses nothing, so that hop only rate-limits ICMP…
+    expect(find.text('33% · ICMP limit'), findsOneWidget);
     expect(find.text('Trace again'), findsOneWidget);
+    // …and the verdict says so.
+    expect(find.textContaining('No loss to the target'), findsOneWidget);
+    expect(find.textContaining('drops some replies'), findsOneWidget);
     // Hops are enriched with reverse DNS and origin AS.
     expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
     expect(find.text('AS64500 · EXAMPLE-TRANSIT'), findsOneWidget);
@@ -943,10 +947,13 @@ void main() {
     expect(find.textContaining('Round 6 · 7 hops'), findsOneWidget);
     expect(find.text('192.168.1.1'), findsOneWidget);
     expect(find.text('no reply'), findsOneWidget); // hop 3
-    expect(find.text('100% loss'), findsOneWidget);
-    expect(find.text('33% loss'), findsOneWidget); // hop 5: rounds 3 and 6 lost
+    expect(find.text('silent'), findsOneWidget); // never answers: not loss
     // ECMP hop 4: the other responder is shown as "+1".
     expect(find.textContaining('+1', findRichText: true), findsOneWidget);
+    // The target loses nothing, so hop 5's loss is ICMP rate limiting.
+    expect(find.textContaining('No loss to the target'), findsOneWidget);
+    await scrollTo(tester, find.text('33% loss')); // rounds 3 and 6 lost
+    expect(find.text('ICMP limit'), findsOneWidget);
 
     // Share → JSON file: the hop table plus the whole session.
     await shareAs(tester, 'JSON file');
@@ -961,7 +968,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.13.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.14.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

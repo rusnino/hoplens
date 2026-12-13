@@ -26,6 +26,35 @@ judge the path by the target's loss.
   round (load balancing shows up here too).
 - `path_length`: the target is now reached at a different hop count.
 
+## Verdict
+
+A card above the hops says what the numbers mean, read the way engineers
+read mtr (`app/lib/net/path_verdict.dart`, `judgePath`). The traceroute
+shows the same card when a single-path trace finishes.
+
+- **Loss counts only if it reaches the target.** A router that drops some
+  of its own ICMP replies while the hops after it lose nothing is rate
+  limiting what it sends to us, not dropping traffic through it: its loss
+  is shown in grey with "ICMP limit". A hop that never answers is "silent",
+  not lossy.
+- **Where loss starts**: the first hop from which every answering hop up to
+  the target loses at least half as much as the target. Earlier lossy hops
+  are rate limiting. Loss only at the target means the target itself, or
+  the last link.
+- **Severity**: under 1% at the target is noise (green), up to 5% a
+  warning, more a problem. Below 10 probes to the target (a traceroute
+  sends 3 per hop) loss is only a hint, and the card says to use the
+  monitor.
+- **Where the delay is added**: the latency floor from each hop onwards
+  (the lowest average from there to the target; a router slow to answer
+  ICMP cannot lower it). A step of at least 30 ms and 40% of the target's
+  latency is named — usually a long link.
+- **Target not answering**: the last hop that answers, and that a port scan
+  can still reach services behind an ICMP filter.
+
+Shared reports carry the verdict in their facts, notes and JSON
+(`verdict`: severity, headline, detail, rate-limited hops).
+
 ## Platform notes
 
 - Runs while the screen is open. iOS suspends apps in the background; an

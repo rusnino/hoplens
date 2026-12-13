@@ -3,11 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../net/path_verdict.dart';
 import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
+import '../ui/verdict_card.dart';
 
 /// What a trace follows through load balancers.
 enum TraceMode {
@@ -218,12 +220,43 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     };
   }
 
+  /// The verdict on a finished single-path trace ([judgePath]).
+  PathVerdict? _verdict() {
+    if (_mode == TraceMode.all || _phase != _Phase.done || _hops.isEmpty) {
+      return null;
+    }
+    return judgePath(
+      [
+        for (final h in _hops)
+          (
+            ttl: h.ttl,
+            sent: h.probes.length,
+            lost: h.probes.where((p) => p.rttMs == null).length,
+            avgMs: h.avgMs,
+          ),
+      ],
+      targetTtl: _hops.where((h) => h.isFinal).firstOrNull?.ttl,
+      name: (ttl) {
+        final ip = _hops
+            .where((h) => h.ttl == ttl)
+            .firstOrNull
+            ?.responders
+            .firstOrNull;
+        if (ip == null) return 'no reply';
+        final as = asCell(_info[ip]).split(' ').first;
+        return as.isEmpty ? ip : '$ip, $as';
+      },
+    );
+  }
+
   Report _report() {
     final all = _mode == TraceMode.all;
+    final verdict = _verdict();
     final facts = [
       if (_target != null) ('Address', _target!),
       ('Mode', _mode.label),
       ('Result', _status),
+      if (verdict != null) ('Verdict', verdict.headline),
     ];
     String probeKind(ProbeResult p) => switch (p.kind) {
       ProbeKind.echoReply => 'reply',
@@ -370,9 +403,11 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
             ],
         ],
       ),
+      notes: [if (verdict?.detail != null) verdict!.detail!],
       json: {
         'address': _target,
         'mode': 'single_path',
+        if (verdict != null) 'verdict': verdict.toJson(),
         'hops': [
           for (final h in _hops)
             {
@@ -410,6 +445,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   @override
   Widget build(BuildContext context) {
     final running = _phase == _Phase.running;
+    final verdict = _verdict();
     final embedded = EmbeddedPage.of(context);
 
     return AdaptivePage(
@@ -449,11 +485,13 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
         const SizedBox(height: 8),
         StatusLine(text: _status, busy: running),
         if (_error != null) ErrorNotice(_error!),
+        if (verdict != null) VerdictCard(verdict),
         if (_mode == TraceMode.single)
           for (final hop in _hops)
             _HopTile(
               hop: hop,
               info: _info,
+              limited: verdict?.of(hop.ttl) == HopLoss.limited,
               onTap: hop.responders.isEmpty
                   ? null
                   : () => _actions(
@@ -553,10 +591,18 @@ class _NoReply extends StatelessWidget {
 }
 
 class _HopTile extends StatelessWidget {
-  const _HopTile({required this.hop, required this.info, this.onTap});
+  const _HopTile({
+    required this.hop,
+    required this.info,
+    this.limited = false,
+    this.onTap,
+  });
 
   final TraceHop hop;
   final Map<String, HopInfo> info;
+
+  /// The hop's loss is only ICMP rate limiting (see [judgePath]).
+  final bool limited;
   final VoidCallback? onTap;
 
   @override
@@ -616,9 +662,11 @@ class _HopTile extends StatelessWidget {
                   ),
                   if (lossy)
                     Text(
-                      '${hop.lossPct.toStringAsFixed(0)}% loss',
+                      limited
+                          ? '${hop.lossPct.toStringAsFixed(0)}% · ICMP limit'
+                          : '${hop.lossPct.toStringAsFixed(0)}% loss',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.error,
+                        color: limited ? scheme.onSurfaceVariant : scheme.error,
                       ),
                     ),
                 ],

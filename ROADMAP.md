@@ -21,6 +21,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.11 ✅ | Recent and favourite targets on Overview: the last 10 targets opened, ☆ to keep one under the search field, swipe or long-press to remove; stored on the phone only — [docs/privacy.md](docs/privacy.md) |
 | v0.12 ✅ | Errors in plain words with what to try next (unknown host, no route, blocked DNS or WHOIS, refused connection, no ping on this phone), the original error kept as a detail — UX review §5.5 |
 | v0.13 ✅ | Public iperf3 servers: Find the nearest — one ping to each listed server, the five fastest on top — [docs/bandwidth.md](docs/bandwidth.md) |
+| v0.14 ✅ | Path verdict in Path monitor and Traceroute: loss counts only if it reaches the target, rate-limited and silent hops muted, where loss starts and where the delay is added — [docs/monitor.md](docs/monitor.md) |
 
 ## Backlog
 
@@ -75,7 +76,6 @@ Play review if left undone. UX items come from the
       shipped in v0.11
 - [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
       pseudo-targets "router" and "my public IP" (§5.1)
-- [ ] Path verdict; mute loss on hops that only rate-limit ICMP
 - [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in
       thumb reach everywhere
 - [ ] Network info: CGNAT / IPv6 verdict, friendly interface names, actions

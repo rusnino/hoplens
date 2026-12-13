@@ -1,0 +1,70 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../net/path_verdict.dart';
+import 'adaptive.dart';
+
+/// The path verdict above the hops: what the numbers mean in a sentence.
+class VerdictCard extends StatelessWidget {
+  const VerdictCard(this.verdict, {super.key});
+
+  final PathVerdict verdict;
+
+  @override
+  Widget build(BuildContext context) {
+    if (verdict.severity == Severity.measuring) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final apple = isApple(context);
+    final (IconData icon, Color color) = switch (verdict.severity) {
+      Severity.good => (
+        apple ? CupertinoIcons.check_mark_circled_solid : Icons.check_circle,
+        apple
+            ? CupertinoColors.systemGreen.resolveFrom(context)
+            : Colors.green.shade700,
+      ),
+      Severity.warning => (
+        apple ? CupertinoIcons.exclamationmark_triangle_fill : Icons.warning,
+        apple
+            ? CupertinoColors.systemOrange.resolveFrom(context)
+            : Colors.amber.shade800,
+      ),
+      _ => (
+        apple ? CupertinoIcons.exclamationmark_circle_fill : Icons.error,
+        apple
+            ? CupertinoColors.systemRed.resolveFrom(context)
+            : theme.colorScheme.error,
+      ),
+    };
+    return AdaptiveCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(verdict.headline, style: theme.textTheme.titleSmall),
+                  if (verdict.detail != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        verdict.detail!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
