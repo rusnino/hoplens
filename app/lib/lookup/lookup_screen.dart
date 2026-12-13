@@ -5,6 +5,7 @@ import 'dart:async';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'dns_settings.dart';
 
@@ -410,7 +411,7 @@ class _DnsResultView extends StatelessWidget {
     final ok = result.rcode == 'No Error';
     final meta = [
       'via ${result.server}',
-      '${result.elapsedMs.toStringAsFixed(result.elapsedMs < 10 ? 1 : 0)} ms',
+      msText(result.elapsedMs),
       if (result.viaTcp) 'TCP',
       result.rcode,
     ].join(' · ');

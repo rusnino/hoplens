@@ -26,6 +26,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.16 ✅ | Lookup: DNS server choice — Public, This network (works where public DNS is blocked), Custom; one-tap pivots A → AS, NS/MX/CNAME → A, AS → WHOIS — [docs/lookup.md](docs/lookup.md) |
 | v0.17 ✅ | Network info: connection verdict (NAT, carrier-grade NAT, IPv6) and friendly interface names; Overview names what you type and opens "router" / "my IP" — [docs/lookup.md](docs/lookup.md) |
 | v0.18 ✅ | Accessibility: every screen at 200 % text on an iPhone SE, charts and verdicts read out by VoiceOver / TalkBack, named icon buttons, 48 dp targets and AA contrast on Android, tested on both UIs — [docs/accessibility.md](docs/accessibility.md) |
+| v0.19 ✅ | Figures and charts: one precision rule and units on every number, tabular digits, loss coloured by threshold, Y axis with round values on latency and throughput charts, lost probes as × marks — [docs/ux/figures.md](docs/ux/figures.md) |
 
 ## Backlog
 
@@ -78,8 +79,9 @@ Play review if left undone. UX items come from the
 - [ ] History: the network each run was on (Wi-Fi or mobile, public AS),
       compare two runs of the same target; rename and reorder favourites
       (§4, §5.3) — [docs/sharing.md](docs/sharing.md)
-- [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in
-      thumb reach everywhere
+- [ ] Ping: fold the probe log into "Log (48)" under the chart, so the
+      summary and chart fill the screen (§5, Ping) —
+      [docs/ux/figures.md](docs/ux/figures.md)
 - [ ] Monitor: pause vs new session, time axis, shared / per-hop scale
 
 **Features**

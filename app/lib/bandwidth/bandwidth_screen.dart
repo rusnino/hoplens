@@ -9,6 +9,8 @@ import '../net/net_engine.dart';
 import '../history/history_store.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/chart_axis.dart';
+import '../ui/numbers.dart';
 import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
@@ -272,7 +274,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
               values: [for (final s in samples) s.mbps],
               line: theme.colorScheme.primary,
               grid: theme.colorScheme.outlineVariant,
-              label: theme.textTheme.bodySmall!,
+              label: chartLabelStyle(context),
             ),
           );
         },
@@ -568,9 +570,7 @@ class _Choice<T extends Object> extends StatelessWidget {
   }
 }
 
-String _mbps(double v) => v >= 1000
-    ? '${(v / 1000).toStringAsFixed(2)} Gbit/s'
-    : '${v.toStringAsFixed(v < 10 ? 1 : 0)} Mbit/s';
+String _mbps(double v) => mbpsText(v);
 
 String _bytes(int b) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -611,11 +611,9 @@ class _LiveCard extends StatelessWidget {
               result != null ? 'Average' : 'Now',
               style: theme.textTheme.labelLarge,
             ),
-            Text(
+            Figure(
               headline == null ? '…' : _mbps(headline),
-              style: theme.textTheme.displaySmall?.copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: theme.textTheme.displaySmall,
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -633,7 +631,8 @@ class _LiveCard extends StatelessWidget {
                     values: [for (final s in samples) s.mbps],
                     line: scheme.primary,
                     grid: scheme.outlineVariant,
-                    label: theme.textTheme.bodySmall!,
+                    label: chartLabelStyle(context),
+                    textScaler: chartTextScaler(context),
                   ),
                 ),
               ),
@@ -663,12 +662,10 @@ class _ResultCard extends StatelessWidget {
       if (r.recvMbps != null) ('Download', _mbps(r.recvMbps!)),
       ('Transferred', _bytes(r.bytes.toInt())),
       ('Duration', '${(r.durationMs / 1000).toStringAsFixed(1)} s'),
-      if (r.rttMs != null) ('RTT', '${r.rttMs!.toStringAsFixed(1)} ms'),
+      if (r.rttMs != null) ('RTT', msText(r.rttMs)),
       if (r.retransmits != null) ('Retransmits', '${r.retransmits}'),
-      if (r.udpLossPct != null)
-        ('UDP loss', '${r.udpLossPct!.toStringAsFixed(2)}%'),
-      if (r.udpJitterMs != null)
-        ('UDP jitter', '${r.udpJitterMs!.toStringAsFixed(2)} ms'),
+      if (r.udpLossPct != null) ('UDP loss', lossText(r.udpLossPct!)),
+      if (r.udpJitterMs != null) ('UDP jitter', msText(r.udpJitterMs)),
     ];
     return AdaptiveCard(
       margin: const EdgeInsets.only(top: 12),
@@ -684,12 +681,7 @@ class _ResultCard extends StatelessWidget {
                     Expanded(
                       child: Text(label, style: theme.textTheme.bodyMedium),
                     ),
-                    Text(
-                      value,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+                    Figure(value, style: theme.textTheme.titleSmall),
                   ],
                 ),
               ),
@@ -701,41 +693,41 @@ class _ResultCard extends StatelessWidget {
 }
 
 /// Throughput per interval as a line with a labelled max.
+/// Throughput over the test as a line, with a Y axis in Mbit/s (Gbit/s
+/// from 1000).
 class _ThroughputChart extends CustomPainter {
   _ThroughputChart({
     required this.values,
     required this.line,
     required this.grid,
     required this.label,
+    this.textScaler = TextScaler.noScaling,
   });
 
   final List<double> values;
   final Color line;
   final Color grid;
   final TextStyle label;
+  final TextScaler textScaler;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = Paint()
-      ..color = grid
-      ..strokeWidth = 1;
-    for (var i = 0; i <= 2; i++) {
-      final y = size.height * i / 2;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), g);
-    }
+    final top = niceCeiling(values.fold<double>(0, math.max) * 1.05);
+    final plot = paintYAxis(
+      canvas,
+      size,
+      top: top,
+      unit: 'Mbit/s',
+      style: label,
+      grid: grid,
+      textScaler: textScaler,
+    );
     if (values.isEmpty) return;
-    final top = math.max(1.0, values.reduce(math.max) * 1.15);
-    final tp = TextPainter(
-      text: TextSpan(text: _mbps(top), style: label),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, const Offset(2, 2));
-
     final n = math.max(values.length, 2);
     final path = Path();
     for (var i = 0; i < values.length; i++) {
-      final x = size.width * i / (n - 1);
-      final y = size.height * (1 - values[i] / top);
+      final x = plot.left + plot.width * i / (n - 1);
+      final y = plot.bottom - plot.height * (values[i] / top);
       i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
     }
     canvas.drawPath(

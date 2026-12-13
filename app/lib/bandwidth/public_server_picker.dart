@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'public_servers.dart';
 
@@ -129,8 +130,7 @@ class _PublicServerPickerState extends State<PublicServerPicker> {
             : '${_rtt.length} of $total servers answered the ping. Servers '
                   'that drop pings can still be fast: search for them.',
         children: [
-          for (final e in fastest)
-            _tile(e.key, latency: '${e.value.toStringAsFixed(0)} ms'),
+          for (final e in fastest) _tile(e.key, latency: msText(e.value)),
           if (!_measuring)
             AdaptiveTile(
               icon: const AdaptiveIcon(Icons.speed, CupertinoIcons.speedometer),
@@ -149,7 +149,7 @@ class _PublicServerPickerState extends State<PublicServerPicker> {
 
   String? _latency(PublicServer s) {
     final ms = _rtt[s];
-    return ms == null ? null : '${ms.toStringAsFixed(0)} ms';
+    return ms == null ? null : msText(ms);
   }
 
   @override

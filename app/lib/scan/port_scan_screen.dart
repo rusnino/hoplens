@@ -8,6 +8,7 @@ import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'scan_notice.dart';
 
@@ -298,12 +299,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
                       ? '${p.port}'
                       : '${p.port} · ${p.service}',
                   subtitle: p.banner,
-                  trailing: Text(
-                    '${p.rttMs.toStringAsFixed(p.rttMs < 10 ? 1 : 0)} ms',
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                  trailing: Figure(msText(p.rttMs)),
                   onTap: () => copyWithNotice(
                     context,
                     _hostPort(_target ?? _host.text.trim(), p.port),

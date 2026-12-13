@@ -8,7 +8,9 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/net/network_verdict.dart';
+import 'package:hoplens/net/figures.dart';
 import 'package:hoplens/net/target_kind.dart';
+import 'package:hoplens/ui/chart_axis.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
@@ -40,6 +42,10 @@ bool get apple => debugDefaultTargetPlatformOverride == TargetPlatform.iOS;
 
 /// Text input on both platforms (TextField and CupertinoTextField).
 final field = find.byType(EditableText);
+
+/// A [Figure] such as "27.5 ms": number and unit, joined by a no-break space.
+Finder figure(String text) =>
+    find.text(text.replaceFirst(' ', '\u00a0'), findRichText: true);
 
 Future<void> pumpApp(WidgetTester tester, FakeNetEngine engine) async {
   tester.view.physicalSize = const Size(1170, 2532);
@@ -174,7 +180,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.18.0'), findsOneWidget);
+    expect(find.text('Version 0.19.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -370,6 +376,39 @@ void main() {
     expect(find.text('203.0.113.77'), findsWidgets);
     expect(SavedTargets.instance.recent.first, '203.0.113.77');
   }, variant: both);
+
+  test('figures: one precision rule, units, nice axis tops', () {
+    expect(formatFigure(null), '—');
+    expect(formatFigure(0.354), '0.35');
+    expect(formatFigure(7.54), '7.5');
+    expect(formatFigure(27.5), '28');
+    expect(formatFigure(0), '0');
+    expect(axisNumber(0.5), '0.5');
+    expect(axisNumber(60), '60');
+    expect(axisNumber(0.75), '0.75');
+    expect(msText(null), '—'); // never "— ms"
+    expect(msText(12.4), '12 ms');
+    expect(lossText(0), '0%');
+    expect(lossText(0.04), '<0.1%');
+    expect(lossText(4.24), '4.2%');
+    expect(lossText(33.3), '33%');
+    expect(mbpsText(8.44), '8.4 Mbit/s');
+    expect(mbpsText(940.2), '940 Mbit/s');
+    expect(mbpsText(1250), '1.25 Gbit/s');
+    expect(splitUnit('27 ms'), ('27', 'ms'));
+    expect(splitUnit('4.2%'), ('4.2%', ''));
+    for (final (v, top) in [
+      (0.0, 1.0),
+      (0.7, 0.8),
+      (1.3, 1.5),
+      (43.7, 50.0),
+      (51.0, 60.0),
+      (180.0, 200.0),
+      (940.0, 1000.0),
+    ]) {
+      expect(niceCeiling(v), closeTo(top, 1e-9), reason: '$v');
+    }
+  });
 
   test('target kinds, links and AS numbers', () {
     ({TargetKind kind, String target}) c(String s) => classifyTarget(s);
@@ -683,7 +722,7 @@ void main() {
     expect(find.text('Stop'), findsOneWidget);
     expect(find.textContaining('reply from 93.184.215.14'), findsWidgets);
     expect(find.text('timeout'), findsOneWidget); // seq 4 is lost
-    expect(find.text('20.0%'), findsOneWidget); // 1 of 5 lost
+    expect(figure('20%'), findsOneWidget); // 1 of 5 lost
 
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
@@ -728,7 +767,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.18.0 · Ping · example.com'),
+      startsWith('HopLens 0.19.0 · Ping · example.com'),
     );
 
     await tester.tap(find.text('Run again'));
@@ -819,7 +858,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.18.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.19.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1291,7 +1330,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.18.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.19.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
@@ -1342,7 +1381,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pumpAndSettle();
     expect(find.text('Average'), findsOneWidget);
-    expect(find.text('856 Mbit/s'), findsOneWidget);
+    expect(figure('856 Mbit/s'), findsOneWidget);
     expect(find.text('Retransmits'), findsOneWidget);
     expect(find.text('Start test'), findsOneWidget);
 

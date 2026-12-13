@@ -9,6 +9,8 @@ import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/chart_axis.dart';
+import '../ui/numbers.dart';
 import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
@@ -231,6 +233,7 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
               lost: c.error,
               grid: c.outlineVariant,
               gap: c.onSurfaceVariant,
+              label: chartLabelStyle(context),
             ),
           );
         },
@@ -330,7 +333,7 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Latency, ms', style: theme.textTheme.labelLarge),
+                Text('Latency', style: theme.textTheme.labelLarge),
                 const SizedBox(height: 8),
                 SizedBox(
                   height: 120,
@@ -353,6 +356,8 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
                         lost: theme.colorScheme.error,
                         grid: theme.colorScheme.outlineVariant,
                         gap: theme.colorScheme.onSurfaceVariant,
+                        label: chartLabelStyle(context),
+                        textScaler: chartTextScaler(context),
                       ),
                     ),
                   ),
@@ -367,8 +372,6 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
     );
   }
 }
-
-String _ms(double? v) => v == null ? '—' : v.toStringAsFixed(v < 10 ? 2 : 1);
 
 class _AwayTile extends StatelessWidget {
   const _AwayTile(this.away);
@@ -402,15 +405,22 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cells = <(String, String)>[
-      ('Sent', '${summary.sent}'),
-      ('Loss', '${summary.lossPct.toStringAsFixed(1)}%'),
-      ('Min', _ms(summary.minMs)),
-      ('Avg', _ms(summary.avgMs)),
-      ('Max', _ms(summary.maxMs)),
-      ('StdDev', _ms(summary.stddevMs)),
-      ('Jitter', _ms(summary.jitterMs)),
-      ('p95', _ms(summary.p95Ms)),
+    // What matters first: delay, loss and jitter on the top row, the rest
+    // under it; every figure with its unit.
+    final sent = summary.sent > BigInt.zero;
+    final cells = <(String, String, Color?)>[
+      ('Avg', msText(summary.avgMs), null),
+      (
+        'Loss',
+        sent ? lossText(summary.lossPct) : '—',
+        lossColor(context, summary.lossPct),
+      ),
+      ('Jitter', msText(summary.jitterMs), null),
+      ('p95', msText(summary.p95Ms), null),
+      ('Min', msText(summary.minMs), null),
+      ('Max', msText(summary.maxMs), null),
+      ('StdDev', msText(summary.stddevMs), null),
+      ('Sent', '${summary.sent}', null),
     ];
     final theme = Theme.of(context);
     return AdaptiveCard(
@@ -419,21 +429,26 @@ class _SummaryCard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) => Wrap(
             children: [
-              for (final (label, value) in cells)
+              for (final (i, (label, value, color)) in cells.indexed)
                 SizedBox(
-                  width: box.maxWidth / 4,
+                  // Two columns at large text, so "27 ms" never breaks.
+                  width: box.maxWidth / (largeText(context) ? 2 : 4),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      children: [
-                        Text(
-                          value,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                    child: MergeSemantics(
+                      child: Column(
+                        children: [
+                          Figure(
+                            value,
+                            color: color,
+                            textAlign: TextAlign.center,
+                            style: i < 4
+                                ? theme.textTheme.titleLarge
+                                : theme.textTheme.titleSmall,
                           ),
-                        ),
-                        Text(label, style: theme.textTheme.bodySmall),
-                      ],
+                          Text(label, style: theme.textTheme.bodySmall),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -457,7 +472,7 @@ class _ProbeTile extends StatelessWidget {
     final (icon, text, color) = switch (r.kind) {
       ProbeKind.echoReply => (
         Icons.check_circle_outline,
-        'reply from ${r.from}  ${_ms(r.rttMs)} ms',
+        'reply from ${r.from}  ${msText(r.rttMs)}',
         null,
       ),
       ProbeKind.timeExceeded => (
@@ -482,7 +497,8 @@ class _ProbeTile extends StatelessWidget {
   }
 }
 
-/// Bar per probe, newest on the right; lost probes as full-height red ticks.
+/// Bar per probe, filling from the left and then scrolling, newest on the
+/// right; a lost probe is a "×" under the zero line. Y axis in ms.
 class _LatencyChart extends CustomPainter {
   _LatencyChart({
     required this.results,
@@ -491,6 +507,8 @@ class _LatencyChart extends CustomPainter {
     required this.lost,
     required this.grid,
     required this.gap,
+    required this.label,
+    this.textScaler = TextScaler.noScaling,
   });
 
   final List<ProbeResult> results;
@@ -501,35 +519,51 @@ class _LatencyChart extends CustomPainter {
   final Color lost;
   final Color grid;
   final Color gap;
+  final TextStyle label;
+  final TextScaler textScaler;
 
   static const _slots = 60;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = grid
-      ..strokeWidth = 1;
-    for (var i = 0; i <= 2; i++) {
-      final y = size.height * i / 2;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
     final recent = results.length > _slots
         ? results.sublist(results.length - _slots)
         : results;
-    final rtts = [for (final r in recent) r.rttMs ?? 0];
-    final top = math.max(1.0, rtts.fold<double>(0, math.max) * 1.15);
-    final slot = size.width / _slots;
-    final offset = (_slots - recent.length) * slot;
+    final rtts = [
+      for (final r in recent)
+        if (r.kind == ProbeKind.echoReply) r.rttMs ?? 0,
+    ];
+    final top = niceCeiling(rtts.fold<double>(0, math.max) * 1.05);
+    final plot = paintYAxis(
+      canvas,
+      size,
+      top: top,
+      unit: 'ms',
+      style: label,
+      grid: grid,
+      markStrip: 12,
+      textScaler: textScaler,
+    );
+    final slot = plot.width / _slots;
 
     for (var i = 0; i < recent.length; i++) {
       final r = recent[i];
-      final x = offset + i * slot;
+      final x = plot.left + i * slot;
       final ok = r.kind == ProbeKind.echoReply && r.rttMs != null;
-      final h = ok ? size.height * (r.rttMs! / top) : size.height;
+      if (!ok) {
+        paintLossMark(
+          canvas,
+          Offset(x + slot / 2, plot.bottom + 6),
+          math.min(slot * 0.7, 7),
+          lost,
+        );
+        continue;
+      }
+      // At least a sliver, so a 0.1 ms reply still shows.
+      final h = math.max(1.5, plot.height * (r.rttMs! / top));
       canvas.drawRect(
-        Rect.fromLTWH(x + slot * 0.15, size.height - h, slot * 0.7, h),
-        Paint()..color = ok ? bar : lost.withValues(alpha: 0.6),
+        Rect.fromLTWH(x + slot * 0.15, plot.bottom - h, slot * 0.7, h),
+        Paint()..color = bar,
       );
     }
 
@@ -539,11 +573,11 @@ class _LatencyChart extends CustomPainter {
       ..strokeWidth = 1.5;
     for (final after in gaps) {
       if (after > recent.length) continue;
-      final x = offset + (recent.length - after) * slot;
-      for (var y = 0.0; y < size.height; y += 6) {
+      final x = plot.left + (recent.length - after) * slot;
+      for (var y = plot.top; y < plot.bottom; y += 6) {
         canvas.drawLine(
           Offset(x, y),
-          Offset(x, math.min(size.height, y + 3)),
+          Offset(x, math.min(plot.bottom, y + 3)),
           dash,
         );
       }

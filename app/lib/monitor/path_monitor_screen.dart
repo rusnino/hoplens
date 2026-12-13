@@ -14,6 +14,7 @@ import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/chart_semantics.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
 import '../ui/verdict_card.dart';
@@ -303,7 +304,7 @@ class _StatusLine extends StatelessWidget {
       'Round ${snap.rounds}',
       '${snap.hops.length} hops',
       if (targetHop != null)
-        'target loss ${targetHop.lossPct.toStringAsFixed(1)}%'
+        'target loss ${lossText(targetHop.lossPct)}'
       else
         'target not answering',
     ];
@@ -318,8 +319,6 @@ class _StatusLine extends StatelessWidget {
     );
   }
 }
-
-String _ms(double? v) => v == null ? '—' : v.toStringAsFixed(v < 10 ? 1 : 0);
 
 class _HopRow extends StatelessWidget {
   const _HopRow({
@@ -427,14 +426,12 @@ class _HopRow extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        '${_ms(hop.avgMs)} ms',
+                      Figure(
+                        msText(hop.avgMs),
                         style: theme.textTheme.titleSmall,
                       ),
                       Text(
-                        silent
-                            ? 'silent'
-                            : '${loss.toStringAsFixed(loss == 0 || loss >= 10 ? 0 : 1)}% loss',
+                        silent ? 'silent' : '${lossText(loss)} loss',
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: lossColor,
                         ),

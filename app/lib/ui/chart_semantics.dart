@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../net/figures.dart';
+
 /// What a chart shows, for VoiceOver and TalkBack: charts are drawn, so
 /// without this a screen reader skips them.
 String describeSeries(
@@ -7,7 +9,6 @@ String describeSeries(
   List<double?> values, {
   required String unit,
   String noun = 'sample',
-  int digits = 1,
 }) {
   if (values.isEmpty) return '$what: no data yet';
   final got = values.whereType<double>().toList();
@@ -16,7 +17,7 @@ String describeSeries(
     '${values.length} ${values.length == 1 ? noun : '${noun}s'}',
   ];
   if (got.isNotEmpty) {
-    String f(double v) => v.toStringAsFixed(v < 10 ? digits : 0);
+    const f = formatFigure;
     final lo = got.reduce((a, b) => a < b ? a : b);
     final hi = got.reduce((a, b) => a > b ? a : b);
     parts.add(

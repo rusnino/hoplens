@@ -15,6 +15,7 @@ import '../ping/ping_screen.dart';
 import '../target/target_screen.dart';
 import '../trace/traceroute_screen.dart';
 import '../history/history_screen.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'saved_targets.dart';
 
@@ -277,8 +278,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
     );
   }
 
-  String? _ms(double? v) =>
-      v == null ? null : '${v.toStringAsFixed(v < 10 ? 1 : 0)} ms';
+  String? _ms(double? v) => v == null ? null : msText(v);
 
   @override
   Widget build(BuildContext context) {

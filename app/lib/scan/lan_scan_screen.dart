@@ -9,6 +9,7 @@ import '../net/net_engine.dart';
 import '../target/target_screen.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'scan_notice.dart';
 
@@ -386,14 +387,7 @@ class _DeviceTile extends StatelessWidget {
       icon: AdaptiveIcon(icon, cupertino),
       title: h.name ?? h.address,
       subtitle: subtitle.isEmpty ? null : subtitle,
-      trailing: ms == null
-          ? null
-          : Text(
-              '${ms.toStringAsFixed(ms < 10 ? 1 : 0)} ms',
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
+      trailing: ms == null ? null : Figure(msText(ms)),
       onTap: onTap,
     );
   }

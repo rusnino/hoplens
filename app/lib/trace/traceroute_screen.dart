@@ -9,6 +9,7 @@ import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import '../ui/verdict_card.dart';
 
@@ -520,7 +521,8 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   }
 }
 
-String _ms(double? v) => v == null ? '*' : v.toStringAsFixed(v < 10 ? 2 : 1);
+/// One probe's time without the unit; "*" for no answer, as traceroute.
+String _ms(double? v) => v == null ? '*' : formatFigure(v);
 
 /// TTL badge at the start of a hop row.
 class _TtlBadge extends StatelessWidget {
@@ -618,24 +620,24 @@ class _HopTile extends StatelessWidget {
     final scheme = theme.colorScheme;
     final silent = hop.responders.isEmpty;
     final lossy = hop.lossPct > 0 && !silent;
-    final probes = [for (final p in hop.probes) _ms(p.rttMs)].join('  ');
+    final probes = hop.probes.every((p) => p.rttMs == null)
+        ? '*  *  *'
+        : '${[for (final p in hop.probes) _ms(p.rttMs)].join('  ')} ms';
     final stacked = largeText(context);
     final figures = Column(
       crossAxisAlignment: stacked
           ? CrossAxisAlignment.start
           : CrossAxisAlignment.end,
       children: [
-        Text(
-          silent ? '—' : '${_ms(hop.avgMs)} ms',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        Figure(
+          silent ? '—' : msText(hop.avgMs),
+          style: theme.textTheme.titleSmall,
         ),
         if (lossy)
           Text(
             limited
-                ? '${hop.lossPct.toStringAsFixed(0)}% · ICMP limit'
-                : '${hop.lossPct.toStringAsFixed(0)}% loss',
+                ? '${lossText(hop.lossPct)} · ICMP limit'
+                : '${lossText(hop.lossPct)} loss',
             style: theme.textTheme.bodySmall?.copyWith(
               color: limited ? scheme.onSurfaceVariant : scheme.error,
             ),
@@ -744,11 +746,9 @@ class _PathHopTile extends StatelessWidget {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text(
-                                  '${_ms(r.avgMs)} ms',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontFeatures: figures,
-                                  ),
+                                Figure(
+                                  msText(r.avgMs),
+                                  style: theme.textTheme.titleSmall,
                                 ),
                                 if (balanced)
                                   Text(

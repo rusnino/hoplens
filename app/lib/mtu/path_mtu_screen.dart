@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 
 /// Path MTU discovery: the largest packet that reaches the host without
@@ -384,9 +385,7 @@ class _ProbeRow extends StatelessWidget {
       },
       title: '${p.size} bytes',
       subtitle: detail,
-      trailing: p.rttMs == null
-          ? null
-          : Text('${p.rttMs!.toStringAsFixed(1)} ms'),
+      trailing: p.rttMs == null ? null : Figure(msText(p.rttMs)),
     );
   }
 }

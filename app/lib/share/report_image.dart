@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/chart_axis.dart';
 import 'report.dart';
 
 /// The image version of a [Report]: a light card that reads well in any
@@ -276,17 +277,20 @@ Future<Uint8List> renderReportPng(
 /// ping's round-trip times as bars, a bandwidth test's throughput as a line.
 Widget? storedChart(String tool, Map<String, Object?> json) {
   final List<double?> values;
+  final String unit;
   switch (tool) {
     case 'ping':
       values = [
         for (final p in json['probes'] as List? ?? const [])
           ((p as Map)['rtt_ms'] as num?)?.toDouble(),
       ];
+      unit = 'ms';
     case 'bandwidth':
       values = [
         for (final i in json['intervals'] as List? ?? const [])
           ((i as Map)['mbps'] as num?)?.toDouble() ?? 0,
       ];
+      unit = 'Mbit/s';
     default:
       return null;
   }
@@ -303,39 +307,64 @@ Widget? storedChart(String tool, Map<String, Object?> json) {
           bar: c.primary,
           missing: c.error,
           grid: c.outlineVariant,
+          unit: unit,
+          label: chartLabelStyle(context),
         ),
       );
     },
   );
 }
 
+/// Bars with a Y axis; a missing value is a "×" under the zero line.
 class _Bars extends CustomPainter {
   _Bars({
     required this.values,
     required this.bar,
     required this.missing,
     required this.grid,
+    required this.unit,
+    required this.label,
   });
 
   final List<double?> values;
   final Color bar;
   final Color missing;
   final Color grid;
+  final String unit;
+  final TextStyle label;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = Paint()
-      ..color = grid
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(0, size.height), Offset(size.width, size.height), g);
-    final top = values.whereType<double>().fold(1.0, (a, b) => b > a ? b : a);
-    final slot = size.width / values.length;
+    final top = niceCeiling(
+      values.whereType<double>().fold(0.0, (a, b) => b > a ? b : a) * 1.05,
+    );
+    final lost = values.any((v) => v == null);
+    final plot = paintYAxis(
+      canvas,
+      size,
+      top: top,
+      unit: unit,
+      style: label,
+      grid: grid,
+      markStrip: lost ? 12 : 0,
+    );
+    final slot = plot.width / values.length;
     for (var i = 0; i < values.length; i++) {
       final v = values[i];
-      final h = v == null ? size.height : size.height * (v / top);
+      final x = plot.left + i * slot;
+      if (v == null) {
+        paintLossMark(
+          canvas,
+          Offset(x + slot / 2, plot.bottom + 6),
+          slot * 0.7 < 7 ? slot * 0.7 : 7,
+          missing,
+        );
+        continue;
+      }
+      final h = plot.height * (v / top);
       canvas.drawRect(
-        Rect.fromLTWH(i * slot + slot * 0.15, size.height - h, slot * 0.7, h),
-        Paint()..color = v == null ? missing.withValues(alpha: 0.5) : bar,
+        Rect.fromLTWH(x + slot * 0.15, plot.bottom - h, slot * 0.7, h),
+        Paint()..color = bar,
       );
     }
   }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/net_engine.dart';
 import '../net/network_verdict.dart';
 import '../target/target_screen.dart';
+import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import '../ui/verdict_card.dart';
 
@@ -335,10 +336,7 @@ class _FirstHopTile extends StatelessWidget {
               ),
         trailing: hop.avgMs == null
             ? null
-            : Text(
-                '${hop.avgMs!.toStringAsFixed(hop.avgMs! < 10 ? 2 : 1)} ms',
-                style: theme.textTheme.titleSmall,
-              ),
+            : Figure(msText(hop.avgMs), style: theme.textTheme.titleSmall),
       ),
     );
   }

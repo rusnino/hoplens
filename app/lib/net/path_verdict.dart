@@ -6,6 +6,8 @@ library;
 
 import 'dart:math' as math;
 
+import 'figures.dart';
+
 /// One hop as the verdict needs it.
 typedef VerdictHop = ({int ttl, int sent, int lost, double? avgMs});
 
@@ -149,9 +151,7 @@ PathVerdict judgePath(
       ? null
       : 'Most of the delay is added at ${hop(rise.ttl)}: '
             '+${rise.ms.toStringAsFixed(0)} ms, often a long link.';
-  final avg = target.avgMs == null
-      ? ''
-      : ', ${target.avgMs!.toStringAsFixed(target.avgMs! < 10 ? 1 : 0)} ms';
+  final avg = target.avgMs == null ? '' : ', ${msText(target.avgMs)}';
 
   if (!realLoss) {
     return PathVerdict(
@@ -186,7 +186,7 @@ PathVerdict judgePath(
       : 'It starts at ${hop(start)}.';
   return PathVerdict(
     severity: targetLoss > _problemPct ? Severity.problem : Severity.warning,
-    headline: '${targetLoss.toStringAsFixed(1)}% loss reaches the target.',
+    headline: '${lossText(targetLoss)} loss reaches the target.',
     detail: [
       startText,
       if (limited.isNotEmpty)
