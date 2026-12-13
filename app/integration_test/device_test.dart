@@ -297,6 +297,25 @@ void main() {
       final result = await _engine.dnsQuery('example.com', 'A');
       expect(result.records, isNotEmpty);
     }, skip: !_live);
+
+    test('DNS lookup through the network\'s own servers', () async {
+      final servers = await _engine.systemDnsServers();
+      final result = await _engine.dnsQuery(
+        'example.com',
+        'A',
+        server: servers.join(','),
+      );
+      expect(result.records, isNotEmpty);
+    }, skip: !_live);
+  });
+
+  test('reads the DNS servers the system uses', () async {
+    final servers = await _engine.systemDnsServers();
+    debugPrint('system DNS servers: $servers');
+    expect(servers, isNotEmpty);
+    for (final s in servers) {
+      expect(InternetAddress.tryParse(s), isNotNull, reason: s);
+    }
   });
 
   test('keeps the screen on and lets it sleep again', () async {

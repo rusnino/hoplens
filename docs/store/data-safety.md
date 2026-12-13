@@ -27,7 +27,11 @@ collection — confirm this exemption still applies when filling the form.
 
 ## Permissions
 
-- Android: `android.permission.INTERNET` — the only permission.
+- Android: `android.permission.INTERNET` — to send the diagnostics.
+- Android: `android.permission.ACCESS_NETWORK_STATE` (since v0.16) — reads
+  the active network's DNS servers for Lookup › DNS server › This network.
+  Normal permission, no prompt; nothing is collected or sent to the
+  developer.
 - iOS: Local Network (`NSLocalNetworkUsageDescription`) — prompt shown before reaching LAN addresses.
 - iOS: Add to Photos (`NSPhotoLibraryAddUsageDescription`, since v0.10) — only
   when the user shares a result image and picks Save Image; add-only access.

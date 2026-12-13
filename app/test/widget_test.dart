@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoplens/lookup/dns_settings.dart';
+import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/history_store.dart';
@@ -20,7 +22,8 @@ import 'package:hoplens/ui/links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:hoplens/net/net_engine.dart' show BwProtocol, BwServer;
+import 'package:hoplens/net/net_engine.dart'
+    show BwProtocol, BwServer, DnsRecord;
 
 import 'fake_net_engine.dart';
 import 'fake_sharer.dart';
@@ -153,6 +156,7 @@ void main() {
     sharer = shared = FakeSharer();
     SavedTargets.instance.reset();
     HistoryStore.instance.reset();
+    DnsSettings.instance.reset();
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -168,7 +172,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.15.0'), findsOneWidget);
+    expect(find.text('Version 0.16.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -670,7 +674,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.15.0 · Ping · example.com'),
+      startsWith('HopLens 0.16.0 · Ping · example.com'),
     );
 
     await tester.tap(find.text('Run again'));
@@ -761,7 +765,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.15.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.16.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -963,6 +967,114 @@ void main() {
     );
   }, variant: both);
 
+  testWidgets('DNS server: network, custom, and the blocked-public hint', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()..publicDnsBlocked = true;
+    await openTool(tester, 'DNS / WHOIS / ASN', engine: engine);
+    await lookup(tester, 'example.com');
+
+    // Public resolvers time out: say so and offer the network's server.
+    expect(find.text('The DNS server did not answer.'), findsOneWidget);
+    await tester.tap(find.text('Use this network’s DNS server'));
+    await tester.pumpAndSettle();
+    expect(engine.lastDnsServer, '192.168.1.1');
+    expect(find.text('via 192.168.1.1:53 · 18 ms · No Error'), findsOneWidget);
+    expect(find.text('192.168.1.1'), findsOneWidget); // the tile's detail
+    expect(find.text('This network'), findsOneWidget);
+
+    // Custom: the address field appears; the choice is kept.
+    await tester.tap(find.text('DNS server'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Custom'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the DNS server’s IP address.'), findsNothing);
+    await tester.enterText(field.at(1), '9.9.9.9');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(engine.lastDnsServer, '9.9.9.9');
+    expect(find.text('via 9.9.9.9:53 · 18 ms · No Error'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('dnsServerMode'), 'custom');
+    expect(prefs.getString('dnsCustomServer'), '9.9.9.9');
+  }, variant: both);
+
+  testWidgets('DNS server: a phone that reports none asks for one', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'dnsServerMode': 'network'});
+    final engine = FakeNetEngine()..systemDns = const [];
+    await openTool(tester, 'DNS / WHOIS / ASN', engine: engine);
+    await lookup(tester, 'example.com');
+    expect(
+      find.textContaining('This phone did not report its DNS servers.'),
+      findsOneWidget,
+    );
+    expect(find.text('Not reported by this phone'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('lookup pivots: NS → A, AS → WHOIS', (tester) async {
+    await openTool(tester, 'DNS / WHOIS / ASN');
+    if (apple) {
+      await tester.tap(find.text('Record type'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('NS'));
+    await tester.pumpAndSettle();
+    await lookup(tester, 'example.com');
+
+    final ns = find.byKey(const ValueKey('action:Look up ns3.cloudflare.com'));
+    await tester.ensureVisible(ns);
+    await tester.tap(ns);
+    await tester.pumpAndSettle();
+    // A new page: the name server's addresses.
+    expect(find.text('104.16.132.229'), findsOneWidget);
+    final asn = find.byKey(
+      const ValueKey('action:Origin AS of 104.16.132.229'),
+    );
+    expect(asn, findsOneWidget);
+
+    Navigator.of(tester.element(asn)).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('ns3.cloudflare.com'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('ASN'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ASN'));
+    await tester.pumpAndSettle();
+    await lookup(tester, '1.1.1.1');
+    final whois = find.text('WHOIS for AS13335');
+    await tester.scrollUntilVisible(
+      whois,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.tap(whois);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Domain Name: AS13335'), findsOneWidget);
+  }, variant: both);
+
+  test('DNS pivots follow names and addresses only', () {
+    DnsRecord r(String type, String data) =>
+        DnsRecord(name: 'example.com', rtype: type, ttl: 300, data: data);
+    expect(dnsPivot(r('A', '192.0.2.1'))?.mode, LookupMode.asn);
+    expect(dnsPivot(r('AAAA', '2001:db8::1'))?.query, '2001:db8::1');
+    expect(dnsPivot(r('NS', 'ns1.example.net'))?.query, 'ns1.example.net');
+    expect(dnsPivot(r('MX', '10 mx.example.net'))?.query, 'mx.example.net');
+    expect(dnsPivot(r('MX', '0 .')), isNull); // null MX (RFC 7505)
+    expect(
+      dnsPivot(r('SRV', '10 5 5060 sip.example.net'))?.query,
+      'sip.example.net',
+    );
+    expect(
+      dnsPivot(r('SOA', 'ns1.example.net. admin.example.net. 1 2 3 4 5'))
+          ?.query,
+      'ns1.example.net',
+    );
+    expect(dnsPivot(r('TXT', 'v=spf1 -all')), isNull);
+    expect(dnsPivot(r('CNAME', 'www.example.net'))?.mode, LookupMode.dns);
+  });
+
   testWidgets('WHOIS shows the referral chain', (tester) async {
     await openTool(tester, 'DNS / WHOIS / ASN');
     await tester.tap(find.text('WHOIS'));
@@ -1045,7 +1157,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.15.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.16.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

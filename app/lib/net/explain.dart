@@ -61,7 +61,8 @@ Explained explainError(String raw) {
       message: 'The DNS server did not answer.',
       next:
           'Some networks block public DNS servers such as 1.1.1.1 and '
-          '8.8.8.8. Try another network.',
+          '8.8.8.8. Ask this network’s own DNS server instead (DNS server → '
+          'This network), or try another network.',
     );
   }
   if (has('no answer (timeout)') || has('timed out')) {

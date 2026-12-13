@@ -21,6 +21,7 @@ import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/bandwidth_screen.dart';
 import 'package:hoplens/bandwidth/public_server_picker.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
+import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/home/saved_targets.dart';
@@ -144,6 +145,8 @@ void main() {
     SavedTargets.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     HistoryStore.instance.reset();
+    // ignore: invalid_use_of_visible_for_testing_member
+    DnsSettings.instance.reset();
   });
 
   final engine = FakeNetEngine(lossEvery: 23);

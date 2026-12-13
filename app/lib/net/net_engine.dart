@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
+
 import '../src/rust/api/app.dart' as app;
 import '../src/rust/api/bandwidth.dart' as bw;
 import '../src/rust/api/lookup.dart' as lookup;
@@ -103,6 +105,10 @@ abstract class NetEngine {
 
   /// [server] is an IP ("9.9.9.9") or `null` for the default public resolvers.
   Future<lookup.DnsResult> dnsQuery(String name, String type, {String? server});
+
+  /// The DNS servers of the network the phone is on, as the system has
+  /// them (link-local addresses left out); empty when unknown.
+  Future<List<String>> systemDnsServers();
 
   /// Origin AS of a public IP; `null` for private or unannounced addresses.
   Future<lookup.AsnResult?> asn(String ip);
@@ -280,6 +286,21 @@ class RustNetEngine implements NetEngine {
   List<String> get dnsRecordTypes => lookup.dnsRecordTypes();
 
   @override
+  Future<List<String>> systemDnsServers() async {
+    try {
+      final servers =
+          await const MethodChannel('hoplens/net')
+              .invokeListMethod<String>('dnsServers') ??
+          const [];
+      return usableDnsServers(servers);
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
+  }
+
+  @override
   Future<lookup.DnsResult> dnsQuery(
     String name,
     String type, {
@@ -366,3 +387,9 @@ String errorText(Object e) {
   final s = e.toString();
   return s.startsWith('AnyhowException(') ? s.substring(16, s.length - 1) : s;
 }
+
+/// Addresses our resolver can use: no link-local (they need a scope).
+List<String> usableDnsServers(Iterable<String> servers) => [
+  for (final s in servers)
+    if (s.trim().isNotEmpty && !s.toLowerCase().startsWith('fe80:')) s.trim(),
+];

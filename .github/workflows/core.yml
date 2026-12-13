@@ -76,7 +76,10 @@ jobs:
           cache: true
       - name: Clippy on the bridge crate
         working-directory: app/rust
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Bridge crate tests
+        working-directory: app/rust
+        run: cargo test --lib
       - name: Regenerate bindings and fail on drift
         working-directory: app
         run: |

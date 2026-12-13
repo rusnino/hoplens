@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 13 December 2026 (updated for v0.15)_
+_Effective: 13 December 2026 (updated for v0.16)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -26,6 +26,8 @@ In its own settings on your phone, HopLens also stores:
   and the ones you starred as favourites, shown on Overview. Swipe one away
   to remove it, or long-press › Clear all recent targets; deleting the app
   removes them too;
+- which DNS server Lookup asks (Public, This network or Custom) and the
+  address you typed for Custom;
 - that you accepted the notice shown before the first scan, and on iOS that
   it has already explained the Local Network permission (below), so neither
   is repeated.
@@ -45,7 +47,7 @@ and handles it under its own privacy policy:
 |---|---|
 | Ping / traceroute | The host you enter and every router on the path receive ICMP Echo Requests from your address. |
 | Enter a host name | Your device's normal (system) DNS resolver receives the name. On a network without IPv4 it also receives a query for `ipv4only.arpa`, used to reach IPv4 addresses through the network's NAT64. |
-| DNS lookup | Cloudflare (1.1.1.1, or 2606:4700:4700::1111 on IPv6-only networks) or, as a fallback, Google (8.8.8.8 / 2001:4860:4860::8888) receive the name and record type — or the DNS server you enter instead. |
+| DNS lookup | Cloudflare (1.1.1.1, or 2606:4700:4700::1111 on IPv6-only networks) or, as a fallback, Google (8.8.8.8 / 2001:4860:4860::8888) receive the name and record type. If you choose **This network** under DNS server, your network's own DNS servers (usually your router, mobile operator or company) receive them instead; with **Custom**, the server you enter. |
 | ASN lookup, and router names / ASNs shown next to traceroute hops | Cloudflare / Google DNS and Team Cymru (asn.cymru.com) receive the IP addresses being looked up. Names of private addresses (your own network) are asked from your device's normal resolver instead, usually your router. |
 | LAN scan | Every address of your local subnet (at most 254 around your device) receives ICMP Echo Requests and TCP connection attempts to a few common ports (22, 53, 80, 443, 445, 554, 631, 3389, 7000, 8008, 8080, 8123, 8291, 8728, 9100, 62078). Your device's normal resolver, usually your router, receives the addresses of the devices found, to look up their names. |
 | Port scan | The host you enter receives TCP connection attempts to the ports you choose (at most 4096, at most 250 per second). |
@@ -66,6 +68,9 @@ your public and local IP addresses where the tool shows them.
 ## Permissions
 
 - Android: `INTERNET` — required to send the diagnostics above.
+- Android: `ACCESS_NETWORK_STATE` — lets Lookup read the DNS servers of the
+  network you are on (DNS server › This network). It gives no access to your
+  data, and Android does not ask for it.
 - iOS: **Local Network** — iOS asks once before the app can reach devices on
   your local network (for example pinging your router, scanning your network
   or testing against a bandwidth server at home). HopLens explains this just before iOS asks. Declining

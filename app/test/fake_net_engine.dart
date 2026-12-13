@@ -515,7 +515,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.15.0';
+  String get appVersion => '0.16.0';
 
   @override
   List<String> get dnsRecordTypes => const [
@@ -539,12 +539,28 @@ class FakeNetEngine implements NetEngine {
     'TXT': ['v=spf1 include:_spf.example.net ~all'],
   };
 
+  /// What [systemDnsServers] reports (a home router by default).
+  List<String> systemDns = const ['192.168.1.1'];
+
+  /// Public resolvers time out, as on networks that block them.
+  bool publicDnsBlocked = false;
+
+  /// The `server` argument of the last DNS query.
+  String? lastDnsServer;
+
+  @override
+  Future<List<String>> systemDnsServers() async => systemDns;
+
   @override
   Future<DnsResult> dnsQuery(String name, String type, {String? server}) async {
+    lastDnsServer = server;
+    if (publicDnsBlocked && server == null) {
+      throw Exception('8.8.8.8:53: no answer (timeout)');
+    }
     final data = name == 'missing.test' ? const <String>[] : _zone[type] ?? [];
     return DnsResult(
       queryName: name,
-      server: server ?? '1.1.1.1:53',
+      server: server == null ? '1.1.1.1:53' : '${server.split(',').first}:53',
       rcode: name == 'missing.test' ? 'Non-Existent Domain' : 'No Error',
       records: [
         for (final d in data)

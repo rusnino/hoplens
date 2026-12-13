@@ -15,7 +15,8 @@ List<String> dnsRecordTypes() =>
     RustLib.instance.api.crateApiLookupDnsRecordTypes();
 
 /// Query `name` for `rtype` ("A", "MX", …). `server` is "1.1.1.1",
-/// "9.9.9.9:53" or `None` for the defaults (1.1.1.1, then 8.8.8.8).
+/// "9.9.9.9:53", a comma-separated list tried in order ("192.168.1.1,
+/// 192.168.1.2") or `None` for the defaults (1.1.1.1, then 8.8.8.8).
 /// For PTR, an IP address is turned into its reverse name automatically.
 Future<DnsResult> dnsQuery({
   required String name,

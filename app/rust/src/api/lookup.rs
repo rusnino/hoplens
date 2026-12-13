@@ -31,7 +31,8 @@ pub fn dns_record_types() -> Vec<String> {
 }
 
 /// Query `name` for `rtype` ("A", "MX", …). `server` is "1.1.1.1",
-/// "9.9.9.9:53" or `None` for the defaults (1.1.1.1, then 8.8.8.8).
+/// "9.9.9.9:53", a comma-separated list tried in order ("192.168.1.1,
+/// 192.168.1.2") or `None` for the defaults (1.1.1.1, then 8.8.8.8).
 /// For PTR, an IP address is turned into its reverse name automatically.
 pub fn dns_query(name: String, rtype: String, server: Option<String>) -> anyhow::Result<DnsResult> {
     let rt = RecordType::ALL
@@ -65,15 +66,19 @@ pub fn dns_query(name: String, rtype: String, server: Option<String>) -> anyhow:
 
 fn config(server: Option<String>) -> anyhow::Result<DnsConfig> {
     let mut cfg = DnsConfig::default();
-    if let Some(s) = server
-        .map(|s| s.trim().to_string())
+    let servers = server
+        .iter()
+        .flat_map(|s| s.split(','))
+        .map(str::trim)
         .filter(|s| !s.is_empty())
-    {
-        let addr: SocketAddr = s
-            .parse::<SocketAddr>()
-            .or_else(|_| s.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 53)))
-            .with_context(|| format!("DNS server must be an IP address: {s}"))?;
-        cfg.servers = vec![addr];
+        .map(|s| {
+            s.parse::<SocketAddr>()
+                .or_else(|_| s.parse::<IpAddr>().map(|ip| SocketAddr::new(ip, 53)))
+                .with_context(|| format!("DNS server must be an IP address: {s}"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    if !servers.is_empty() {
+        cfg.servers = servers;
     }
     Ok(cfg)
 }
@@ -168,4 +173,32 @@ pub(crate) fn system_name_within(ip: IpAddr, wait: Duration) -> Option<String> {
         let _ = tx.send(lookup::system_name(ip));
     });
     rx.recv_timeout(wait).ok().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_lists() {
+        let addrs = |s: &str| {
+            config(Some(s.into()))
+                .unwrap()
+                .servers
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(addrs("9.9.9.9"), ["9.9.9.9:53"]);
+        assert_eq!(
+            addrs(" 192.168.1.1, 2001:db8::53 ,[2001:db8::1]:5353"),
+            ["192.168.1.1:53", "[2001:db8::53]:53", "[2001:db8::1]:5353"]
+        );
+        assert_eq!(
+            config(Some(" , ".into())).unwrap().servers,
+            DnsConfig::default().servers
+        );
+        assert_eq!(config(None).unwrap().servers, DnsConfig::default().servers);
+        assert!(config(Some("1.1.1.1,dns.example".into())).is_err());
+    }
 }

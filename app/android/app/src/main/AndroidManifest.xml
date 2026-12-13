@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- ICMP probes, DNS and bandwidth tests need network access in release builds. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The active network's DNS servers, for lookups (no runtime prompt). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application
         android:label="HopLens"
         android:name="${applicationName}"

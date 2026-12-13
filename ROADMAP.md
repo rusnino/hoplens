@@ -23,6 +23,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.13 ✅ | Public iperf3 servers: Find the nearest — one ping to each listed server, the five fastest on top — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.14 ✅ | Path verdict in Path monitor and Traceroute: loss counts only if it reaches the target, rate-limited and silent hops muted, where loss starts and where the delay is added — [docs/monitor.md](docs/monitor.md) |
 | v0.15 ✅ | History tab: every finished run kept on the phone (last 200) to open, share and run again; bandwidth results shareable too — [docs/sharing.md](docs/sharing.md) |
+| v0.16 ✅ | Lookup: DNS server choice — Public, This network (works where public DNS is blocked), Custom; one-tap pivots A → AS, NS/MX/CNAME → A, AS → WHOIS — [docs/lookup.md](docs/lookup.md) |
 
 ## Backlog
 
@@ -81,9 +82,6 @@ Play review if left undone. UX items come from the
 - [ ] Network info: CGNAT / IPv6 verdict, friendly interface names, actions
       on the first hop
 - [ ] Monitor: pause vs new session, time axis, shared / per-hop scale
-- [ ] Lookup: DNS server field, "use system DNS server" option for networks
-      that block public resolvers — [docs/lookup.md](docs/lookup.md); pivots
-      AS → WHOIS, NS → A
 
 **Features**
 
