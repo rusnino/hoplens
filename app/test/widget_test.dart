@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
+import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
@@ -146,6 +148,7 @@ void main() {
   setUp(() {
     opened.clear();
     sharer = shared = FakeSharer();
+    SavedTargets.instance.reset();
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -161,7 +164,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.10.0'), findsOneWidget);
+    expect(find.text('Version 0.11.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -545,6 +548,66 @@ void main() {
     expect(find.text('2001:db8:200::17'), findsOneWidget);
   }, variant: both);
 
+  testWidgets('overview keeps recent and favourite targets', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    // A tall phone: the whole Overview is on screen.
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
+    // Section headers are upper case on iOS.
+    Finder header(String text) =>
+        find.textContaining(RegExp('^$text\$', caseSensitive: false));
+    expect(header('Recent'), findsNothing);
+    for (final host in ['example.com', '9.9.9.9']) {
+      await tester.enterText(field.first, host);
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Trace').first)).pop();
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(field.first, '');
+    await tester.pump();
+    expect(header('Recent'), findsOneWidget);
+    expect(find.text('example.com'), findsOneWidget);
+    expect(find.text('9.9.9.9'), findsOneWidget);
+
+    // ☆ moves it to Favourites, under the search field.
+    await tester.tap(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('example.com'),
+          matching: find.byType(Dismissible),
+        ),
+        matching: find.byIcon(apple ? CupertinoIcons.star : Icons.star_border),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(header('Favourites'), findsOneWidget);
+    expect(find.text('example.com'), findsOneWidget); // not also in Recent
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('favouriteTargets'), ['example.com']);
+    expect(prefs.getStringList('recentTargets'), ['9.9.9.9', 'example.com']);
+
+    // Tapping a saved target opens it again.
+    await tester.tap(find.text('example.com'));
+    await tester.pumpAndSettle();
+    expect(find.text('Trace'), findsWidgets);
+  }, variant: both);
+
+  testWidgets('a recent target is removed by swiping it away', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'localNetworkExplained': true,
+      'recentTargets': ['example.com', '9.9.9.9'],
+    });
+    await pumpApp(tester, FakeNetEngine());
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('9.9.9.9'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('9.9.9.9'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('recentTargets'), ['example.com']);
+  }, variant: both);
+
   testWidgets('ping runs, shows stats and stops', (tester) async {
     await openTool(tester, 'Ping', engine: FakeNetEngine(lossEvery: 4));
     expect(find.text('Host or IP address'), findsOneWidget);
@@ -608,7 +671,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.10.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.11.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -885,7 +948,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.10.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.11.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

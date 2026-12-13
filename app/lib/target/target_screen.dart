@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../home/saved_targets.dart';
 import '../lookup/lookup_screen.dart';
 import '../monitor/path_monitor_screen.dart';
 import '../mtu/path_mtu_screen.dart';
@@ -49,11 +52,14 @@ Future<void> openTarget(
   required NetEngine engine,
   required String host,
   TargetTool tool = TargetTool.trace,
-}) => pushPage(
-  context,
-  title: host,
-  builder: (_) => TargetScreen(engine: engine, host: host, initialTool: tool),
-);
+}) {
+  unawaited(SavedTargets.instance.addRecent(host));
+  return pushPage(
+    context,
+    title: host,
+    builder: (_) => TargetScreen(engine: engine, host: host, initialTool: tool),
+  );
+}
 
 /// Actions on a hop from a traceroute, the path monitor or the first-hop
 /// row: action sheet on iOS, modal bottom sheet on Android.

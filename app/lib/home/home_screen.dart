@@ -14,6 +14,7 @@ import '../ping/ping_screen.dart';
 import '../target/target_screen.dart';
 import '../trace/traceroute_screen.dart';
 import '../ui/adaptive.dart';
+import 'saved_targets.dart';
 
 /// Top level: Overview and Tools, in a tab bar on iOS and an M3 navigation
 /// bar on Android.
@@ -111,6 +112,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
   void initState() {
     super.initState();
     _refresh();
+    SavedTargets.instance.load();
   }
 
   @override
@@ -157,6 +159,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
     if (q.isEmpty) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (RegExp(r'^AS\d+$', caseSensitive: false).hasMatch(q)) {
+      SavedTargets.instance.addRecent(q);
       pushPage(
         context,
         title: q,
@@ -233,6 +236,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
           onSubmitted: _open,
         ),
         const SizedBox(height: 16),
+        _SavedTargets(onOpen: _open, favourites: true),
         AdaptiveSection(
           header: 'This network',
           children: [
@@ -343,6 +347,121 @@ class _OverviewScreenState extends State<OverviewScreen> {
             ),
           ],
         ),
+        _SavedTargets(onOpen: _open, favourites: false),
+      ],
+    );
+  }
+}
+
+/// Favourite targets (under the search field) or recent ones (at the end):
+/// tap to open, ☆ to keep, swipe or long-press to remove.
+class _SavedTargets extends StatelessWidget {
+  const _SavedTargets({required this.onOpen, required this.favourites});
+
+  final void Function(String target) onOpen;
+  final bool favourites;
+
+  static const _shownRecent = 5;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: SavedTargets.instance,
+    builder: (context, _) {
+      final saved = SavedTargets.instance;
+      final targets = favourites
+          ? saved.favourites
+          : saved.recent.take(_shownRecent).toList();
+      if (targets.isEmpty) return const SizedBox.shrink();
+      return AdaptiveSection(
+        header: favourites ? 'Favourites' : 'Recent',
+        footer: favourites
+            ? null
+            : 'Kept on this phone only. Swipe to remove; ☆ keeps a target '
+                  'under the search field.',
+        children: [for (final t in targets) _tile(context, t)],
+      );
+    },
+  );
+
+  Widget _tile(BuildContext context, String target) {
+    final saved = SavedTargets.instance;
+    final starred = saved.isFavourite(target);
+    final apple = isApple(context);
+    final label = starred ? 'Remove from favourites' : 'Add to favourites';
+    final star = apple
+        ? CupertinoButton(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 44),
+            onPressed: () => saved.toggleFavourite(target),
+            child: Icon(
+              starred ? CupertinoIcons.star_fill : CupertinoIcons.star,
+              semanticLabel: label,
+            ),
+          )
+        : IconButton(
+            tooltip: label,
+            icon: Icon(starred ? Icons.star : Icons.star_border),
+            onPressed: () => saved.toggleFavourite(target),
+          );
+    final tile = GestureDetector(
+      onLongPress: () => _more(context, target, starred: starred),
+      child: AdaptiveTile(
+        icon: starred
+            ? const AdaptiveIcon(Icons.place_outlined, CupertinoIcons.location)
+            : const AdaptiveIcon(Icons.history, CupertinoIcons.clock),
+        title: target,
+        trailing: star,
+        onTap: () => onOpen(target),
+      ),
+    );
+    return Dismissible(
+      key: ValueKey('${favourites ? 'fav' : 'recent'}:$target'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        color: apple
+            ? CupertinoColors.systemRed.resolveFrom(context)
+            : Theme.of(context).colorScheme.error,
+        child: Text(
+          'Remove',
+          style: TextStyle(
+            color: apple
+                ? CupertinoColors.white
+                : Theme.of(context).colorScheme.onError,
+          ),
+        ),
+      ),
+      onDismissed: (_) => favourites
+          ? saved.toggleFavourite(target)
+          : saved.removeRecent(target),
+      child: tile,
+    );
+  }
+
+  void _more(BuildContext context, String target, {required bool starred}) {
+    final saved = SavedTargets.instance;
+    showActionSheet(
+      context,
+      title: target,
+      actions: [
+        SheetAction(
+          label: starred ? 'Remove from favourites' : 'Add to favourites',
+          icon: starred ? Icons.star_border : Icons.star,
+          onPressed: () => saved.toggleFavourite(target),
+        ),
+        if (!favourites) ...[
+          SheetAction(
+            label: 'Remove from recent',
+            icon: Icons.remove_circle_outline,
+            onPressed: () => saved.removeRecent(target),
+          ),
+          SheetAction(
+            label: 'Clear all recent targets',
+            icon: Icons.delete_outline,
+            onPressed: saved.clearRecent,
+          ),
+        ],
       ],
     );
   }

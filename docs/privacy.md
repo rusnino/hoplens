@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 13 December 2026 (updated for v0.10)_
+_Effective: 13 December 2026 (updated for v0.11)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -13,10 +13,21 @@ does not send any data to servers run by the developer.
 HopLens keeps results (pings, traceroutes, scans, lookups) only in memory
 while the screen is open. When you share a result as an image or a JSON
 file, the file is written to the app's temporary folder for the share sheet,
-which the system clears. The only things it writes to storage are two
-settings: that you accepted the notice shown before the first scan, and on
-iOS that it has already explained the Local Network permission (below), so
-neither is repeated. No personal data is stored.
+which the system clears.
+
+In its own settings on your phone, HopLens stores:
+
+- the last 10 targets you opened (host names, IP addresses or AS numbers)
+  and the ones you starred as favourites, shown on Overview. Swipe one away
+  to remove it, or long-press › Clear all recent targets; deleting the app
+  removes them too;
+- that you accepted the notice shown before the first scan, and on iOS that
+  it has already explained the Local Network permission (below), so neither
+  is repeated.
+
+None of this leaves your phone through HopLens. Android's backup excludes
+the app's data; on iOS, app settings are part of your device's own backup
+(iCloud or your computer), as for every app.
 
 ## Network traffic the app sends
 

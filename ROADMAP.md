@@ -18,6 +18,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.8 ✅ | LAN scan (ping sweep, TCP for devices that ignore ping, service ports and hints, names from the router / mDNS) and port scan (common / 1–1024 / custom, banners, rate and port limits, "scan only your own networks" notice); host info behind an ⓘ button — [docs/scanning.md](docs/scanning.md) |
 | v0.9 ✅ | Bandwidth against iperf3 servers — own iperf3 client (TCP / UDP, up / down / both, busy servers' other ports) and a bundled list of ~145 public iperf3 servers from iperf3serverlist.net, refreshed by the weekly task — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.10 ✅ | Share any result as mtr-style text, an image or a JSON file (Ping, Traceroute, Path monitor, port and LAN scans); the screen stays on while Ping, Monitor and bandwidth tests run; time in the background marked — [docs/sharing.md](docs/sharing.md) |
+| v0.11 ✅ | Recent and favourite targets on Overview: the last 10 targets opened, ☆ to keep one under the search field, swipe or long-press to remove; stored on the phone only — [docs/privacy.md](docs/privacy.md) |
 
 ## Backlog
 
@@ -66,8 +67,10 @@ Play review if left undone. UX items come from the
 
 **UX (from the review)**
 
-- [ ] Recent and favourite targets on Overview, History tab (§4, §5.3;
-      needs local storage, update the privacy policy)
+- [ ] History tab: saved sessions (date, network, target, verdict) to view
+      again, repeat and share, "Clear all"; rename and reorder favourites
+      (§4, §5.3; update the privacy policy) — recent and favourite targets
+      shipped in v0.11
 - [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
       pseudo-targets "router" and "my public IP" (§5.1)
 - [ ] Plain-language errors with a next step (§5.5)
@@ -76,7 +79,6 @@ Play review if left undone. UX items come from the
       thumb reach everywhere
 - [ ] Network info: CGNAT / IPv6 verdict, friendly interface names, actions
       on the first hop
-- [ ] Local session history with "Clear" (update privacy policy)
 - [ ] Monitor: pause vs new session, time axis, shared / per-hop scale
 - [ ] Lookup: DNS server field, "use system DNS server" option for networks
       that block public resolvers — [docs/lookup.md](docs/lookup.md); pivots

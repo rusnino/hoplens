@@ -11,7 +11,7 @@ change, and this is not legal advice.
 |---|---|---|
 | Does your app collect or share any of the required user data types? | **No** | The developer runs no servers and the app has no analytics or crash SDKs. |
 | Is all user data encrypted in transit? | Not applicable (no data collected). Note: diagnostics (ICMP, DNS over UDP/TCP 53, WHOIS on TCP 43) are plaintext protocols by design. | |
-| Do you provide a way for users to request that their data be deleted? | Not applicable — nothing is stored. | |
+| Do you provide a way for users to request that their data be deleted? | Not applicable — nothing is collected. | Since v0.11 recent and favourite targets stay in the app's settings on the device (removable in the app, excluded from Android backup); data processed only on the device is not "collected". |
 
 Network diagnostics are sent to the hosts the user chooses and to public
 infrastructure (DNS resolvers, Team Cymru, WHOIS servers) as part of the

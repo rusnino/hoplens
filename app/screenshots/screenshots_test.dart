@@ -22,6 +22,7 @@ import 'package:hoplens/bandwidth/bandwidth_screen.dart';
 import 'package:hoplens/bandwidth/public_server_picker.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/net/net_engine.dart' show BwServer, HopInfo;
@@ -130,14 +131,16 @@ Future<void> _shoot(
 void main() {
   setUpAll(_loadFonts);
   // Explanations already seen, as after the first use.
-  setUp(
-    // A test helper; this folder is not test/, so the analyzer asks.
+  setUp(() {
+    // Test helpers; this folder is not test/, so the analyzer asks.
     // ignore: invalid_use_of_visible_for_testing_member
-    () => SharedPreferences.setMockInitialValues({
+    SharedPreferences.setMockInitialValues({
       'localNetworkExplained': true,
       'scanNoticeAccepted': true,
-    }),
-  );
+    });
+    // ignore: invalid_use_of_visible_for_testing_member
+    SavedTargets.instance.reset();
+  });
 
   final engine = FakeNetEngine(lossEvery: 23);
 
@@ -154,6 +157,22 @@ void main() {
 
   final shots = <String, (Widget? home, Future<void> Function(WidgetTester)?)>{
     'overview': (null, null),
+    // Favourites under the search field (recent targets are at the end).
+    'overview-saved': (
+      null,
+      (tester) async {
+        // ignore: invalid_use_of_visible_for_testing_member
+        SharedPreferences.setMockInitialValues({
+          'localNetworkExplained': true,
+          'favouriteTargets': ['nas.lan', '1.1.1.1'],
+          'recentTargets': ['example.com', 'AS13335', '9.9.9.9'],
+        });
+        // ignore: invalid_use_of_visible_for_testing_member
+        SavedTargets.instance.reset();
+        await tester.runAsync(SavedTargets.instance.load);
+        await tester.pumpAndSettle();
+      },
+    ),
     'target-trace': (null, openTarget),
     'trace-all-paths': (
       null,
