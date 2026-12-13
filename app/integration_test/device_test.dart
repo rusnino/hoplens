@@ -23,6 +23,37 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _live = bool.fromEnvironment('HOPLENS_LIVE');
+
+/// Bandwidth servers the CI host runs for these tests (docs/testing.md):
+/// iperf3 on port 5301, xfr on 5201 with [_xfrPsk]. Unset on a phone.
+const _bwHost = String.fromEnvironment('HOPLENS_BW_HOST');
+const _xfrPsk = 'hoplens-ci';
+
+/// One bandwidth run against the host's servers; its summary.
+Future<BwSummary> _bandwidth({
+  required BwServer kind,
+  required int port,
+  required BwProtocol protocol,
+  required BwDirection direction,
+  String? psk,
+}) async {
+  final run = _engine.startBandwidth(
+    kind: kind,
+    server: '$_bwHost:$port',
+    protocol: protocol,
+    direction: direction,
+    duration: const Duration(seconds: 3),
+    bitrateMbps: protocol == BwProtocol.udp ? 20 : null,
+    psk: psk,
+  );
+  try {
+    final events = await run.events.toList();
+    return events.map((e) => e.result).whereType<BwSummary>().single;
+  } finally {
+    run.dispose();
+  }
+}
+
 const _engine = RustNetEngine();
 
 /// Pumps frames in real time until [finder] matches or [timeout] passes.
@@ -50,6 +81,66 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('localNetworkExplained', true);
   });
+
+  group('bandwidth against real servers on the host', () {
+    test('iperf3: TCP download', () async {
+      final r = await _bandwidth(
+        kind: BwServer.iperf3,
+        port: 5301,
+        protocol: BwProtocol.tcp,
+        direction: BwDirection.download,
+      );
+      expect(r.mbps, greaterThan(1));
+      expect(r.bytes.toInt(), greaterThan(0));
+    });
+
+    test('iperf3: UDP upload at a fixed rate', () async {
+      final r = await _bandwidth(
+        kind: BwServer.iperf3,
+        port: 5301,
+        protocol: BwProtocol.udp,
+        direction: BwDirection.upload,
+      );
+      expect(r.mbps, inInclusiveRange(5, 25));
+      expect(r.udpLossPct, isNotNull);
+    });
+
+    test('xfr: TCP both ways with a pre-shared key', () async {
+      final r = await _bandwidth(
+        kind: BwServer.xfr,
+        port: 5201,
+        protocol: BwProtocol.tcp,
+        direction: BwDirection.bidir,
+        psk: _xfrPsk,
+      );
+      expect(r.sendMbps, greaterThan(1));
+      expect(r.recvMbps, greaterThan(1));
+    });
+
+    test('xfr: QUIC download with a pre-shared key', () async {
+      final r = await _bandwidth(
+        kind: BwServer.xfr,
+        port: 5201,
+        protocol: BwProtocol.quic,
+        direction: BwDirection.download,
+        psk: _xfrPsk,
+      );
+      expect(r.mbps, greaterThan(1));
+    });
+
+    test('xfr: a wrong key is refused', () async {
+      await expectLater(
+        _bandwidth(
+          kind: BwServer.xfr,
+          port: 5201,
+          protocol: BwProtocol.tcp,
+          direction: BwDirection.download,
+          psk: 'wrong',
+        ),
+        throwsA(anything),
+      );
+    });
+  }, skip: _bwHost.isEmpty ? 'HOPLENS_BW_HOST is not set' : null);
 
   group('Rust core on the device', () {
     test('reports the app version', () {

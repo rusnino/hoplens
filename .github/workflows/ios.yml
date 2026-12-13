@@ -66,7 +66,9 @@ jobs:
           targets: aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/rust
+          workspaces: |
+            app/rust
+            core
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -85,4 +87,22 @@ jobs:
           print(runtimes[-1], phones[0]["name"], file=sys.stderr)')
           xcrun simctl bootstatus "$udid" -b
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
-      - run: flutter test integration_test -d "$SIMULATOR" --dart-define=HOPLENS_LIVE=true
+      # Real iperf3 and xfr servers on the host for the bandwidth device
+      # tests; the simulator shares the host's network.
+      - name: Bandwidth servers on the host
+        working-directory: .
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install iperf3
+          iperf3 -s -D -p 5301
+          cargo build -q -p hoplens-bandwidth --example xfr_server --manifest-path core/Cargo.toml
+          nohup core/target/debug/examples/xfr_server 5201 hoplens-ci > "$RUNNER_TEMP/xfr.log" 2>&1 &
+          for _ in $(seq 150); do
+            nc -z 127.0.0.1 5201 && nc -z 127.0.0.1 5301 && exit 0
+            sleep 0.2
+          done
+          echo "::error::bandwidth servers did not start"
+          cat "$RUNNER_TEMP/xfr.log"
+          exit 1
+      - run: flutter test integration_test -d "$SIMULATOR" --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=127.0.0.1

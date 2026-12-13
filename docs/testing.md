@@ -11,7 +11,7 @@
 | Widget tests | Every screen on both UIs (Android Material 3, iOS Cupertino) with `FakeNetEngine` | `cd app && flutter test` |
 | Screenshots | Golden images of both UIs, light and dark | `flutter test screenshots` |
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
-| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop, a DNS lookup, the target screen tracing end to end | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
+| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop, a DNS lookup, the target screen tracing end to end, keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
 
 ## Device tests
 
@@ -27,6 +27,21 @@ flutter test integration_test -d <device id> --dart-define=HOPLENS_LIVE=true
 Without `HOPLENS_LIVE` the DNS check is skipped and nothing leaves the device.
 In CI they run on Android emulators (API 29 and 35) and an iPhone simulator;
 `tag-release` waits for those jobs like for the builds.
+
+**Bandwidth against real servers.** With `HOPLENS_BW_HOST` set, the device
+tests also run the iperf3 client (TCP download, UDP upload at 20 Mbit/s)
+against `iperf3 -s -p 5301`, and xfr (TCP both ways and QUIC with the
+pre-shared key `hoplens-ci`, plus a wrong key refused) against the xfr
+server example on port 5201. CI starts both on the host before the tests —
+the emulator reaches it at 10.0.2.2 (`--dart-define=HOPLENS_BW_HOST=10.0.2.2`),
+the simulator at 127.0.0.1. To run them against your own machine from a
+phone on the same network:
+
+```bash
+iperf3 -s -p 5301 &
+cargo run -p hoplens-bandwidth --example xfr_server --manifest-path core/Cargo.toml -- 5201 hoplens-ci &
+cd app && flutter test integration_test -d <device id> --dart-define=HOPLENS_BW_HOST=<your machine's LAN IP>
+```
 
 ### On an iPhone (from a Mac)
 

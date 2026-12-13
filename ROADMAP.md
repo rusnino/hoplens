@@ -152,9 +152,8 @@ Play review if left undone. UX items come from the
 - [x] Device tests: Flutter `integration_test` with the real Rust core on
       Android emulators (API 29, 35) and an iOS simulator in CI, also runnable
       on phones — [docs/testing.md](docs/testing.md)
-- [ ] Device tests: a bandwidth run against an xfr server (TCP and QUIC
-      with a pre-shared key) and an `iperf3 -s` on the host; today the
-      iperf3 client is tested on devices only against busy fake servers —
+- [x] Device tests: bandwidth runs against a real `iperf3 -s` (TCP, UDP)
+      and an xfr server (TCP, QUIC, pre-shared key) on the CI host —
       [docs/testing.md](docs/testing.md)
 - [ ] Device tests in CI use iOS 26.5, the newest simulator runtime on
       `macos-latest` in December 2026; move to iOS 27 when the runner image

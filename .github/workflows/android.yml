@@ -70,13 +70,31 @@ jobs:
           targets: x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: app/rust
+          workspaces: |
+            app/rust
+            core
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - run: flutter pub get
         working-directory: app
+      # Real iperf3 and xfr servers on the host for the bandwidth device
+      # tests; the emulator reaches the host at 10.0.2.2.
+      - name: Bandwidth servers on the host
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq iperf3
+          iperf3 -s -D -p 5301
+          cargo build -q -p hoplens-bandwidth --example xfr_server --manifest-path core/Cargo.toml
+          nohup core/target/debug/examples/xfr_server 5201 hoplens-ci > "$RUNNER_TEMP/xfr.log" 2>&1 &
+          for _ in $(seq 150); do
+            nc -z 127.0.0.1 5201 && nc -z 127.0.0.1 5301 && exit 0
+            sleep 0.2
+          done
+          echo "::error::bandwidth servers did not start"
+          cat "$RUNNER_TEMP/xfr.log"
+          exit 1
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -85,4 +103,4 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: app
-          script: flutter test integration_test -d emulator-5554 --dart-define=HOPLENS_LIVE=true
+          script: flutter test integration_test -d emulator-5554 --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=10.0.2.2
