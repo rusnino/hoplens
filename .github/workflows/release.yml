@@ -13,6 +13,12 @@ on:
 permissions:
   contents: write # create a GitHub Release on tags
 
+# Pinned toolchains: bumped together in all workflows by the monthly
+# dependency release (docs/dependencies.md).
+env:
+  FLUTTER_VERSION: "3.50.3"
+  RUST_VERSION: "1.100.1"
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -25,8 +31,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_VERSION }}
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
@@ -34,6 +41,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
       - run: flutter test
@@ -67,6 +75,8 @@ jobs:
         run: |
           flutter build appbundle --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
           flutter build apk --release --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+          # Google Play: 64-bit native libraries must support 16 KB pages.
+          python3 ../.github/scripts/check-16kb.py build/app/outputs/flutter-apk/app-release.apk
 
       - name: Verify signature and show the certificate
         run: |

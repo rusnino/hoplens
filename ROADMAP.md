@@ -64,7 +64,7 @@ Play review if left undone. UX items come from the
 - [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
       Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —
       [docs/store/encryption.md](docs/store/encryption.md)
-- [ ] CI check that fails when the set of crypto crates in the app changes,
+- [x] CI check that fails when the set of crypto crates in the app changes,
       so the encryption inventory and the ANSSI declaration stay accurate —
       [docs/store/encryption.md](docs/store/encryption.md)
 
@@ -134,8 +134,8 @@ Play review if left undone. UX items come from the
       `app/pubspec.lock`, same workflow and issues
 - [x] Dependabot version updates for GitHub Actions (weekly, grouped); Rust
       and Dart are updated by the weekly task, which regenerates licences
-- [ ] Pin the toolchains (Flutter version in the workflows, Rust in
-      `rust-toolchain.toml`) and bump them in the monthly dependency release
+- [x] Pin the toolchains (`FLUTTER_VERSION`, `RUST_VERSION` in the
+      workflows) and bump them in the monthly dependency release
 - [x] Weekly dependency update by a scheduled agent run (Mondays 08:59
       Almaty) as a pull request to merge; on the first Monday of a month it
       also bumps the patch version — [docs/dependencies.md](docs/dependencies.md)
@@ -161,8 +161,9 @@ Play review if left undone. UX items come from the
       [docs/testing.md](docs/testing.md)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
-- [ ] CI check that 64-bit native libraries stay 16 KB-aligned (Play
-      requirement; true for v0.5.0) — [docs/store/compliance.md](docs/store/compliance.md)
+- [x] CI check that 64-bit native libraries stay 16 KB-aligned (Play
+      requirement), in the Android and release builds —
+      [docs/store/compliance.md](docs/store/compliance.md)
 
 **Release** — steps in [docs/release.md](docs/release.md)
 

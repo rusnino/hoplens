@@ -77,3 +77,14 @@ this repository.
 - After the attestation: App Store Connect → App Information → App
   Encryption Documentation → upload it. Apple then gives a code; add it to
   `app/ios/Runner/Info.plist` as `ITSEncryptionExportComplianceCode`.
+
+## Keeping it accurate
+
+CI fails when the cryptography crates shipped in the app change
+(`.github/scripts/check-crypto-crates.py`, in the core workflow's licences
+job): it lists the crypto-related crates in `app/rust/Cargo.lock` by name
+and version line and compares them with
+[crypto-crates.txt](crypto-crates.txt). Before updating that list
+(`python3 .github/scripts/check-crypto-crates.py --update`), review the
+tables above — and, if the algorithms or their use changed, the App Store
+export answers and the ANSSI declaration.

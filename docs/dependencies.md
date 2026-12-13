@@ -8,6 +8,13 @@ everything else waits for the next one.
 What is set up so far: [ROADMAP.md](../ROADMAP.md), backlog "Dependencies
 and toolchains".
 
+**Toolchains are pinned** in CI: `FLUTTER_VERSION` and `RUST_VERSION` in the
+`env:` block of `core.yml`, `android.yml`, `ios.yml` and `release.yml`
+(Flutter 3.50.3 and Rust 1.100.1 since v0.14), so a new stable release
+cannot break a build on its own. The monthly dependency release bumps them,
+in all four files at once, to the latest stable versions, and CI checks
+the result like any other update.
+
 ## Version numbers
 
 Shown as **0.6.2 (1048)**: `MAJOR.MINOR.PATCH` plus a build number.

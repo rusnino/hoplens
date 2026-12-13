@@ -51,7 +51,7 @@ updated with the guard run above.
 | Photo library (iOS) | ✅ Since v0.10 `NSPhotoLibraryAddUsageDescription`: the share sheet's Save Image needs it (an app without it crashes there). Add-only; asked only when the user saves a shared result image. |
 | Privacy policy | ✅ [docs/privacy.md](../privacy.md), linked from the About screen; set the URL in both consoles. |
 | LAN and port scans | ✅ Since v0.8: a one-time notice to scan only networks you own or may test, a reminder on every scan screen, scans only on the user's tap, rate and port limits, no MAC addresses — [docs/scanning.md](../scanning.md). Android 17 (target API 37) will need `ACCESS_LOCAL_NETWORK`. |
-| Android 16 KB memory pages (Play, apps targeting Android 15+) | ✅ `libhoplens_bridge.so` and `libflutter.so` have 16 KB-aligned LOAD segments on arm64-v8a and x86_64 (checked on the v0.5.0 debug APK with `readelf -lW`). |
+| Android 16 KB memory pages (Play, apps targeting Android 15+) | ✅ `libhoplens_bridge.so` and `libflutter.so` have 16 KB-aligned LOAD segments on arm64-v8a and x86_64. CI checks every build since v0.14 (`.github/scripts/check-16kb.py`: LOAD alignment, and 16 KB offsets for libraries stored uncompressed), in the Android build and the release build. |
 | R8 shrinking (Play technical quality, February 2027) | ✅ On for release builds. |
 | Open-source notices | ✅ Since v0.6.1, About → Open-source licenses: the Rust crates of the network core with their licence texts (cargo-about from `app/rust/Cargo.lock`, `app/tool/rust_licenses.py`; CI fails when stale) and Flutter's licence registry (engine, framework, Dart packages). One MPL-2.0 crate (`option-ext`, via xfr) is used unmodified. |
 | Accounts, account deletion, sign-in | Not applicable: no accounts. |

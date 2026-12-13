@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# Pinned toolchains: bumped together in all workflows by the monthly
+# dependency release (docs/dependencies.md).
+env:
+  FLUTTER_VERSION: "3.50.3"
+  RUST_VERSION: "1.100.1"
+
 jobs:
   build:
     # Free and unlimited for public repositories.
@@ -20,8 +26,9 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_VERSION }}
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
         with:
@@ -29,6 +36,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
       - run: flutter test
@@ -61,8 +69,9 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: ${{ env.RUST_VERSION }}
           targets: aarch64-apple-ios-sim
       - uses: Swatinem/rust-cache@v2
         with:
@@ -72,6 +81,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
       - name: Boot an iPhone simulator
