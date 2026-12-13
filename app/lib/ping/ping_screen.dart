@@ -6,7 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
 import '../ui/adaptive.dart';
+import '../ui/keep_awake.dart';
 
 /// Continuous ping: one probe per second, live stats and a latency chart.
 class PingScreen extends StatefulWidget {
@@ -31,7 +34,7 @@ class PingScreen extends StatefulWidget {
   State<PingScreen> createState() => _PingScreenState();
 }
 
-class _PingScreenState extends State<PingScreen> {
+class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
   static const _interval = Duration(seconds: 1);
   static const _maxKept = 300;
 
@@ -39,6 +42,15 @@ class _PingScreenState extends State<PingScreen> {
     text: widget.initialHost,
   );
   late final List<ProbeResult> _results = [...?widget.initialResults];
+
+  /// Probes received since Start (more than [_results] keeps).
+  late int _received = _results.length;
+  final List<AwayStretch> _away = [];
+  int _receivedAtLeave = 0;
+  late final BackgroundWatch _background = BackgroundWatch(
+    onLeave: () => _receivedAtLeave = _received,
+    onReturn: _returned,
+  );
   String? _resolved;
   String? _error;
   Timer? _timer;
@@ -50,6 +62,7 @@ class _PingScreenState extends State<PingScreen> {
   @override
   void initState() {
     super.initState();
+    _background; // starts watching
     if (widget.autoStart && _results.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _start();
@@ -60,8 +73,22 @@ class _PingScreenState extends State<PingScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _background.dispose();
     _host.dispose();
     super.dispose();
+  }
+
+  void _returned(DateTime left, Duration away) {
+    if (!_running || !mounted) return;
+    setState(() {
+      _away.add((
+        left: left,
+        away: away,
+        after: _receivedAtLeave,
+        during: _received - _receivedAtLeave,
+      ));
+      if (_away.length > 20) _away.removeAt(0);
+    });
   }
 
   Future<void> _start() async {
@@ -69,6 +96,8 @@ class _PingScreenState extends State<PingScreen> {
     setState(() {
       _error = null;
       _results.clear();
+      _received = 0;
+      _away.clear();
       _seq = 0;
     });
     try {
@@ -78,6 +107,7 @@ class _PingScreenState extends State<PingScreen> {
       if (!mounted) return;
       setState(() => _resolved = ip);
       _timer = Timer.periodic(_interval, (_) => _probe(ip));
+      keepScreenOn(true);
       unawaited(_probe(ip));
     } catch (e) {
       if (mounted) setState(() => _error = _message(e));
@@ -86,6 +116,7 @@ class _PingScreenState extends State<PingScreen> {
 
   void _stop() {
     _timer?.cancel();
+    keepScreenOn(false);
     setState(() => _timer = null);
   }
 
@@ -98,6 +129,7 @@ class _PingScreenState extends State<PingScreen> {
       if (!mounted || !_running) return;
       setState(() {
         _results.add(r);
+        _received++;
         if (_results.length > _maxKept) _results.removeAt(0);
       });
     } catch (e) {
@@ -107,6 +139,134 @@ class _PingScreenState extends State<PingScreen> {
     } finally {
       _inFlight = false;
     }
+  }
+
+  /// The newest probes, newest first, with the stretches in the background
+  /// between them.
+  List<Widget> _list() {
+    final first = _received - _results.length + 1; // number of _results[0]
+    return [
+      for (
+        var i = _results.length - 1;
+        i >= 0 && i >= _results.length - 30;
+        i--
+      ) ...[
+        for (final a in _away.where((a) => awayMark(a) == first + i))
+          _AwayTile(a),
+        _ProbeTile(result: _results[i]),
+      ],
+    ];
+  }
+
+  Report _report() {
+    final s = widget.engine.summarize([
+      for (final r in _results) r.kind == ProbeKind.echoReply ? r.rttMs : null,
+    ]);
+    final first = _received - _results.length + 1;
+    final results = List.of(_results);
+    final gaps = [for (final a in _away) _received - awayMark(a)];
+    String result(ProbeResult r) => switch (r.kind) {
+      ProbeKind.echoReply => 'reply from ${r.from}',
+      ProbeKind.timeExceeded => 'TTL exceeded at ${r.from}',
+      ProbeKind.unreachable =>
+        'unreachable from ${r.from} (code ${r.icmpCode})',
+      ProbeKind.timeout => 'timeout',
+    };
+    return Report(
+      tool: 'ping',
+      title: 'Ping',
+      target: _host.text.trim(),
+      appVersion: widget.engine.appVersion,
+      facts: [
+        if (_resolved != null) ('Address', _resolved!),
+        (
+          'Probes',
+          '${s.sent} sent, ${s.received} received'
+              '${_received > results.length ? ' (the last ${results.length} of $_received)' : ''}',
+        ),
+        ('Loss', '${s.lossPct.toStringAsFixed(1)}%'),
+        (
+          'Min / avg / max',
+          '${reportMs(s.minMs)} / ${reportMs(s.avgMs)} / ${reportMs(s.maxMs)} ms',
+        ),
+        (
+          'StdDev / jitter / p95',
+          '${reportMs(s.stddevMs)} / ${reportMs(s.jitterMs)} / ${reportMs(s.p95Ms)} ms',
+        ),
+      ],
+      table: ReportTable(
+        columns: const [
+          ReportColumn('#', numeric: true),
+          ReportColumn('Result', wide: true),
+          ReportColumn('RTT, ms', numeric: true),
+        ],
+        rows: [
+          for (final r in results)
+            [
+              '${r.seq}',
+              result(r),
+              r.kind == ProbeKind.echoReply ? reportMs(r.rttMs) : '—',
+            ],
+        ],
+      ),
+      // The image has the chart instead of a long list.
+      imageRows: 0,
+      chart: Builder(
+        builder: (context) {
+          final c = Theme.of(context).colorScheme;
+          return CustomPaint(
+            size: Size.infinite,
+            painter: _LatencyChart(
+              results: results,
+              gaps: gaps,
+              bar: c.primary,
+              lost: c.error,
+              grid: c.outlineVariant,
+              gap: c.onSurfaceVariant,
+            ),
+          );
+        },
+      ),
+      notes: [for (final a in _away) awayLine(a, unit: 'probe')],
+      json: {
+        'address': _resolved,
+        'summary': {
+          'sent': s.sent.toInt(),
+          'received': s.received.toInt(),
+          'loss_pct': jsonMs(s.lossPct),
+          'min_ms': jsonMs(s.minMs),
+          'avg_ms': jsonMs(s.avgMs),
+          'max_ms': jsonMs(s.maxMs),
+          'stddev_ms': jsonMs(s.stddevMs),
+          'jitter_ms': jsonMs(s.jitterMs),
+          'p95_ms': jsonMs(s.p95Ms),
+        },
+        'probes': [
+          for (var i = 0; i < results.length; i++)
+            {
+              'n': first + i,
+              'seq': results[i].seq,
+              'result': switch (results[i].kind) {
+                ProbeKind.echoReply => 'reply',
+                ProbeKind.timeExceeded => 'ttl_exceeded',
+                ProbeKind.unreachable => 'unreachable',
+                ProbeKind.timeout => 'timeout',
+              },
+              'from': results[i].from,
+              'rtt_ms': jsonMs(results[i].rttMs),
+              if (results[i].icmpCode != null) 'icmp_code': results[i].icmpCode,
+            },
+        ],
+        'background': [
+          for (final a in _away)
+            {
+              'left': isoTime(a.left),
+              'seconds': a.away.inSeconds,
+              'probes': a.during,
+            },
+        ],
+      },
+    );
   }
 
   String _message(Object e) {
@@ -124,6 +284,9 @@ class _PingScreenState extends State<PingScreen> {
     final embedded = EmbeddedPage.of(context);
     return AdaptivePage(
       title: 'Ping',
+      actions: [
+        shareAction(context, enabled: _results.isNotEmpty, report: _report),
+      ],
       primary: _running
           ? PrimaryAction(
               label: 'Stop',
@@ -167,9 +330,11 @@ class _PingScreenState extends State<PingScreen> {
                     size: Size.infinite,
                     painter: _LatencyChart(
                       results: _results,
+                      gaps: [for (final a in _away) _received - awayMark(a)],
                       bar: theme.colorScheme.primary,
                       lost: theme.colorScheme.error,
                       grid: theme.colorScheme.outlineVariant,
+                      gap: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -178,13 +343,38 @@ class _PingScreenState extends State<PingScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        for (final r in _results.reversed.take(30)) _ProbeTile(result: r),
+        ..._list(),
       ],
     );
   }
 }
 
 String _ms(double? v) => v == null ? '—' : v.toStringAsFixed(v < 10 ? 2 : 1);
+
+class _AwayTile extends StatelessWidget {
+  const _AwayTile(this.away);
+
+  final AwayStretch away;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      leading: AdaptiveIcon(
+        Icons.pause_circle_outline,
+        CupertinoIcons.pause_circle,
+        size: 18,
+        color: color,
+      ),
+      title: Text(
+        awayLine(away, unit: 'probe'),
+        style: TextStyle(color: color, fontStyle: FontStyle.italic),
+      ),
+    );
+  }
+}
 
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.summary});
@@ -277,15 +467,21 @@ class _ProbeTile extends StatelessWidget {
 class _LatencyChart extends CustomPainter {
   _LatencyChart({
     required this.results,
+    this.gaps = const [],
     required this.bar,
     required this.lost,
     required this.grid,
+    required this.gap,
   });
 
   final List<ProbeResult> results;
+
+  /// Stretches in the background: how many probes came after each.
+  final List<int> gaps;
   final Color bar;
   final Color lost;
   final Color grid;
+  final Color gap;
 
   static const _slots = 60;
 
@@ -316,6 +512,22 @@ class _LatencyChart extends CustomPainter {
         Rect.fromLTWH(x + slot * 0.15, size.height - h, slot * 0.7, h),
         Paint()..color = ok ? bar : lost.withValues(alpha: 0.6),
       );
+    }
+
+    // A dashed line where the app was in the background.
+    final dash = Paint()
+      ..color = gap
+      ..strokeWidth = 1.5;
+    for (final after in gaps) {
+      if (after > recent.length) continue;
+      final x = offset + (recent.length - after) * slot;
+      for (var y = 0.0; y < size.height; y += 6) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(size.height, y + 3)),
+          dash,
+        );
+      }
     }
   }
 

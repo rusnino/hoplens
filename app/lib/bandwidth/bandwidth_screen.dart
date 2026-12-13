@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
+import '../ui/keep_awake.dart';
 import 'public_server_picker.dart';
 import 'public_servers.dart';
 
@@ -38,7 +39,7 @@ class BandwidthScreen extends StatefulWidget {
   State<BandwidthScreen> createState() => _BandwidthScreenState();
 }
 
-class _BandwidthScreenState extends State<BandwidthScreen> {
+class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
   late final _server = TextEditingController(text: widget.initialServer);
   final _bitrate = TextEditingController(text: '100');
   final _psk = TextEditingController();
@@ -58,11 +59,24 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
   late BwSummary? _result = widget.initialResult;
   String? _error;
 
+  /// How long the app spent in the background during the last test.
+  Duration? _away;
+  bool _leftDuringTest = false;
+  late final BackgroundWatch _background = BackgroundWatch(
+    onLeave: () => _leftDuringTest = _run != null,
+    onReturn: (_, away) {
+      if (_leftDuringTest && mounted) {
+        setState(() => _away = (_away ?? Duration.zero) + away);
+      }
+    },
+  );
+
   bool get _running => _run != null;
 
   @override
   void initState() {
     super.initState();
+    _background; // starts watching
     _server.addListener(() {
       if (_picked != null && _server.text != _picked!.address) {
         setState(() => _picked = null);
@@ -107,6 +121,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
     _sub?.cancel();
     _run?.cancel();
     _run?.dispose();
+    _background.dispose();
     _server.dispose();
     _bitrate.dispose();
     _psk.dispose();
@@ -167,7 +182,9 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
       _samples.clear();
       _result = null;
       _error = null;
+      _away = null;
     });
+    keepScreenOn(true);
     _sub = run.events.listen(
       (e) => setState(() {
         if (e.progress != null) _samples.add(e.progress!);
@@ -180,6 +197,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
 
   void _finish() {
     if (!mounted) return;
+    keepScreenOn(false);
     _run?.dispose();
     setState(() {
       _run = null;
@@ -361,6 +379,19 @@ class _BandwidthScreenState extends State<BandwidthScreen> {
             progress: progress.clamp(0, 1).toDouble(),
           ),
         if (_result != null) _ResultCard(result: _result!),
+        if (_away != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'HopLens was in the background for ${awayText(_away!)} '
+              'during this test, so the phone may have paused it: the '
+              'result can be lower than the connection.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
       ],
     );
   }

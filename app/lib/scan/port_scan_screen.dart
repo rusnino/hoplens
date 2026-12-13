@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
 import '../ui/adaptive.dart';
 import 'scan_notice.dart';
 
@@ -159,6 +161,55 @@ class _PortScanScreenState extends State<PortScanScreen> {
     };
   }
 
+  Report _report() {
+    final e = _last;
+    return Report(
+      tool: 'ports',
+      title: 'Port scan',
+      target: _host.text.trim(),
+      appVersion: widget.engine.appVersion,
+      facts: [
+        if (_target != null) ('Address', _target!),
+        (
+          'Ports',
+          _set == PortSet.custom
+              ? '${_spec.text.trim()} ($_total)'
+              : '${_set.label} ($_total)',
+        ),
+        ('Result', _status),
+      ],
+      table: ReportTable(
+        columns: const [
+          ReportColumn('Port', numeric: true),
+          ReportColumn('Service'),
+          ReportColumn('Banner', wide: true),
+          ReportColumn('RTT, ms', numeric: true),
+        ],
+        rows: [
+          for (final p in _open)
+            ['${p.port}', p.service ?? '', p.banner ?? '', reportMs(p.rttMs)],
+        ],
+      ),
+      json: {
+        'address': _target,
+        'ports_scanned': e?.done ?? 0,
+        'ports_planned': _total,
+        'closed': e?.closed ?? 0,
+        'no_answer': e?.filtered ?? 0,
+        'unreachable': e?.unreachable ?? 0,
+        'open': [
+          for (final p in _open)
+            {
+              'port': p.port,
+              'service': p.service,
+              'banner': p.banner,
+              'rtt_ms': jsonMs(p.rttMs),
+            },
+        ],
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final running = _phase == _Phase.running;
@@ -173,6 +224,13 @@ class _PortScanScreenState extends State<PortScanScreen> {
 
     return AdaptivePage(
       title: 'Port scan',
+      actions: [
+        shareAction(
+          context,
+          enabled: _last != null && !running,
+          report: _report,
+        ),
+      ],
       primary: running
           ? PrimaryAction(
               label: 'Stop',

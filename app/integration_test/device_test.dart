@@ -8,10 +8,15 @@
 // (simulator). Real phones, and what only they can show: docs/testing.md.
 
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/net_engine.dart';
+import 'package:hoplens/share/report.dart';
+import 'package:hoplens/share/report_image.dart';
+import 'package:hoplens/ui/keep_awake.dart';
 import 'package:hoplens/src/rust/frb_generated.dart';
 import 'package:hoplens/target/target_screen.dart';
 import 'package:integration_test/integration_test.dart';
@@ -201,6 +206,39 @@ void main() {
       final result = await _engine.dnsQuery('example.com', 'A');
       expect(result.records, isNotEmpty);
     }, skip: !_live);
+  });
+
+  test('keeps the screen on and lets it sleep again', () async {
+    KeepAwake.acquire();
+    expect(await KeepAwake.isOn(), isTrue);
+    KeepAwake.release();
+    expect(await KeepAwake.isOn(), isFalse);
+  });
+
+  testWidgets('a report renders as a PNG on the device', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(textDirection: TextDirection.ltr, child: SizedBox()),
+    );
+    final context = tester.element(find.byType(SizedBox));
+    final png = await renderReportPng(
+      context,
+      Report(
+        tool: 'traceroute',
+        title: 'Traceroute',
+        target: '127.0.0.1',
+        appVersion: _engine.appVersion,
+        facts: const [('Address', '127.0.0.1')],
+        table: const ReportTable(
+          columns: [ReportColumn('#', numeric: true), ReportColumn('Host')],
+          rows: [
+            ['1', '127.0.0.1'],
+          ],
+        ),
+      ),
+    );
+    expect(png.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+    // 600 logical pixels at 2×.
+    expect(ByteData.sublistView(png, 16, 20).getUint32(0), 1200);
   });
 
   testWidgets('target screen traces 127.0.0.1 with the real core', (

@@ -12,11 +12,12 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.9.0. Ping, traceroute (Paris single path or all ECMP paths,
+> Status: v0.10.0. Ping, traceroute (Paris single path or all ECMP paths,
 > with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
 > scan, continuous path monitoring, bandwidth tests against public iperf3
 > servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and
-> network info work end to end (Flutter → Rust core → network) over IPv4 and
+> network info — each shareable as mtr-style text, an image or JSON — work
+> end to end (Flutter → Rust core → network) over IPv4 and
 > IPv6, tested in CI against real Linux routers, real iperf3 and xfr servers
 > and the live internet; not yet tried on a physical phone. The UI follows
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
@@ -70,7 +71,8 @@ The Rust core is bound to Flutter with
 Mobile apps cannot open raw sockets, so probing uses ICMP datagram sockets —
 see [docs/probing.md](docs/probing.md). Lookups use their own DNS client —
 see [docs/lookup.md](docs/lookup.md). Path monitor internals and its JSON export:
-[docs/monitor.md](docs/monitor.md). Bandwidth tests (iperf3, xfr), the public
+[docs/monitor.md](docs/monitor.md). Sharing, screen on and background
+marks: [docs/sharing.md](docs/sharing.md). Bandwidth tests (iperf3, xfr), the public
 server list and running a server: [docs/bandwidth.md](docs/bandwidth.md). UX review, customer journey
 and platform guidelines: [docs/ux/ux-review.md](docs/ux/ux-review.md) (RU).
 

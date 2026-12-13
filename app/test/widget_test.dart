@@ -1,11 +1,16 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/main.dart';
+import 'package:hoplens/share/report.dart';
+import 'package:hoplens/share/report_image.dart';
+import 'package:hoplens/share/share_report.dart';
 import 'package:hoplens/ui/links.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hoplens/net/net_engine.dart' show BwProtocol, BwServer;
 
 import 'fake_net_engine.dart';
+import 'fake_sharer.dart';
 
 /// Every test runs with the Android (Material 3) and the iOS (Cupertino) UI.
 final both = TargetPlatformVariant(const {
@@ -70,6 +76,55 @@ Future<void> tapAction(WidgetTester tester, String label) async {
   await tester.tap(find.byKey(ValueKey('action:$label')));
 }
 
+/// Share → [format] ("Text", "Image", "JSON file").
+Future<void> shareAs(WidgetTester tester, String format) async {
+  await tapAction(tester, 'Share');
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(format));
+  await tester.pumpAndSettle();
+}
+
+/// Records calls to the keep-the-screen-on channel.
+List<bool> watchKeepAwake(WidgetTester tester) {
+  final calls = <bool>[];
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('hoplens/screen'),
+    (call) async {
+      if (call.method == 'keepOn') calls.add(call.arguments as bool);
+      return null;
+    },
+  );
+  return calls;
+}
+
+/// The app goes to the background for [away] and comes back, through the
+/// states the platforms report on the way.
+Future<void> background(WidgetTester tester, Duration away) async {
+  void go(AppLifecycleState s) =>
+      tester.binding.handleAppLifecycleStateChanged(s);
+  go(AppLifecycleState.inactive);
+  go(AppLifecycleState.hidden);
+  go(AppLifecycleState.paused);
+  await tester.pump(away);
+  go(AppLifecycleState.hidden);
+  go(AppLifecycleState.inactive);
+  go(AppLifecycleState.resumed);
+  await tester.pump();
+}
+
+/// Whether the toolbar action [label] can be tapped.
+bool actionEnabled(WidgetTester tester, String label) {
+  final action = find.byKey(ValueKey('action:$label'));
+  if (apple) {
+    final button = find.descendant(
+      of: action,
+      matching: find.byType(CupertinoButton),
+    );
+    return tester.widget<CupertinoButton>(button).onPressed != null;
+  }
+  return tester.widget<IconButton>(action).onPressed != null;
+}
+
 /// The one-time "scan only your own networks" dialog: its Scan button.
 Future<void> acceptScanNotice(WidgetTester tester) async {
   expect(find.text('Scan only your own networks'), findsOneWidget);
@@ -86,9 +141,11 @@ Future<void> settleNotice(WidgetTester tester) async {
 void main() {
   /// Links the app asked to open (browser, Settings).
   final opened = <Uri>[];
+  late FakeSharer shared;
 
   setUp(() {
     opened.clear();
+    sharer = shared = FakeSharer();
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -104,7 +161,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.9.0'), findsOneWidget);
+    expect(find.text('Version 0.10.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -416,6 +473,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Scan only your own networks'), findsNothing);
     expect(find.text('4 open · 7 closed · 3 no answer'), findsOneWidget);
+
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'ports');
+    expect((json['open'] as List).length, 4);
+    expect(((json['open'] as List).first as Map)['banner'], isNotNull);
   }, variant: both);
 
   testWidgets('port scan: a custom list is checked', (tester) async {
@@ -502,6 +565,64 @@ void main() {
     expect(find.text('Start'), findsOneWidget);
   }, variant: both);
 
+  testWidgets('ping keeps the screen on while it runs', (tester) async {
+    final calls = watchKeepAwake(tester);
+    await openTool(tester, 'Ping');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(calls, [true]);
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    expect(calls, [true, false]);
+  }, variant: both);
+
+  testWidgets('ping marks the time spent in the background', (tester) async {
+    await openTool(tester, 'Ping');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await background(tester, const Duration(seconds: 90));
+    // Probes went on here (Android keeps a backgrounded app running for a
+    // while); iOS suspends it, and the line then says "no probes".
+    expect(
+      find.textContaining(
+        RegExp(r'In the background .* \(1 min 30 s\) · \d+ probes'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+  }, variant: both);
+
+  testWidgets('ping shares a summary as text and JSON', (tester) async {
+    await openTool(tester, 'Ping', engine: FakeNetEngine(lossEvery: 4));
+    // Nothing to share before a run.
+    expect(actionEnabled(tester, 'Share'), isFalse);
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+
+    await shareAs(tester, 'Text');
+    final text = shared.texts.single;
+    expect(text, startsWith('HopLens 0.10.0 · Ping · example.com\n'));
+    expect(text, contains('Address                93.184.215.14'));
+    expect(text, contains('Loss                   20.0%'));
+    expect(text, contains('timeout'));
+    // An iPad popover needs a place to point at.
+    expect(shared.lastOrigin, isNotNull);
+
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['address'], '93.184.215.14');
+    expect((json['summary'] as Map)['sent'], 5);
+    expect((json['probes'] as List).length, 5);
+    expect(((json['probes'] as List)[3] as Map)['result'], 'timeout');
+  }, variant: both);
+
   testWidgets('traceroute walks hops until the target answers', (tester) async {
     await openTool(tester, 'Traceroute');
     await tester.enterText(field, 'example.com');
@@ -519,6 +640,17 @@ void main() {
     // Hops are enriched with reverse DNS and origin AS.
     expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
     expect(find.text('AS64500 · EXAMPLE-TRANSIT'), findsOneWidget);
+
+    // Share → Text: one aligned row per hop, names and AS included.
+    await shareAs(tester, 'Text');
+    final text = shared.texts.single;
+    expect(text, contains('Result   93.184.215.14 reached in 7 hops'));
+    expect(text, contains('198.51.100.17 ae1.core1.ala.example.net'));
+    expect(text, contains('AS64500 EXAMPLE-TRANSIT'));
+    final lines = text.split('\n');
+    final header = lines.indexWhere((l) => l.startsWith('#  Host'));
+    expect(header, greaterThan(0));
+    expect(lines[header + 3], startsWith('3  *'));
   }, variant: both);
 
   testWidgets('traceroute: all paths finds every router of a hop', (
@@ -740,25 +872,52 @@ void main() {
     // ECMP hop 4: the other responder is shown as "+1".
     expect(find.textContaining('+1', findRichText: true), findsOneWidget);
 
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    await tapAction(tester, 'Copy session as JSON');
-    await tester.pump(); // clipboard write completes
-    await tester.pump(const Duration(milliseconds: 300)); // notice in
-    expect(copied, contains('"format":"hoplens-monitor/1"'));
-    expect(find.text('Session JSON copied'), findsOneWidget);
+    // Share → JSON file: the hop table plus the whole session.
+    await shareAs(tester, 'JSON file');
+    final file = shared.files.single;
+    expect(file.mimeType, 'application/json');
+    expect(file.name, startsWith('hoplens-monitor-example.com-'));
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'monitor');
+    expect((json['session'] as Map)['format'], 'hoplens-monitor/1');
+    expect((json['hops'] as List).length, 7);
+
+    // Share → Text: an mtr-style table.
+    await shareAs(tester, 'Text');
+    final text = shared.texts.single;
+    expect(text, startsWith('HopLens 0.10.0 · Path monitor · example.com'));
+    expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
+    expect(text, contains('192.168.1.1'));
 
     await tester.tap(find.text('Stop'));
-    await settleNotice(tester);
+    // The loop's wait for the next round ends.
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
     expect(find.text('Start'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('path monitor keeps the screen on, marks the background', (
+    tester,
+  ) async {
+    final calls = watchKeepAwake(tester);
+    await openTool(tester, 'Path monitor');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(calls, [true]);
+    await background(tester, const Duration(minutes: 2));
+    expect(
+      find.textContaining(
+        RegExp(r'In the background .* \(2 min\) · \d+ rounds'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Stop'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(calls, [true, false]);
   }, variant: both);
 
   testWidgets('bandwidth test shows live throughput and a summary', (
@@ -867,4 +1026,82 @@ void main() {
     expect(run.extraPorts, [5201, 5202]);
     expect(run.protocol, BwProtocol.tcp);
   }, variant: both);
+
+  test('report text: aligned columns, numbers to the right', () {
+    final r = Report(
+      tool: 'ping',
+      title: 'Ping',
+      target: '2001:db8::1',
+      appVersion: '1.2.3',
+      time: DateTime.utc(2026, 12, 13, 10, 5, 7),
+      facts: const [('Address', '2001:db8::1'), ('Loss', '0.0%')],
+      table: const ReportTable(
+        columns: [
+          ReportColumn('#', numeric: true),
+          ReportColumn('Host'),
+          ReportColumn('Avg', numeric: true),
+        ],
+        rows: [
+          ['1', 'router.lan', '1.23'],
+          ['10', 'a', '123.4'],
+        ],
+      ),
+      notes: const ['A note'],
+    );
+    expect(
+      r.text(),
+      'HopLens 1.2.3 · Ping · 2001:db8::1\n'
+      '2026-12-13 10:05:07 UTC+00:00\n'
+      '\n'
+      'Address  2001:db8::1\n'
+      'Loss     0.0%\n'
+      '\n'
+      ' #  Host          Avg\n'
+      ' 1  router.lan   1.23\n'
+      '10  a           123.4\n'
+      '\n'
+      'A note\n',
+    );
+    expect(r.fileName('png'), 'hoplens-ping-2001-db8-1-20261213-100507.png');
+    final json = jsonDecode(r.jsonText()) as Map<String, Object?>;
+    expect(json['time'], '2026-12-13T10:05:07+00:00');
+    expect(json['version'], '1.2.3');
+  });
+
+  testWidgets('report image renders as a PNG', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(textDirection: TextDirection.ltr, child: SizedBox()),
+    );
+    final context = tester.element(find.byType(SizedBox));
+    final png = await tester.runAsync(
+      () => renderReportPng(
+        context,
+        Report(
+          tool: 'trace',
+          title: 'Traceroute',
+          target: '1.1.1.1',
+          appVersion: '1.2.3',
+          table: const ReportTable(
+            columns: [ReportColumn('#', numeric: true), ReportColumn('Host')],
+            rows: [
+              ['1', '192.168.1.1'],
+            ],
+          ),
+        ),
+      ),
+    );
+    // PNG signature, and a real image (2 × 600 px wide).
+    expect(png!.sublist(0, 8), [
+      0x89,
+      0x50,
+      0x4E,
+      0x47,
+      0x0D,
+      0x0A,
+      0x1A,
+      0x0A,
+    ]);
+    final width = ByteData.sublistView(png, 16, 20).getUint32(0);
+    expect(width, 1200);
+  });
 }

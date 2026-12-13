@@ -29,3 +29,8 @@ collection — confirm this exemption still applies when filling the form.
 
 - Android: `android.permission.INTERNET` — the only permission.
 - iOS: Local Network (`NSLocalNetworkUsageDescription`) — prompt shown before reaching LAN addresses.
+- iOS: Add to Photos (`NSPhotoLibraryAddUsageDescription`, since v0.10) — only
+  when the user shares a result image and picks Save Image; add-only access.
+- Share (since v0.10) sends a result only to the app the user picks in the
+  system share sheet, at the user's direction — not collection or sharing by
+  the developer.

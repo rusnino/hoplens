@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
 import '../ui/adaptive.dart';
 import 'scan_notice.dart';
 
@@ -172,6 +174,63 @@ class _LanScanScreenState extends State<LanScanScreen> {
   static int _ipValue(String ip) =>
       ip.split('.').fold(0, (v, o) => v * 256 + (int.tryParse(o) ?? 0));
 
+  Report _report() {
+    final net = _network;
+    final hosts = _hosts.values.toList()
+      ..sort((a, b) => _ipValue(a.address).compareTo(_ipValue(b.address)));
+    String ports(LanHost h) => [for (final p in h.openPorts) p.port].join(' ');
+    return Report(
+      tool: 'lan',
+      title: 'LAN scan',
+      target: net?.cidr ?? '',
+      appVersion: widget.engine.appVersion,
+      facts: [
+        if (net != null) ('Network', '${net.cidr} on ${net.interface_}'),
+        if (_router != null) ('Router', _router!),
+        ('Result', _status),
+      ],
+      table: ReportTable(
+        columns: const [
+          ReportColumn('Address'),
+          ReportColumn('Name', wide: true),
+          ReportColumn('Looks like'),
+          ReportColumn('Ping, ms', numeric: true),
+          ReportColumn('Open ports', wide: true),
+        ],
+        rows: [
+          for (final h in hosts)
+            [
+              h.isSelf ? '${h.address} (this device)' : h.address,
+              h.name ?? '',
+              h.hint ?? '',
+              reportMs(h.pingMs),
+              ports(h),
+            ],
+        ],
+      ),
+      json: {
+        'network': net?.cidr,
+        'interface': net?.interface_,
+        'router': _router,
+        'hosts': [
+          for (final h in hosts)
+            {
+              'address': h.address,
+              'name': h.name,
+              'hint': h.hint,
+              'this_device': h.isSelf,
+              'ping_ms': jsonMs(h.pingMs),
+              'tcp_ms': jsonMs(h.tcpMs),
+              'open_ports': [
+                for (final p in h.openPorts)
+                  {'port': p.port, 'service': p.service, 'banner': p.banner},
+              ],
+            },
+        ],
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final running = _phase == _Phase.running;
@@ -182,6 +241,13 @@ class _LanScanScreenState extends State<LanScanScreen> {
 
     return AdaptivePage(
       title: 'LAN scan',
+      actions: [
+        shareAction(
+          context,
+          enabled: _hosts.isNotEmpty && !running,
+          report: _report,
+        ),
+      ],
       primary: net == null
           ? null
           : running

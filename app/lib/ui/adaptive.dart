@@ -771,15 +771,16 @@ Future<void> showActionSheet(
 }
 
 /// A short confirmation ("Copied"): M3 SnackBar on Android; on iOS a brief
-/// HUD-style label with a success haptic (iOS has no snackbars).
-void showNotice(BuildContext context, String text) {
+/// HUD-style label with a success haptic (iOS has no snackbars). With
+/// [error], a failure ("Could not share") instead.
+void showNotice(BuildContext context, String text, {bool error = false}) {
   if (!isApple(context)) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
     return;
   }
-  HapticFeedback.mediumImpact();
+  error ? HapticFeedback.heavyImpact() : HapticFeedback.mediumImpact();
   final overlay = Overlay.of(context);
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -804,9 +805,15 @@ void showNotice(BuildContext context, String text) {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    CupertinoIcons.check_mark_circled_solid,
+                    error
+                        ? CupertinoIcons.exclamationmark_circle_fill
+                        : CupertinoIcons.check_mark_circled_solid,
                     size: 20,
-                    color: CupertinoColors.systemGreen.resolveFrom(ctx),
+                    color:
+                        (error
+                                ? CupertinoColors.systemRed
+                                : CupertinoColors.systemGreen)
+                            .resolveFrom(ctx),
                   ),
                   const SizedBox(width: 8),
                   Text(text),

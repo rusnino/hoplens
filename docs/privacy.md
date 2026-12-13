@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 13 December 2026 (updated for v0.9)_
+_Effective: 13 December 2026 (updated for v0.10)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -11,7 +11,9 @@ does not send any data to servers run by the developer.
 ## Data stored on your device
 
 HopLens keeps results (pings, traceroutes, scans, lookups) only in memory
-while the screen is open. The only things it writes to storage are two
+while the screen is open. When you share a result as an image or a JSON
+file, the file is written to the app's temporary folder for the share sheet,
+which the system clears. The only things it writes to storage are two
 settings: that you accepted the notice shown before the first scan, and on
 iOS that it has already explained the Local Network permission (below), so
 neither is repeated. No personal data is stored.
@@ -38,6 +40,12 @@ and handles it under its own privacy policy:
 These requests are made only when you open a tool or press Start / Scan /
 Search; a scan never starts by itself.
 
+**Sharing results.** Share (in Ping, Traceroute, Path monitor and the scans)
+hands the result — as text, an image or a JSON file — to the app or person
+you pick in your phone's share sheet, and to no one else. A shared result
+contains what the screen shows: addresses, names and timings, including
+your public and local IP addresses where the tool shows them.
+
 ## Permissions
 
 - Android: `INTERNET` — required to send the diagnostics above.
@@ -46,6 +54,10 @@ Search; a scan never starts by itself.
   or testing against a bandwidth server at home). HopLens explains this just before iOS asks. Declining
   only blocks local addresses; you can change it in Settings › Privacy &
   Security › Local Network.
+- iOS: **Add to Photos** — asked only if you share a result image and
+  choose Save Image; HopLens cannot read your photos.
+- Ping, Path monitor and bandwidth tests keep the screen from turning off
+  while they run (no permission needed), so the phone does not pause them.
 
 Links in the app (this policy, the source code, issue reports) open in your
 browser; the app itself does not load web pages.

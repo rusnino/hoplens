@@ -59,6 +59,11 @@ NETWORK INFO
 • Your first-hop router
 • Local interfaces and addresses, labelled private, carrier NAT, global…
 
+SHARE
+• Any result as mtr-style text, an image or a JSON file — ready for your
+  provider's support
+• The screen stays on while ping, monitor and speed tests run
+
 PRIVACY
 No accounts, no ads, no analytics, no tracking. Results stay on your device.
 The source code is public under the MIT / Apache-2.0 licenses:

@@ -24,8 +24,9 @@ import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
-import 'package:hoplens/net/net_engine.dart' show BwServer;
+import 'package:hoplens/net/net_engine.dart' show BwServer, HopInfo;
 import 'package:hoplens/netinfo/network_info_screen.dart';
+import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ping/ping_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -244,6 +245,16 @@ void main() {
       },
     ),
     'public-servers': (_withEmoji(PublicServerPicker(load: servers)), null),
+    'share-sheet': (
+      null,
+      (tester) async {
+        await openTarget(tester);
+        await tester.tap(find.byKey(const ValueKey('action:Share')));
+        await tester.pumpAndSettle();
+      },
+    ),
+    // The image Share makes, here from a simulated monitor session.
+    'report-image': (_ReportShot(engine), null),
     'netinfo': (NetworkInfoScreen(engine: engine), null),
     'lookup-dns': (
       LookupScreen(
@@ -304,5 +315,65 @@ void main() {
         });
       }
     }
+  }
+}
+
+/// A path monitor report as Share renders it: light, whatever the theme.
+class _ReportShot extends StatefulWidget {
+  const _ReportShot(this.engine);
+
+  final FakeNetEngine engine;
+
+  @override
+  State<_ReportShot> createState() => _ReportShotState();
+}
+
+class _ReportShotState extends State<_ReportShot> {
+  final snap = FakeNetEngine.monitorSnapshot('1.1.1.1', 48);
+  final info = <String, HopInfo>{};
+
+  @override
+  void initState() {
+    super.initState();
+    for (final h in snap.hops) {
+      final ip = h.address;
+      if (ip == null) continue;
+      widget.engine.hopInfo(ip).then((i) => setState(() => info[ip] = i));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeData(
+      colorSchemeSeed: Colors.teal,
+      platform: Theme.of(context).platform,
+    );
+    return Theme(
+      data: theme,
+      child: ColoredBox(
+        color: theme.colorScheme.surface,
+        child: SafeArea(
+          // The image is 600 points wide: scaled to the screen here.
+          child: SingleChildScrollView(
+            child: FittedBox(
+              child: SizedBox(
+                width: 600,
+                child: ReportView(
+                  report: monitorReport(
+                    host: '1.1.1.1',
+                    address: '1.1.1.1',
+                    snap: snap,
+                    info: info,
+                    intervalSec: 1,
+                    appVersion: widget.engine.appVersion,
+                    time: DateTime(2026, 12, 13, 15, 10, 5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

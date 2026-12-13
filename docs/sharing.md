@@ -1,0 +1,57 @@
+# Sharing results, screen on, background
+
+## Share
+
+Ping, Traceroute, Path monitor, Port scan and LAN scan have a **Share**
+button (top right; in the target screen above the tool). It asks for a
+format, then opens the system share sheet:
+
+| Format | What it is | Built by |
+|---|---|---|
+| Text | Heading, time with UTC offset, facts, a table aligned like mtr's report (numbers right-aligned), notes | `Report.text()` |
+| Image | A light PNG card, 600 points wide at 2× (1200 px), in the platform's typeface; ping adds its latency chart, tables stack a hop's address, name and AS in one cell; at most 40 rows | `ReportView`, `renderReportPng` |
+| JSON file | `app`, `version`, `tool`, `target`, `time` (ISO 8601 with offset), then the tool's own fields; milliseconds as numbers | `Report.jsonText()` |
+
+Code: `app/lib/share/` — `report.dart` (the model and the text / JSON
+forms), `report_image.dart` (off-screen rendering: a `RenderView` and
+`PipelineOwner` of its own, so nothing on screen changes), `share_report.dart`
+(the format sheet and [share_plus](https://pub.dev/packages/share_plus),
+BSD-3-Clause). Each screen builds its `Report` from what it shows.
+
+JSON fields per tool:
+
+- `ping`: `address`, `summary` (sent, received, loss and RTT statistics),
+  `probes` (n, seq, result, from, rtt_ms), `background`.
+- `traceroute`: `address`, `mode` (`single_path` / `all_paths`), `hops` with
+  responders or routers, their names and AS, probes or flows.
+- `monitor`: `address`, `interval_s`, `rounds`, `hops` (mtr's columns plus
+  p95), `background`, and `session` — the Rust core's full export
+  (`hoplens-monitor/1`, the former "Copy session as JSON").
+- `ports`: `address`, counts, `open` (port, service, banner, rtt_ms).
+- `lan`: `network`, `interface`, `router`, `hosts`.
+
+The image and JSON file are written to the app's temporary folder for the
+share sheet (share_plus does this). On iPad the sheet is a popover pointing
+at the top right of the page, where Share is. On iOS the sheet's **Save
+Image** needs `NSPhotoLibraryAddUsageDescription` (add-only); without it the
+app would crash there.
+
+## Screen on
+
+Ping, Path monitor and bandwidth tests keep the screen on while they run, so
+the phone neither locks nor suspends them: `KeepAwake` in
+`app/lib/ui/keep_awake.dart`, a method channel `hoplens/screen` to
+`FLAG_KEEP_SCREEN_ON` on Android (`MainActivity.kt`) and the idle timer on
+iOS (`AppDelegate.swift`). No permission. Screens hold it through the
+`KeepsScreenOn` mixin; it is released on Stop, on an error and when the
+screen closes. A device test checks the platform side.
+
+## Background
+
+Switching apps or pressing the lock button still sends HopLens to the
+background. iOS suspends it at once; Android lets it run for a while. When
+it comes back after at least 2 s, Ping and Path monitor mark the stretch —
+"In the background 15:02–15:04 (2 min 5 s) · no probes" — as a line in the
+list and a dashed line in the chart or sparklines, where the app came back.
+Bandwidth notes the time under the result, which may be low. Shared reports
+include these lines.

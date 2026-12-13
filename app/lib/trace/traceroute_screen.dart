@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../share/hops.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
 
@@ -215,6 +218,186 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
     };
   }
 
+  Report _report() {
+    final all = _mode == TraceMode.all;
+    final facts = [
+      if (_target != null) ('Address', _target!),
+      ('Mode', _mode.label),
+      ('Result', _status),
+    ];
+    String probeKind(ProbeResult p) => switch (p.kind) {
+      ProbeKind.echoReply => 'reply',
+      ProbeKind.timeExceeded => 'ttl_exceeded',
+      ProbeKind.unreachable => 'unreachable',
+      ProbeKind.timeout => 'timeout',
+    };
+    if (all) {
+      return Report(
+        tool: 'traceroute',
+        title: 'Traceroute',
+        target: _host.text.trim(),
+        appVersion: widget.engine.appVersion,
+        facts: facts,
+        table: ReportTable(
+          columns: const [
+            ReportColumn('#', numeric: true),
+            ReportColumn('Router', wide: true),
+            ReportColumn('AS'),
+            ReportColumn('Flows', numeric: true),
+            ReportColumn('Avg, ms', numeric: true),
+          ],
+          rows: [
+            for (final h in _paths)
+              if (h.routers.isEmpty)
+                ['${h.ttl}', '*', '', '0/${h.sent}', '—']
+              else
+                for (final (i, r) in h.routers.indexed)
+                  [
+                    i == 0 ? '${h.ttl}' : '',
+                    hostCell(r.address, _info[r.address]),
+                    asCell(_info[r.address]),
+                    '${r.flows.length}/${h.sent}',
+                    reportMs(r.avgMs),
+                  ],
+          ],
+        ),
+        imageTable: ReportTable(
+          columns: const [
+            ReportColumn('#', numeric: true),
+            ReportColumn('Router', wide: true),
+            ReportColumn('Flows', numeric: true),
+            ReportColumn('Avg, ms', numeric: true),
+          ],
+          rows: [
+            for (final h in _paths)
+              if (h.routers.isEmpty)
+                ['${h.ttl}', '*', '0/${h.sent}', '—']
+              else
+                for (final (i, r) in h.routers.indexed)
+                  [
+                    i == 0 ? '${h.ttl}' : '',
+                    hostLines(r.address, _info[r.address]),
+                    '${r.flows.length}/${h.sent}',
+                    reportMs(r.avgMs),
+                  ],
+          ],
+        ),
+        json: {
+          'address': _target,
+          'mode': 'all_paths',
+          'hops': [
+            for (final h in _paths)
+              {
+                'ttl': h.ttl,
+                'final': h.isFinal,
+                'sent': h.sent,
+                'lost': h.lost,
+                'routers': [
+                  for (final r in h.routers)
+                    {
+                      'address': r.address,
+                      ...hopInfoJson(_info[r.address]),
+                      'flows': r.flows.toList(),
+                      'avg_ms': jsonMs(r.avgMs),
+                      'target': r.isTarget,
+                    },
+                ],
+              },
+          ],
+        },
+      );
+    }
+    List<String> row(TraceHop h) {
+      final rtts = [
+        for (final p in h.probes)
+          if (p.rttMs != null) p.rttMs!,
+      ]..sort();
+      final first = h.responders.firstOrNull;
+      return [
+        '${h.ttl}',
+        h.responders.isEmpty
+            ? '*'
+            : [for (final ip in h.responders) hostCell(ip, _info[ip])]
+                  .join(', '),
+        asCell(first == null ? null : _info[first]),
+        '${h.lossPct.toStringAsFixed(0)}%',
+        reportMs(rtts.firstOrNull),
+        reportMs(h.avgMs),
+        reportMs(rtts.lastOrNull),
+      ];
+    }
+
+    return Report(
+      tool: 'traceroute',
+      title: 'Traceroute',
+      target: _host.text.trim(),
+      appVersion: widget.engine.appVersion,
+      facts: facts,
+      table: ReportTable(
+        columns: const [
+          ReportColumn('#', numeric: true),
+          ReportColumn('Host', wide: true),
+          ReportColumn('AS'),
+          ReportColumn('Loss', numeric: true),
+          ReportColumn('Best', numeric: true),
+          ReportColumn('Avg', numeric: true),
+          ReportColumn('Worst', numeric: true),
+        ],
+        rows: [for (final h in _hops) row(h)],
+      ),
+      imageTable: ReportTable(
+        columns: const [
+          ReportColumn('#', numeric: true),
+          ReportColumn('Host', wide: true),
+          ReportColumn('Loss', numeric: true),
+          ReportColumn('Best', numeric: true),
+          ReportColumn('Avg', numeric: true),
+          ReportColumn('Worst', numeric: true),
+        ],
+        rows: [
+          for (final h in _hops)
+            [
+              for (final (i, cell) in row(h).indexed)
+                if (i == 1)
+                  h.responders.isEmpty
+                      ? '*'
+                      : [
+                          for (final ip in h.responders)
+                            hostLines(ip, _info[ip]),
+                        ].join('\n')
+                else if (i != 2)
+                  cell,
+            ],
+        ],
+      ),
+      json: {
+        'address': _target,
+        'mode': 'single_path',
+        'hops': [
+          for (final h in _hops)
+            {
+              'ttl': h.ttl,
+              'final': h.isFinal,
+              'loss_pct': jsonMs(h.lossPct),
+              'avg_ms': jsonMs(h.avgMs),
+              'responders': [
+                for (final ip in h.responders)
+                  {'address': ip, ...hopInfoJson(_info[ip])},
+              ],
+              'probes': [
+                for (final p in h.probes)
+                  {
+                    'result': probeKind(p),
+                    'from': p.from,
+                    'rtt_ms': jsonMs(p.rttMs),
+                  },
+              ],
+            },
+        ],
+      },
+    );
+  }
+
   void _actions(int ttl, String ip, {int paths = 1}) => showHopActions(
     context,
     engine: widget.engine,
@@ -231,6 +414,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
 
     return AdaptivePage(
       title: 'Traceroute',
+      actions: [shareAction(context, enabled: _length > 0, report: _report)],
       primary: running
           ? PrimaryAction(
               label: 'Stop',

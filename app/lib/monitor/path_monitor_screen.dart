@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -6,8 +7,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../share/hops.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
+import '../ui/keep_awake.dart';
 
 /// Continuous per-hop latency and loss, PingPlotter-style. Each round probes
 /// every hop once (in parallel, in Rust); this screen only paces the rounds.
@@ -33,7 +38,8 @@ class PathMonitorScreen extends StatefulWidget {
   State<PathMonitorScreen> createState() => _PathMonitorScreenState();
 }
 
-class _PathMonitorScreenState extends State<PathMonitorScreen> {
+class _PathMonitorScreenState extends State<PathMonitorScreen>
+    with KeepsScreenOn {
   static const _intervals = [1, 2, 5];
 
   late final TextEditingController _host = TextEditingController(
@@ -50,9 +56,17 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
   final Map<String, HopInfo> _info = {};
   final Set<String> _asked = {};
 
+  final List<AwayStretch> _away = [];
+  int _roundsAtLeave = 0;
+  late final BackgroundWatch _background = BackgroundWatch(
+    onLeave: () => _roundsAtLeave = _snap?.rounds ?? 0,
+    onReturn: _returned,
+  );
+
   @override
   void initState() {
     super.initState();
+    _background; // starts watching
     _snap?.hops.forEach(_enrich);
     if (widget.autoStart && _snap == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -65,8 +79,23 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
   void dispose() {
     _run++;
     _session?.dispose();
+    _background.dispose();
     _host.dispose();
     super.dispose();
+  }
+
+  void _returned(DateTime left, Duration away) {
+    if (!_running || !mounted) return;
+    final rounds = _snap?.rounds ?? 0;
+    setState(() {
+      _away.add((
+        left: left,
+        away: away,
+        after: _roundsAtLeave,
+        during: rounds - _roundsAtLeave,
+      ));
+      if (_away.length > 20) _away.removeAt(0);
+    });
   }
 
   void _enrich(MonitorHop hop) {
@@ -86,6 +115,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
       _running = true;
       _error = null;
       _snap = null;
+      _away.clear();
     });
     try {
       final ip = await widget.engine.resolve(_host.text);
@@ -97,6 +127,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
         _target = ip;
         _session = session;
       });
+      keepScreenOn(true);
       while (mounted && run == _run) {
         final started = DateTime.now();
         final snap = await session.round();
@@ -110,6 +141,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
       }
     } catch (e) {
       if (!mounted || run != _run) return;
+      keepScreenOn(false);
       setState(() {
         _running = false;
         _error = errorText(e);
@@ -119,14 +151,20 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
 
   void _stop() {
     _run++;
+    keepScreenOn(false);
     setState(() => _running = false);
   }
 
-  Future<void> _copyJson() async {
-    final json = _session?.exportJson();
-    if (json == null) return;
-    copyWithNotice(context, json, notice: 'Session JSON copied');
-  }
+  Report _report() => monitorReport(
+    host: _host.text.trim(),
+    address: _target,
+    snap: _snap!,
+    info: _info,
+    intervalSec: _intervalSec,
+    away: _away,
+    sessionJson: _session?.exportJson(),
+    appVersion: widget.engine.appVersion,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -144,14 +182,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
     final embedded = EmbeddedPage.of(context);
     return AdaptivePage(
       title: 'Path monitor',
-      actions: [
-        AdaptiveAction(
-          label: 'Copy session as JSON',
-          icon: Icons.data_object,
-          cupertinoIcon: CupertinoIcons.doc_on_clipboard,
-          onPressed: _session == null ? null : _copyJson,
-        ),
-      ],
+      actions: [shareAction(context, enabled: snap != null, report: _report)],
       primary: _running
           ? PrimaryAction(
               label: 'Stop',
@@ -184,6 +215,17 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
         const SizedBox(height: 12),
         if (_error != null) ErrorNotice(_error!),
         if (snap != null) _StatusLine(snap: snap, target: _target),
+        for (final a in _away.reversed.take(3))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              awayLine(a, unit: 'round'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
         if (_running && snap == null)
           const Padding(
             padding: EdgeInsets.all(24),
@@ -195,6 +237,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen> {
             info: h.address == null ? null : _info[h.address!],
             isTarget: h.ttl == snap?.targetTtl,
             scaleMs: scaleMs,
+            gaps: [for (final a in _away) (snap?.rounds ?? 0) - awayMark(a)],
             onTap: h.address == null
                 ? null
                 : () => showHopActions(
@@ -274,6 +317,7 @@ class _HopRow extends StatelessWidget {
     required this.info,
     required this.isTarget,
     required this.scaleMs,
+    this.gaps = const [],
     this.onTap,
   });
 
@@ -281,6 +325,9 @@ class _HopRow extends StatelessWidget {
   final HopInfo? info;
   final bool isTarget;
   final double scaleMs;
+
+  /// Stretches in the background: how many rounds came after each.
+  final List<int> gaps;
   final VoidCallback? onTap;
 
   @override
@@ -387,8 +434,10 @@ class _HopRow extends StatelessWidget {
                     painter: _Sparkline(
                       samples: hop.historyMs,
                       scaleMs: scaleMs,
+                      gaps: gaps,
                       bar: scheme.primary,
                       lost: scheme.error,
+                      gap: scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -406,14 +455,18 @@ class _Sparkline extends CustomPainter {
   _Sparkline({
     required this.samples,
     required this.scaleMs,
+    this.gaps = const [],
     required this.bar,
     required this.lost,
+    required this.gap,
   });
 
   final List<double?> samples;
   final double scaleMs;
+  final List<int> gaps;
   final Color bar;
   final Color lost;
+  final Color gap;
 
   static const _slots = 60;
 
@@ -434,8 +487,149 @@ class _Sparkline extends CustomPainter {
         v == null ? miss : ok,
       );
     }
+    // A dashed line where the app was in the background.
+    final dash = Paint()
+      ..color = gap
+      ..strokeWidth = 1.5;
+    for (final after in gaps) {
+      if (after > samples.length) continue;
+      final x = (start + samples.length - after) * slot;
+      for (var y = 0.0; y < size.height; y += 6) {
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(x, math.min(size.height, y + 3)),
+          dash,
+        );
+      }
+    }
   }
 
   @override
   bool shouldRepaint(_Sparkline old) => true;
+}
+
+/// An mtr-style report of a monitor session; the JSON file also holds the
+/// whole session ([sessionJson], from the Rust core's export).
+Report monitorReport({
+  required String host,
+  required String? address,
+  required MonitorSnapshot snap,
+  required Map<String, HopInfo> info,
+  required int intervalSec,
+  List<AwayStretch> away = const [],
+  String? sessionJson,
+  required String appVersion,
+  DateTime? time,
+}) {
+  final hops = snap.hops;
+  final targetHop = hops.where((h) => h.ttl == snap.targetTtl).firstOrNull;
+  return Report(
+    tool: 'monitor',
+    title: 'Path monitor',
+    target: host,
+    appVersion: appVersion,
+    time: time,
+    facts: [
+      if (address != null) ('Address', address),
+      ('Rounds', '${snap.rounds}, every $intervalSec s'),
+      (
+        'Target',
+        targetHop == null
+            ? 'not answering'
+            : '${targetHop.lossPct.toStringAsFixed(1)}% loss, '
+                  'avg ${reportMs(targetHop.avgMs)} ms',
+      ),
+    ],
+    table: ReportTable(
+      columns: const [
+        ReportColumn('#', numeric: true),
+        ReportColumn('Host', wide: true),
+        ReportColumn('AS'),
+        ReportColumn('Loss', numeric: true),
+        ReportColumn('Snt', numeric: true),
+        ReportColumn('Last', numeric: true),
+        ReportColumn('Avg', numeric: true),
+        ReportColumn('Best', numeric: true),
+        ReportColumn('Wrst', numeric: true),
+        ReportColumn('Jttr', numeric: true),
+      ],
+      rows: [
+        for (final h in hops)
+          [
+            '${h.ttl}',
+            hostCell(h.address, h.address == null ? null : info[h.address]),
+            asCell(h.address == null ? null : info[h.address]),
+            '${h.lossPct.toStringAsFixed(1)}%',
+            '${h.sent}',
+            reportMs(h.lastMs),
+            reportMs(h.avgMs),
+            reportMs(h.minMs),
+            reportMs(h.maxMs),
+            reportMs(h.jitterMs),
+          ],
+      ],
+    ),
+    imageTable: ReportTable(
+      columns: const [
+        ReportColumn('#', numeric: true),
+        ReportColumn('Host', wide: true),
+        ReportColumn('Loss', numeric: true),
+        ReportColumn('Snt', numeric: true),
+        ReportColumn('Last', numeric: true),
+        ReportColumn('Avg', numeric: true),
+        ReportColumn('Best', numeric: true),
+        ReportColumn('Wrst', numeric: true),
+      ],
+      rows: [
+        for (final h in hops)
+          [
+            '${h.ttl}',
+            hostLines(h.address, h.address == null ? null : info[h.address]),
+            '${h.lossPct.toStringAsFixed(1)}%',
+            '${h.sent}',
+            reportMs(h.lastMs),
+            reportMs(h.avgMs),
+            reportMs(h.minMs),
+            reportMs(h.maxMs),
+          ],
+      ],
+    ),
+    notes: [
+      for (final e in snap.events.reversed.take(10))
+        'Round ${e.round}: ${e.text}',
+      for (final a in away) awayLine(a, unit: 'round'),
+    ],
+    json: {
+      'address': address,
+      'interval_s': intervalSec,
+      'rounds': snap.rounds,
+      'hops': [
+        for (final h in hops)
+          {
+            'ttl': h.ttl,
+            'address': h.address,
+            ...hopInfoJson(h.address == null ? null : info[h.address]),
+            'addresses_seen': h.addressCount,
+            'sent': h.sent,
+            'received': h.received,
+            'loss_pct': jsonMs(h.lossPct),
+            'last_ms': jsonMs(h.lastMs),
+            'avg_ms': jsonMs(h.avgMs),
+            'min_ms': jsonMs(h.minMs),
+            'max_ms': jsonMs(h.maxMs),
+            'jitter_ms': jsonMs(h.jitterMs),
+            'p95_ms': jsonMs(h.p95Ms),
+          },
+      ],
+      'background': [
+        for (final a in away)
+          {
+            'left': isoTime(a.left),
+            'seconds': a.away.inSeconds,
+            'rounds': a.during,
+          },
+      ],
+      if (sessionJson != null) 'session': jsonDecode(sessionJson),
+    },
+  );
 }

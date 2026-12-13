@@ -12,5 +12,22 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Keeps the screen on while Ping, Path monitor or Bandwidth run
+    // (lib/ui/keep_awake.dart): the idle timer, no permission needed.
+    let screen = FlutterMethodChannel(
+      name: "hoplens/screen",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    screen.setMethodCallHandler { call, result in
+      switch call.method {
+      case "keepOn":
+        UIApplication.shared.isIdleTimerDisabled = (call.arguments as? Bool) ?? false
+        result(nil)
+      case "isKeptOn":
+        result(UIApplication.shared.isIdleTimerDisabled)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

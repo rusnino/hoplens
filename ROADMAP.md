@@ -17,6 +17,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.7 ✅ | Path MTU discovery (Don't Fragment probes, the reporting router, black holes, TCP MSS); traceroute **Single path** (Paris) and **All paths** (multipath detection, 95 % MDA stopping rule) — [docs/probing.md](docs/probing.md) |
 | v0.8 ✅ | LAN scan (ping sweep, TCP for devices that ignore ping, service ports and hints, names from the router / mDNS) and port scan (common / 1–1024 / custom, banners, rate and port limits, "scan only your own networks" notice); host info behind an ⓘ button — [docs/scanning.md](docs/scanning.md) |
 | v0.9 ✅ | Bandwidth against iperf3 servers — own iperf3 client (TCP / UDP, up / down / both, busy servers' other ports) and a bundled list of ~145 public iperf3 servers from iperf3serverlist.net, refreshed by the weekly task — [docs/bandwidth.md](docs/bandwidth.md) |
+| v0.10 ✅ | Share any result as mtr-style text, an image or a JSON file (Ping, Traceroute, Path monitor, port and LAN scans); the screen stays on while Ping, Monitor and bandwidth tests run; time in the background marked — [docs/sharing.md](docs/sharing.md) |
 
 ## Backlog
 
@@ -44,6 +45,10 @@ Play review if left undone. UX items come from the
       [docs/probing.md](docs/probing.md)
 - [ ] IPv4 / IPv6 choice per target (today: the system's preference order),
       and NAT64 prefixes other than /96 — [docs/probing.md](docs/probing.md)
+- [ ] On a real iPhone and an iPad: the share sheet with all three formats,
+      Save Image (the Add to Photos question) and where the iPad popover
+      points (the page's top right, not the Share button itself) —
+      [docs/sharing.md](docs/sharing.md)
 - [ ] On a real iPhone: the Local Network alert and the "access is off"
       message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
       [docs/store/compliance.md](docs/store/compliance.md)
@@ -65,11 +70,8 @@ Play review if left undone. UX items come from the
       needs local storage, update the privacy policy)
 - [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
       pseudo-targets "router" and "my public IP" (§5.1)
-- [ ] Share: mtr-like text, PNG report and JSON file via the system share
-      sheet (iPad popover)
 - [ ] Plain-language errors with a next step (§5.5)
 - [ ] Path verdict; mute loss on hops that only rate-limit ICMP
-- [ ] Wakelock on Ping / Monitor and a "was in background" marker
 - [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in
       thumb reach everywhere
 - [ ] Network info: CGNAT / IPv6 verdict, friendly interface names, actions
@@ -117,9 +119,9 @@ Play review if left undone. UX items come from the
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
       iOS needs the multicast entitlement), VPN subnets (NetBird, WireGuard)
       and subnets larger than a /24 — [docs/scanning.md](docs/scanning.md)
-- [ ] Port scan: share / export results; HTTP `Server` and TLS certificate
-      details for open web ports (sends a request, unlike today's passive
-      banners) — [docs/scanning.md](docs/scanning.md)
+- [ ] Port scan: HTTP `Server` and TLS certificate details for open web
+      ports (sends a request, unlike today's passive banners) —
+      [docs/scanning.md](docs/scanning.md)
 
 **Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
 
