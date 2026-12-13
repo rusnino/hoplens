@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../history/history_store.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
 import 'public_server_picker.dart';
@@ -199,9 +202,121 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
     );
   }
 
+  Report _report() {
+    final r = _result!;
+    final protocol = switch (_protocol) {
+      BwProtocol.tcp => 'TCP',
+      BwProtocol.udp => 'UDP',
+      BwProtocol.quic => 'QUIC',
+    };
+    final direction = switch (_direction) {
+      BwDirection.download => 'download',
+      BwDirection.upload => 'upload',
+      BwDirection.bidir => 'both ways',
+    };
+    final speeds = [
+      if (r.recvMbps != null) '↓ ${_mbps(r.recvMbps!)}',
+      if (r.sendMbps != null) '↑ ${_mbps(r.sendMbps!)}',
+    ];
+    final samples = List.of(_samples);
+    return Report(
+      tool: 'bandwidth',
+      title: 'Bandwidth',
+      target: _server.text.trim(),
+      appVersion: widget.engine.appVersion,
+      summary:
+          '${speeds.isEmpty ? _mbps(r.mbps) : speeds.join(' · ')} · '
+          '$protocol $direction',
+      facts: [
+        ('Server', _kind == BwServer.iperf3 ? 'iperf3' : 'xfr'),
+        if (_picked != null)
+          ('Provider', '${_picked!.city} · ${_picked!.provider}'),
+        (
+          'Test',
+          '$protocol $direction, $_streams '
+              '${_streams == 1 ? 'stream' : 'streams'}, $_seconds s',
+        ),
+        if (r.recvMbps != null) ('Download', _mbps(r.recvMbps!)),
+        if (r.sendMbps != null) ('Upload', _mbps(r.sendMbps!)),
+        if (r.recvMbps == null && r.sendMbps == null)
+          ('Throughput', _mbps(r.mbps)),
+        ('Transferred', _bytes(r.bytes.toInt())),
+        if (r.rttMs != null) ('RTT', '${r.rttMs!.toStringAsFixed(1)} ms'),
+        if (r.retransmits != null) ('Retransmits', '${r.retransmits}'),
+        if (r.udpLossPct != null)
+          ('UDP loss', '${r.udpLossPct!.toStringAsFixed(2)}%'),
+        if (r.udpJitterMs != null)
+          ('UDP jitter', '${r.udpJitterMs!.toStringAsFixed(2)} ms'),
+      ],
+      table: ReportTable(
+        columns: const [
+          ReportColumn('Time, s', numeric: true),
+          ReportColumn('Mbit/s', numeric: true),
+        ],
+        rows: [
+          for (final s in samples)
+            [
+              (s.elapsedMs / 1000).toStringAsFixed(1),
+              s.mbps.toStringAsFixed(1),
+            ],
+        ],
+      ),
+      imageRows: 0,
+      chart: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          return CustomPaint(
+            size: Size.infinite,
+            painter: _ThroughputChart(
+              values: [for (final s in samples) s.mbps],
+              line: theme.colorScheme.primary,
+              grid: theme.colorScheme.outlineVariant,
+              label: theme.textTheme.bodySmall!,
+            ),
+          );
+        },
+      ),
+      notes: [
+        if (_away != null)
+          'HopLens was in the background for ${awayText(_away!)} during '
+              'the test.',
+      ],
+      json: {
+        'server': _kind.name,
+        'protocol': _protocol.name,
+        'direction': _direction.name,
+        'streams': _streams,
+        'duration_s': _seconds,
+        if (_picked != null)
+          'public_server': {
+            'host': _picked!.host,
+            'city': _picked!.city,
+            'country': _picked!.country,
+            'provider': _picked!.provider,
+          },
+        'result': {
+          'duration_ms': r.durationMs,
+          'bytes': r.bytes.toInt(),
+          'mbps': jsonMs(r.mbps),
+          'download_mbps': jsonMs(r.recvMbps),
+          'upload_mbps': jsonMs(r.sendMbps),
+          'rtt_ms': jsonMs(r.rttMs),
+          'retransmits': r.retransmits?.toInt(),
+          'udp_loss_pct': jsonMs(r.udpLossPct),
+          'udp_jitter_ms': jsonMs(r.udpJitterMs),
+        },
+        'intervals': [
+          for (final s in samples)
+            {'elapsed_ms': s.elapsedMs, 'mbps': jsonMs(s.mbps)},
+        ],
+      },
+    );
+  }
+
   void _finish() {
     if (!mounted) return;
     keepScreenOn(false);
+    if (_result != null) saveToHistory(_report());
     _run?.dispose();
     setState(() {
       _run = null;
@@ -254,6 +369,13 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
 
     return AdaptivePage(
       title: 'Bandwidth',
+      actions: [
+        shareAction(
+          context,
+          enabled: _result != null && !_running,
+          report: _report,
+        ),
+      ],
       primary: _running
           ? PrimaryAction(
               label: 'Stop',

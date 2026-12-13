@@ -2,8 +2,8 @@
 
 ## Share
 
-Ping, Traceroute, Path monitor, Port scan and LAN scan have a **Share**
-button (top right; in the target screen above the tool). It asks for a
+Ping, Traceroute, Path monitor, Port scan, LAN scan and Bandwidth have a
+**Share** button (top right; in the target screen above the tool). It asks for a
 format, then opens the system share sheet:
 
 | Format | What it is | Built by |
@@ -29,6 +29,8 @@ JSON fields per tool:
   (`hoplens-monitor/1`, the former "Copy session as JSON").
 - `ports`: `address`, counts, `open` (port, service, banner, rtt_ms).
 - `lan`: `network`, `interface`, `router`, `hosts`.
+- `bandwidth`: `server` (iperf3 / xfr), `protocol`, `direction`, `streams`,
+  `duration_s`, `public_server`, `result`, `intervals`.
 
 The image and JSON file are written to the app's temporary folder for the
 share sheet (share_plus does this). On iPad the sheet is a popover pointing
@@ -55,3 +57,20 @@ it comes back after at least 2 s, Ping and Path monitor mark the stretch —
 list and a dashed line in the chart or sparklines, where the app came back.
 Bandwidth notes the time under the result, which may be low. Shared reports
 include these lines.
+
+## History
+
+Every finished run is kept (`app/lib/history/`): when Ping or Path monitor
+stops (or its screen closes while running), when a traceroute or a scan
+ends or is stopped, and when a bandwidth test ends. The History tab lists
+them by day; a result opens as its report (the same view as the image, with
+a wide table scrolling sideways), with Share and Run again.
+
+- Storage: one JSON file per result (`Report.toStored()`: facts, tables,
+  notes, the JSON fields, a summary line) in the app's support folder under
+  `history/`, plus `index.json` for the list; the last 200. Charts are not
+  stored: ping's bars and the bandwidth line are rebuilt from the JSON.
+- Out of backups: Android's backup is off for the app; on iOS the folder is
+  marked excluded from backup (`hoplens/files` channel, `AppDelegate.swift`).
+- Swipe to delete one, Clear history for all; the privacy policy says what
+  is kept.

@@ -18,6 +18,27 @@ import UIKit
       name: "hoplens/screen",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
+    // Keeps the history folder out of iCloud and computer backups
+    // (lib/main.dart, docs/privacy.md).
+    let files = FlutterMethodChannel(
+      name: "hoplens/files",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    files.setMethodCallHandler { call, result in
+      guard call.method == "excludeFromBackup", let path = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      var url = URL(fileURLWithPath: path)
+      var values = URLResourceValues()
+      values.isExcludedFromBackup = true
+      do {
+        try url.setResourceValues(values)
+        result(nil)
+      } catch {
+        result(FlutterError(code: "backup", message: error.localizedDescription, details: nil))
+      }
+    }
     screen.setMethodCallHandler { call, result in
       switch call.method {
       case "keepOn":

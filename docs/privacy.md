@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 13 December 2026 (updated for v0.13)_
+_Effective: 13 December 2026 (updated for v0.15)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -10,12 +10,17 @@ does not send any data to servers run by the developer.
 
 ## Data stored on your device
 
-HopLens keeps results (pings, traceroutes, scans, lookups) only in memory
-while the screen is open. When you share a result as an image or a JSON
-file, the file is written to the app's temporary folder for the share sheet,
-which the system clears.
+HopLens keeps the **results of finished runs** — pings, traceroutes, path
+monitor sessions, scans and bandwidth tests — in a History on your phone:
+one file per result in the app's own folder, the last 200, so you can open,
+share or repeat them. Each holds what the screen showed: targets, addresses,
+host names, AS numbers and timings. Swipe one away in History to delete it,
+or use Clear history; deleting the app removes them too. Lookups and network
+info are not kept. When you share a result as an image or a JSON file, the
+file is written to the app's temporary folder for the share sheet, which the
+system clears.
 
-In its own settings on your phone, HopLens stores:
+In its own settings on your phone, HopLens also stores:
 
 - the last 10 targets you opened (host names, IP addresses or AS numbers)
   and the ones you starred as favourites, shown on Overview. Swipe one away
@@ -26,8 +31,9 @@ In its own settings on your phone, HopLens stores:
   is repeated.
 
 None of this leaves your phone through HopLens. Android's backup excludes
-the app's data; on iOS, app settings are part of your device's own backup
-(iCloud or your computer), as for every app.
+the app's data. On iOS the History folder is excluded from iCloud and
+computer backups; app settings (the targets above) are part of your device's
+own backup, as for every app.
 
 ## Network traffic the app sends
 

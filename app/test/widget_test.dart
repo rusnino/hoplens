@@ -8,6 +8,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
+import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/explain.dart';
@@ -151,6 +152,7 @@ void main() {
     opened.clear();
     sharer = shared = FakeSharer();
     SavedTargets.instance.reset();
+    HistoryStore.instance.reset();
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -166,7 +168,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.14.0'), findsOneWidget);
+    expect(find.text('Version 0.15.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -641,6 +643,81 @@ void main() {
     expect(find.textContaining('Name or service not known'), findsOneWidget);
   }, variant: both);
 
+  testWidgets('history keeps a finished ping to open, share and repeat', (
+    tester,
+  ) async {
+    await openTool(tester, 'Ping');
+    // The previous test's screens close as this one starts; start clean.
+    HistoryStore.instance.reset();
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Start'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ping · example.com'), findsOneWidget);
+    expect(find.textContaining('0.0% loss · avg'), findsOneWidget);
+
+    await tester.tap(find.text('Ping · example.com'));
+    await tester.pumpAndSettle();
+    // The report as it was, with its facts.
+    expect(find.text('93.184.215.14'), findsOneWidget);
+    await shareAs(tester, 'Text');
+    expect(
+      shared.texts.single,
+      startsWith('HopLens 0.15.0 · Ping · example.com'),
+    );
+
+    await tester.tap(find.text('Run again'));
+    // The target screen opens on Ping, which starts at once.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Trace'), findsWidgets);
+    // Stopping it saves a second result.
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    expect(HistoryStore.instance.entries.length, 2);
+  }, variant: both);
+
+  testWidgets('history: swipe deletes one, Clear deletes all', (tester) async {
+    for (final host in ['a.example', 'b.example']) {
+      HistoryStore.instance.save(
+        Report(
+          tool: 'traceroute',
+          title: 'Traceroute',
+          target: host,
+          appVersion: '1.0.0',
+          summary: 'reached in 5 hops',
+        ),
+      );
+    }
+    await pumpApp(tester, FakeNetEngine());
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Traceroute · a.example'), findsOneWidget);
+    expect(find.textContaining('reached in 5 hops'), findsNWidgets(2));
+
+    await tester.drag(
+      find.text('Traceroute · a.example'),
+      const Offset(-600, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Traceroute · a.example'), findsNothing);
+    expect(HistoryStore.instance.entries.length, 1);
+
+    await tapAction(tester, 'Clear history');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear'));
+    await tester.pumpAndSettle();
+    expect(HistoryStore.instance.entries, isEmpty);
+    expect(find.textContaining('Finished runs appear here'), findsOneWidget);
+  }, variant: both);
+
   testWidgets('ping keeps the screen on while it runs', (tester) async {
     final calls = watchKeepAwake(tester);
     await openTool(tester, 'Ping');
@@ -684,7 +761,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.14.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.15.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -968,7 +1045,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.14.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.15.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
@@ -1022,6 +1099,16 @@ void main() {
     expect(find.text('856 Mbit/s'), findsOneWidget);
     expect(find.text('Retransmits'), findsOneWidget);
     expect(find.text('Start test'), findsOneWidget);
+
+    // Kept in the history, and shareable.
+    final entry = HistoryStore.instance.entries.single;
+    expect(entry.tool, 'bandwidth');
+    expect(entry.summary, contains('TCP download'));
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'bandwidth');
+    expect((json['result'] as Map)['mbps'], greaterThan(0));
+    expect((json['intervals'] as List), isNotEmpty);
   }, variant: both);
 
   testWidgets('bandwidth explains an unreachable server', (tester) async {
@@ -1259,5 +1346,45 @@ void main() {
       message: 'something odd',
       next: null,
     ));
+  });
+
+  test('history files: saved, listed from the index, limited', () {
+    final dir = Directory.systemTemp.createTempSync('hoplens-history');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = HistoryStore.instance..open(dir);
+    addTearDown(store.reset);
+    for (var i = 0; i < HistoryStore.limit + 2; i++) {
+      store.save(
+        Report(
+          tool: 'ping',
+          title: 'Ping',
+          target: 'host$i.example',
+          appVersion: '1.0.0',
+          time: DateTime(2026, 12, 13, 10).add(Duration(minutes: i)),
+          facts: const [('Loss', '0.0%')],
+          json: {
+            'probes': [
+              {'rtt_ms': 1.5},
+            ],
+          },
+        ),
+      );
+    }
+    // The two oldest went, files included.
+    expect(store.entries.length, HistoryStore.limit);
+    expect(store.entries.first.target, 'host${HistoryStore.limit + 1}.example');
+    expect(store.entries.last.target, 'host2.example');
+    final files = dir.listSync().whereType<File>().length;
+    expect(files, HistoryStore.limit + 1); // plus index.json
+
+    // Opening the folder again reads the index.
+    store.open(dir);
+    final newest = store.entries.first;
+    final report = store.read(newest.id)!;
+    expect(report.facts, [('Loss', '0.0%')]);
+    expect(report.chart, isNotNull); // ping's bars, rebuilt from the JSON
+    store.delete(newest.id);
+    store.open(dir);
+    expect(store.entries.length, HistoryStore.limit - 1);
   });
 }

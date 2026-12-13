@@ -89,42 +89,44 @@ class ReportView extends StatelessWidget {
             ],
             if (table != null && rows.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Table(
-                defaultVerticalAlignment: TableCellVerticalAlignment.top,
-                columnWidths: {
-                  for (var c = 0; c < table.columns.length; c++)
-                    c: table.columns[c].wide
-                        ? const FlexColumnWidth()
-                        : const IntrinsicColumnWidth(),
-                },
-                border: TableBorder(
-                  horizontalInside: BorderSide(color: scheme.outlineVariant),
-                ),
-                children: [
-                  TableRow(
-                    children: [
-                      for (final c in table.columns)
-                        _Cell(
-                          c.label,
-                          numeric: c.numeric,
-                          style: text.labelMedium?.copyWith(color: muted),
-                        ),
-                    ],
+              _FitOrScroll(
+                builder: (narrow) => Table(
+                  defaultVerticalAlignment: TableCellVerticalAlignment.top,
+                  columnWidths: {
+                    for (var c = 0; c < table.columns.length; c++)
+                      c: table.columns[c].wide && !narrow
+                          ? const FlexColumnWidth()
+                          : const IntrinsicColumnWidth(),
+                  },
+                  border: TableBorder(
+                    horizontalInside: BorderSide(color: scheme.outlineVariant),
                   ),
-                  for (final r in rows)
+                  children: [
                     TableRow(
                       children: [
-                        for (var c = 0; c < r.length; c++)
+                        for (final c in table.columns)
                           _Cell(
-                            r[c],
-                            numeric: table.columns[c].numeric,
-                            style: text.bodySmall?.copyWith(
-                              fontFeatures: tabular,
-                            ),
+                            c.label,
+                            numeric: c.numeric,
+                            style: text.labelMedium?.copyWith(color: muted),
                           ),
                       ],
                     ),
-                ],
+                    for (final r in rows)
+                      TableRow(
+                        children: [
+                          for (var c = 0; c < r.length; c++)
+                            _Cell(
+                              r[c],
+                              numeric: table.columns[c].numeric,
+                              style: text.bodySmall?.copyWith(
+                                fontFeatures: tabular,
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
               if (more > 0)
                 Padding(
@@ -156,6 +158,25 @@ class ReportView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The image is 600 points wide; on a phone screen (the history) a wide
+/// table scrolls sideways instead of wrapping addresses mid-way.
+class _FitOrScroll extends StatelessWidget {
+  const _FitOrScroll({required this.builder});
+
+  final Widget Function(bool narrow) builder;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (constraints.maxWidth >= 520) return builder(false);
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: builder(true),
+      );
+    },
+  );
 }
 
 class _Cell extends StatelessWidget {
@@ -249,4 +270,76 @@ Future<Uint8List> renderReportPng(
   } finally {
     image.dispose();
   }
+}
+
+/// The chart of a report read back from the history, rebuilt from its JSON:
+/// ping's round-trip times as bars, a bandwidth test's throughput as a line.
+Widget? storedChart(String tool, Map<String, Object?> json) {
+  final List<double?> values;
+  switch (tool) {
+    case 'ping':
+      values = [
+        for (final p in json['probes'] as List? ?? const [])
+          ((p as Map)['rtt_ms'] as num?)?.toDouble(),
+      ];
+    case 'bandwidth':
+      values = [
+        for (final i in json['intervals'] as List? ?? const [])
+          ((i as Map)['mbps'] as num?)?.toDouble() ?? 0,
+      ];
+    default:
+      return null;
+  }
+  if (values.isEmpty) return null;
+  return Builder(
+    builder: (context) {
+      final c = Theme.of(context).colorScheme;
+      return CustomPaint(
+        size: Size.infinite,
+        painter: _Bars(
+          values: values.length > 120
+              ? values.sublist(values.length - 120)
+              : values,
+          bar: c.primary,
+          missing: c.error,
+          grid: c.outlineVariant,
+        ),
+      );
+    },
+  );
+}
+
+class _Bars extends CustomPainter {
+  _Bars({
+    required this.values,
+    required this.bar,
+    required this.missing,
+    required this.grid,
+  });
+
+  final List<double?> values;
+  final Color bar;
+  final Color missing;
+  final Color grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final g = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    canvas.drawLine(Offset(0, size.height), Offset(size.width, size.height), g);
+    final top = values.whereType<double>().fold(1.0, (a, b) => b > a ? b : a);
+    final slot = size.width / values.length;
+    for (var i = 0; i < values.length; i++) {
+      final v = values[i];
+      final h = v == null ? size.height : size.height * (v / top);
+      canvas.drawRect(
+        Rect.fromLTWH(i * slot + slot * 0.15, size.height - h, slot * 0.7, h),
+        Paint()..color = v == null ? missing.withValues(alpha: 0.5) : bar,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bars old) => old.values != values;
 }

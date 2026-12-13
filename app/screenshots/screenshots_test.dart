@@ -22,11 +22,13 @@ import 'package:hoplens/bandwidth/bandwidth_screen.dart';
 import 'package:hoplens/bandwidth/public_server_picker.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/net/net_engine.dart' show BwServer, HopInfo;
 import 'package:hoplens/netinfo/network_info_screen.dart';
+import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ping/ping_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -140,6 +142,8 @@ void main() {
     });
     // ignore: invalid_use_of_visible_for_testing_member
     SavedTargets.instance.reset();
+    // ignore: invalid_use_of_visible_for_testing_member
+    HistoryStore.instance.reset();
   });
 
   final engine = FakeNetEngine(lossEvery: 23);
@@ -280,6 +284,24 @@ void main() {
     ),
     // The image Share makes, here from a simulated monitor session.
     'report-image': (_ReportShot(engine), null),
+    'history': (
+      null,
+      (tester) async {
+        _sampleHistory(engine);
+        await tester.tap(find.text('History'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    'history-detail': (
+      null,
+      (tester) async {
+        _sampleHistory(engine);
+        await tester.tap(find.text('History'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Path monitor · 1.1.1.1'));
+        await tester.pumpAndSettle();
+      },
+    ),
     'netinfo': (NetworkInfoScreen(engine: engine), null),
     'lookup-dns': (
       LookupScreen(
@@ -401,4 +423,80 @@ class _ReportShotState extends State<_ReportShot> {
       ),
     );
   }
+}
+
+/// A week of saved runs, as the History tab shows them (simulated data).
+void _sampleHistory(FakeNetEngine engine) {
+  final store = HistoryStore.instance;
+  Report entry(
+    String tool,
+    String title,
+    String target,
+    DateTime time,
+    String summary,
+  ) => Report(
+    tool: tool,
+    title: title,
+    target: target,
+    appVersion: engine.appVersion,
+    time: time,
+    summary: summary,
+  );
+  store
+    ..save(
+      entry(
+        'lan',
+        'LAN scan',
+        '192.168.1.0/24',
+        DateTime(2026, 12, 7, 19, 12),
+        '12 devices on 192.168.1.0/24',
+      ),
+    )
+    ..save(
+      entry(
+        'ports',
+        'Port scan',
+        '192.168.1.1',
+        DateTime(2026, 12, 7, 19, 20),
+        '4 open · 96 closed',
+      ),
+    )
+    ..save(
+      entry(
+        'traceroute',
+        'Traceroute',
+        'example.com',
+        DateTime(2026, 12, 8, 9, 41),
+        '93.184.215.14 reached in 7 hops · No loss to the target, 23 ms.',
+      ),
+    )
+    ..save(
+      entry(
+        'ping',
+        'Ping',
+        'example.com',
+        DateTime(2026, 12, 8, 9, 44),
+        '0.0% loss · avg 14.8 ms · 60 probes',
+      ),
+    )
+    ..save(
+      entry(
+        'bandwidth',
+        'Bandwidth',
+        'fra.speedtest.clouvider.net:5200',
+        DateTime(2026, 12, 8, 20, 58),
+        '↓ 856 Mbit/s · TCP download',
+      ),
+    )
+    ..save(
+      monitorReport(
+        host: '1.1.1.1',
+        address: '1.1.1.1',
+        snap: FakeNetEngine.monitorSnapshot('1.1.1.1', 48),
+        info: const {},
+        intervalSec: 1,
+        appVersion: engine.appVersion,
+        time: DateTime(2026, 12, 8, 21, 4),
+      ),
+    );
 }

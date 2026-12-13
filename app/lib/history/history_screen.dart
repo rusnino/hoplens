@@ -1,0 +1,275 @@
+import 'package:clock/clock.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../bandwidth/bandwidth_screen.dart';
+import '../net/net_engine.dart';
+import '../scan/lan_scan_screen.dart';
+import '../share/report_image.dart';
+import '../share/share_report.dart';
+import '../target/target_screen.dart';
+import '../ui/adaptive.dart';
+import 'history_store.dart';
+
+/// Finished runs, newest first, grouped by day: open one to see it again,
+/// share it or run it again.
+class HistoryScreen extends StatelessWidget {
+  const HistoryScreen({super.key, required this.engine});
+
+  final NetEngine engine;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: HistoryStore.instance,
+    builder: (context, _) {
+      final store = HistoryStore.instance;
+      final entries = store.entries;
+      final days = <String, List<HistoryEntry>>{};
+      for (final e in entries) {
+        days.putIfAbsent(_day(e.time), () => []).add(e);
+      }
+      return AdaptivePage(
+        title: 'History',
+        actions: [
+          AdaptiveAction(
+            label: 'Clear history',
+            icon: Icons.delete_sweep_outlined,
+            cupertinoIcon: CupertinoIcons.trash,
+            onPressed: entries.isEmpty ? null : () => _clear(context),
+          ),
+        ],
+        children: [
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                'Finished runs appear here — pings, traceroutes, monitors, '
+                'scans and speed tests — to open again, share or repeat. '
+                'They stay on this phone.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          for (final MapEntry(key: day, value: list) in days.entries)
+            AdaptiveSection(
+              header: day,
+              children: [for (final e in list) _tile(context, e)],
+            ),
+          if (entries.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 16),
+              child: Text(
+                'Kept on this phone only, the last ${HistoryStore.limit} '
+                'runs. Swipe one away to delete it.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _tile(BuildContext context, HistoryEntry e) {
+    final apple = isApple(context);
+    return Dismissible(
+      key: ValueKey('history:${e.id}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        color: apple
+            ? CupertinoColors.systemRed.resolveFrom(context)
+            : Theme.of(context).colorScheme.error,
+        child: Text(
+          'Delete',
+          style: TextStyle(
+            color: apple
+                ? CupertinoColors.white
+                : Theme.of(context).colorScheme.onError,
+          ),
+        ),
+      ),
+      onDismissed: (_) => HistoryStore.instance.delete(e.id),
+      child: AdaptiveTile(
+        icon: _icon(e.tool),
+        title: '${e.title} · ${e.target}',
+        subtitle: [_time(e.time), ?e.summary].join(' · '),
+        onTap: () => pushPage(
+          context,
+          title: e.title,
+          builder: (_) => HistoryDetail(engine: engine, entry: e),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _clear(BuildContext context) async {
+    const title = 'Clear history?';
+    const body = 'All saved results are deleted from this phone.';
+    final bool? ok;
+    if (isApple(context)) {
+      ok = await showCupertinoDialog<bool>(
+        context: context,
+        builder: (ctx) => CupertinoAlertDialog(
+          title: const Text(title),
+          content: const Text(body),
+          actions: [
+            CupertinoDialogAction(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            CupertinoDialogAction(
+              isDestructiveAction: true,
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Clear'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text(title),
+          content: const Text(body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Clear'),
+            ),
+          ],
+        ),
+      );
+    }
+    if (ok == true) HistoryStore.instance.clear();
+  }
+}
+
+/// One saved result: the report as it was shared, with Share and Run again.
+class HistoryDetail extends StatelessWidget {
+  const HistoryDetail({super.key, required this.engine, required this.entry});
+
+  final NetEngine engine;
+  final HistoryEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final report = HistoryStore.instance.read(entry.id);
+    return AdaptivePage(
+      title: entry.title,
+      actions: [
+        if (report != null)
+          shareAction(context, enabled: true, report: () => report),
+        AdaptiveAction(
+          label: 'Delete',
+          icon: Icons.delete_outline,
+          cupertinoIcon: CupertinoIcons.trash,
+          onPressed: () {
+            HistoryStore.instance.delete(entry.id);
+            Navigator.of(context).pop();
+          },
+        ),
+      ],
+      primary: PrimaryAction(
+        label: 'Run again',
+        icon: Icons.refresh,
+        cupertinoIcon: CupertinoIcons.arrow_clockwise,
+        onPressed: () => _repeat(context),
+      ),
+      children: [
+        if (report == null)
+          const Text('This result could not be read.')
+        else
+          AdaptiveCard(child: ReportView(report: report)),
+      ],
+    );
+  }
+
+  void _repeat(BuildContext context) {
+    final tool = switch (entry.tool) {
+      'ping' => TargetTool.ping,
+      'traceroute' => TargetTool.trace,
+      'monitor' => TargetTool.monitor,
+      'ports' => TargetTool.ports,
+      _ => null,
+    };
+    if (tool != null) {
+      openTarget(context, engine: engine, host: entry.target, tool: tool);
+    } else if (entry.tool == 'lan') {
+      pushPage(
+        context,
+        title: 'LAN scan',
+        builder: (_) => LanScanScreen(engine: engine),
+      );
+    } else if (entry.tool == 'bandwidth') {
+      final json = HistoryStore.instance.read(entry.id)?.json ?? const {};
+      pushPage(
+        context,
+        title: 'Bandwidth',
+        builder: (_) => BandwidthScreen(
+          engine: engine,
+          initialServer: entry.target,
+          initialKind: json['server'] == 'iperf3'
+              ? BwServer.iperf3
+              : BwServer.xfr,
+        ),
+      );
+    }
+  }
+}
+
+/// The same icons as in Tools.
+AdaptiveIcon _icon(String tool) => switch (tool) {
+  'ping' => const AdaptiveIcon(
+    Icons.network_ping,
+    CupertinoIcons.waveform_path,
+  ),
+  'traceroute' => const AdaptiveIcon(
+    Icons.alt_route,
+    CupertinoIcons.arrow_branch,
+  ),
+  'monitor' => const AdaptiveIcon(
+    Icons.timeline,
+    CupertinoIcons.chart_bar_alt_fill,
+  ),
+  'ports' => const AdaptiveIcon(Icons.radar, CupertinoIcons.scope),
+  'lan' => const AdaptiveIcon(Icons.lan_outlined, CupertinoIcons.wifi),
+  'bandwidth' => const AdaptiveIcon(Icons.speed, CupertinoIcons.speedometer),
+  _ => const AdaptiveIcon(Icons.history, CupertinoIcons.clock),
+};
+
+/// "Today", "Yesterday", "Mon 7 Dec 2026".
+String _day(DateTime t) {
+  final now = clock.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final ago = today.difference(day).inDays;
+  if (ago == 0) return 'Today';
+  if (ago == 1) return 'Yesterday';
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${weekdays[t.weekday - 1]} ${t.day} ${months[t.month - 1]} ${t.year}';
+}
+
+String _time(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';

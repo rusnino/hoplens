@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../history/history_store.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
@@ -72,6 +73,8 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
 
   @override
   void dispose() {
+    // Leaving the screen ends the run: keep what it measured.
+    if (_running && _results.isNotEmpty) saveToHistory(_report());
     _timer?.cancel();
     _background.dispose();
     _host.dispose();
@@ -117,6 +120,7 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
   void _stop() {
     _timer?.cancel();
     keepScreenOn(false);
+    if (_results.isNotEmpty) saveToHistory(_report());
     setState(() => _timer = null);
   }
 
@@ -177,6 +181,9 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
       title: 'Ping',
       target: _host.text.trim(),
       appVersion: widget.engine.appVersion,
+      summary:
+          '${s.lossPct.toStringAsFixed(1)}% loss · avg ${reportMs(s.avgMs)} ms'
+          ' · ${s.sent} probes',
       facts: [
         if (_resolved != null) ('Address', _resolved!),
         (

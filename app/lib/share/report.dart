@@ -38,8 +38,49 @@ class Report {
     this.json = const {},
     this.chart,
     this.imageRows = 40,
+    this.summary,
     DateTime? time,
   }) : time = time ?? clock.now();
+
+  /// A report kept in the history ([toStored]); [chart] rebuilt by the
+  /// caller, as charts are not stored.
+  factory Report.fromStored(Map<String, Object?> m, {Widget? chart}) {
+    ReportTable? table(Object? t) {
+      if (t is! Map) return null;
+      return ReportTable(
+        columns: [
+          for (final c in t['columns'] as List)
+            ReportColumn(
+              (c as Map)['label'] as String,
+              numeric: c['numeric'] == true,
+              wide: c['wide'] == true,
+            ),
+        ],
+        rows: [
+          for (final r in t['rows'] as List) [for (final c in r as List) '$c'],
+        ],
+      );
+    }
+
+    return Report(
+      tool: m['tool'] as String,
+      title: m['title'] as String,
+      target: m['target'] as String,
+      appVersion: m['version'] as String,
+      time: DateTime.parse(m['time'] as String).toLocal(),
+      facts: [
+        for (final f in m['facts'] as List? ?? const [])
+          ('${(f as List)[0]}', '${f[1]}'),
+      ],
+      table: table(m['table']),
+      imageTable: table(m['image_table']),
+      notes: [for (final n in m['notes'] as List? ?? const []) '$n'],
+      json: (m['json'] as Map?)?.cast<String, Object?>() ?? const {},
+      imageRows: m['image_rows'] as int? ?? 40,
+      summary: m['summary'] as String?,
+      chart: chart,
+    );
+  }
 
   /// "ping", "traceroute"…: file names and the JSON `tool` field.
   final String tool;
@@ -71,6 +112,9 @@ class Report {
 
   /// The image shows at most this many rows; text and JSON have all.
   final int imageRows;
+
+  /// One line for the history list: "0.0% loss · 14.8 ms".
+  final String? summary;
 
   String get heading => 'HopLens $appVersion · $title · $target';
 
@@ -131,6 +175,35 @@ class Report {
       notes.forEach(out.writeln);
     }
     return out.toString();
+  }
+
+  /// Everything but the chart, for the history ([Report.fromStored]).
+  Map<String, Object?> toStored() {
+    Map<String, Object?>? table(ReportTable? t) => t == null
+        ? null
+        : {
+            'columns': [
+              for (final c in t.columns)
+                {'label': c.label, 'numeric': c.numeric, 'wide': c.wide},
+            ],
+            'rows': t.rows,
+          };
+    return {
+      'tool': tool,
+      'title': title,
+      'target': target,
+      'version': appVersion,
+      'time': isoTime(time),
+      'summary': summary,
+      'facts': [
+        for (final (label, value) in facts) [label, value],
+      ],
+      'table': table(this.table),
+      'image_table': table(imageTable),
+      'notes': notes,
+      'image_rows': imageRows,
+      'json': json,
+    };
   }
 
   String jsonText() => const JsonEncoder.withIndent('  ').convert({

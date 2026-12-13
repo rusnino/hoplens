@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../history/history_store.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
@@ -116,6 +117,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
             onDone: () {
               if (mounted && run == _run && _phase == _Phase.running) {
                 setState(() => _phase = _Phase.done);
+                saveToHistory(_report());
               }
             },
           );
@@ -137,6 +139,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
     _sub?.cancel();
     _sub = null;
     setState(() => _phase = _Phase.stopped);
+    if (_last != null) saveToHistory(_report());
   }
 
   String get _status {
@@ -168,6 +171,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
       title: 'Port scan',
       target: _host.text.trim(),
       appVersion: widget.engine.appVersion,
+      summary: _status,
       facts: [
         if (_target != null) ('Address', _target!),
         (

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../history/history_store.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../net/path_verdict.dart';
@@ -79,6 +80,8 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
 
   @override
   void dispose() {
+    // Leaving the screen ends the session: keep what it measured.
+    if (_running && (_snap?.rounds ?? 0) > 0) saveToHistory(_report());
     _run++;
     _session?.dispose();
     _background.dispose();
@@ -154,6 +157,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
   void _stop() {
     _run++;
     keepScreenOn(false);
+    if ((_snap?.rounds ?? 0) > 0) saveToHistory(_report());
     setState(() => _running = false);
   }
 
@@ -554,6 +558,9 @@ Report monitorReport({
     target: host,
     appVersion: appVersion,
     time: time,
+    summary: judged
+        ? '${verdict.headline} · ${snap.rounds} rounds'
+        : '${snap.rounds} rounds',
     facts: [
       if (address != null) ('Address', address),
       ('Rounds', '${snap.rounds}, every $intervalSec s'),

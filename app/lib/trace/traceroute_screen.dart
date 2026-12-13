@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../history/history_store.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../net/path_verdict.dart';
@@ -162,7 +163,10 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
         }
         if (last) break;
       }
-      if (mounted && run == _run) setState(() => _phase = _Phase.done);
+      if (mounted && run == _run) {
+        setState(() => _phase = _Phase.done);
+        saveToHistory(_report());
+      }
     } catch (e) {
       if (!mounted || run != _run) return;
       setState(() {
@@ -175,6 +179,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   void _stop() {
     _run++;
     setState(() => _phase = _Phase.stopped);
+    if (_length > 0) saveToHistory(_report());
   }
 
   /// Switching mode traces again in the new mode, unless nothing ran yet.
@@ -270,6 +275,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
         title: 'Traceroute',
         target: _host.text.trim(),
         appVersion: widget.engine.appVersion,
+        summary: '$_status · all paths',
         facts: facts,
         table: ReportTable(
           columns: const [
@@ -365,6 +371,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
       title: 'Traceroute',
       target: _host.text.trim(),
       appVersion: widget.engine.appVersion,
+      summary: verdict == null ? _status : '$_status · ${verdict.headline}',
       facts: facts,
       table: ReportTable(
         columns: const [

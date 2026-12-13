@@ -22,6 +22,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.12 ✅ | Errors in plain words with what to try next (unknown host, no route, blocked DNS or WHOIS, refused connection, no ping on this phone), the original error kept as a detail — UX review §5.5 |
 | v0.13 ✅ | Public iperf3 servers: Find the nearest — one ping to each listed server, the five fastest on top — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.14 ✅ | Path verdict in Path monitor and Traceroute: loss counts only if it reaches the target, rate-limited and silent hops muted, where loss starts and where the delay is added — [docs/monitor.md](docs/monitor.md) |
+| v0.15 ✅ | History tab: every finished run kept on the phone (last 200) to open, share and run again; bandwidth results shareable too — [docs/sharing.md](docs/sharing.md) |
 
 ## Backlog
 
@@ -70,10 +71,9 @@ Play review if left undone. UX items come from the
 
 **UX (from the review)**
 
-- [ ] History tab: saved sessions (date, network, target, verdict) to view
-      again, repeat and share, "Clear all"; rename and reorder favourites
-      (§4, §5.3; update the privacy policy) — recent and favourite targets
-      shipped in v0.11
+- [ ] History: the network each run was on (Wi-Fi or mobile, public AS),
+      compare two runs of the same target; rename and reorder favourites
+      (§4, §5.3) — [docs/sharing.md](docs/sharing.md)
 - [ ] Input validation chip on the target field (IPv4 / IPv6 / host / AS),
       pseudo-targets "router" and "my public IP" (§5.1)
 - [ ] Units, tabular figures, Y axis, consistent precision; Start/Stop in

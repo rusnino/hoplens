@@ -13,6 +13,7 @@ import '../netinfo/network_info_screen.dart';
 import '../ping/ping_screen.dart';
 import '../target/target_screen.dart';
 import '../trace/traceroute_screen.dart';
+import '../history/history_screen.dart';
 import '../ui/adaptive.dart';
 import 'saved_targets.dart';
 
@@ -38,9 +39,11 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
-  Widget _page(int i) => i == 0
-      ? OverviewScreen(engine: widget.engine)
-      : ToolsScreen(engine: widget.engine);
+  Widget _page(int i) => switch (i) {
+    0 => OverviewScreen(engine: widget.engine),
+    1 => HistoryScreen(engine: widget.engine),
+    _ => ToolsScreen(engine: widget.engine),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +57,10 @@ class _HomeShellState extends State<HomeShell> {
               label: 'Overview',
             ),
             BottomNavigationBarItem(
+              icon: Icon(CupertinoIcons.clock),
+              label: 'History',
+            ),
+            BottomNavigationBarItem(
               icon: Icon(CupertinoIcons.wrench),
               label: 'Tools',
             ),
@@ -64,7 +71,7 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     return Scaffold(
-      body: IndexedStack(index: _tab, children: [_page(0), _page(1)]),
+      body: IndexedStack(index: _tab, children: [_page(0), _page(1), _page(2)]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
@@ -73,6 +80,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.radar_outlined),
             selectedIcon: Icon(Icons.radar),
             label: 'Overview',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.history_outlined),
+            selectedIcon: Icon(Icons.history),
+            label: 'History',
           ),
           NavigationDestination(
             icon: Icon(Icons.handyman_outlined),
@@ -547,7 +559,7 @@ final tools = <Tool>[
   ),
   Tool(
     'Bandwidth',
-    'TCP/UDP/QUIC test to an xfr server',
+    'Speed test to an iperf3 or xfr server',
     Icons.speed,
     CupertinoIcons.speedometer,
     open: (engine) => BandwidthScreen(engine: engine),

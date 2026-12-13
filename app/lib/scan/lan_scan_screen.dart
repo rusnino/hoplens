@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
+import '../history/history_store.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
@@ -119,6 +120,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
           onDone: () {
             if (mounted && run == _run && _phase == _Phase.running) {
               setState(() => _phase = _Phase.done);
+              saveToHistory(_report());
             }
           },
         );
@@ -129,6 +131,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
     _sub?.cancel();
     _sub = null;
     setState(() => _phase = _Phase.stopped);
+    if (_hosts.isNotEmpty) saveToHistory(_report());
   }
 
   void _select(int i) {
@@ -184,6 +187,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
       title: 'LAN scan',
       target: net?.cidr ?? '',
       appVersion: widget.engine.appVersion,
+      summary: _status,
       facts: [
         if (net != null) ('Network', '${net.cidr} on ${net.interface_}'),
         if (_router != null) ('Router', _router!),

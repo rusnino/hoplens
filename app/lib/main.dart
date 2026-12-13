@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
+import 'history/history_store.dart';
 import 'home/home_screen.dart';
 import 'net/net_engine.dart';
 import 'src/rust/frb_generated.dart';
@@ -9,10 +13,28 @@ import 'src/rust/frb_generated.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
+  await _openHistory();
   // Android: draw behind transparent system bars (required from targetSdk 35);
   // widgets take the insets from MediaQuery.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const HopLensApp(engine: RustNetEngine()));
+}
+
+/// Results are kept in the app's own folder, out of backups: Android's
+/// backup is off for the app (AndroidManifest.xml), iOS is told per folder
+/// (AppDelegate.swift).
+Future<void> _openHistory() async {
+  try {
+    final support = await getApplicationSupportDirectory();
+    final dir = Directory('${support.path}/history');
+    HistoryStore.instance.open(dir);
+    await const MethodChannel('hoplens/files')
+        .invokeMethod<void>('excludeFromBackup', dir.path);
+  } on MissingPluginException {
+    // Android: nothing to do.
+  } on Object {
+    // History stays in memory for this run rather than stopping the app.
+  }
 }
 
 class HopLensApp extends StatelessWidget {
