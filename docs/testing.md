@@ -13,10 +13,10 @@
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
 | Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop, a DNS lookup, the target screen tracing end to end, keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
 
-**Known flake: netns IPv6 multipath.** Twice in December 2026 (v0.22.1,
-v0.24.0) `multipath_discovery_finds_every_router_v6` lost the probes of one
-path at hop 2: in one batch, every flow through r2 timed out while the
-flows through r2b answered; a rerun passed. ICMPv6 rate limits on the
+**Known flake: netns multipath.** Twice in December 2026 the netns job
+lost ECMP probes; on v0.24.0 `multipath_discovery_finds_every_router_v6`
+lost every flow through r2 at hop 2 in one batch while the flows through
+r2b answered. Both times a rerun passed. ICMPv6 rate limits on the
 routers are already off (`netns-topology.sh`). One candidate: the IPv4 and
 IPv6 multipath tests run in parallel with the same flow ids (40000…), and
 Linux keeps IPv4 and IPv6 ping sockets in one identifier table, so a
