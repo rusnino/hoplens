@@ -100,6 +100,11 @@ Play review if left undone. UX items come from the
 - [ ] UDP flows for Paris traceroute on Android (iOS gives UDP sockets no
       Time Exceeded; Dublin traceroute's NAT detection needs raw sockets) —
       [docs/probing.md](docs/probing.md)
+- [ ] All paths: the Paths graph in the shared image and text (today they
+      keep the router table) — [docs/probing.md](docs/probing.md)
+- [ ] All paths: tap a node of the Paths graph for the hop actions (ping,
+      monitor, MTU, lookups), as in the hop list —
+      [docs/probing.md](docs/probing.md)
 - [ ] Path MTU: locate a black hole hop by hop (TTL-limited probes with Don't
       Fragment) and try jumbo sizes on the LAN —
       [docs/probing.md](docs/probing.md)

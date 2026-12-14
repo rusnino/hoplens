@@ -87,7 +87,9 @@ Two modes in the Traceroute tool:
   hop with one node (one router, or "*") is drawn through that node: it is
   the only way. A flow lost at a hop with several routers links across it.
   The graph appears only when some hop has more than one router; screen
-  readers hear where the path splits and meets again.
+  readers hear where the path splits and meets again. Not yet: the graph
+  in the shared image and text (they keep the router table), and tapping a
+  node for the hop actions (the hop list below has them) — backlog.
 
 **Dublin traceroute** is not possible in an app: it sends UDP probes with
 chosen ports and reads the IP ID of the packets quoted in ICMP errors to find
