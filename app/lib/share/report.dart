@@ -48,6 +48,7 @@ class Report {
     this.notes = const [],
     this.json = const {},
     this.chart,
+    this.chartOwnHeight = false,
     this.imageRows = 40,
     this.summary,
     this.network,
@@ -56,7 +57,11 @@ class Report {
 
   /// A report kept in the history ([toStored]); [chart] rebuilt by the
   /// caller, as charts are not stored.
-  factory Report.fromStored(Map<String, Object?> m, {Widget? chart}) {
+  factory Report.fromStored(
+    Map<String, Object?> m, {
+    Widget? chart,
+    bool chartOwnHeight = false,
+  }) {
     ReportTable? table(Object? t) {
       if (t is! Map) return null;
       return ReportTable(
@@ -95,6 +100,7 @@ class Report {
       summary: m['summary'] as String?,
       network: RunNetwork.fromJson(m['network']),
       chart: chart,
+      chartOwnHeight: chartOwnHeight,
     );
   }
 
@@ -110,6 +116,7 @@ class Report {
     notes: notes,
     json: json,
     chart: chart,
+    chartOwnHeight: chartOwnHeight,
     imageRows: imageRows,
     summary: summary,
     network: n,
@@ -143,6 +150,10 @@ class Report {
 
   /// Drawn in the image only, between the facts and the table.
   final Widget? chart;
+
+  /// [chart] sets its own height (a graph that grows with the path), rather
+  /// than the image's fixed 120-point chart band.
+  final bool chartOwnHeight;
 
   /// The image shows at most this many rows; text and JSON have all.
   final int imageRows;

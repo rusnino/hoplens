@@ -203,7 +203,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.30.0'), findsOneWidget);
+    expect(find.text('Version 0.31.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1038,7 +1038,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.30.0 · Ping · example.com'),
+      startsWith('HopLens 0.31.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1363,7 +1363,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.30.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.31.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1481,7 +1481,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.30.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.31.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2163,7 +2163,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.30.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.31.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
@@ -2479,6 +2479,64 @@ void main() {
     final json = jsonDecode(r.jsonText()) as Map<String, Object?>;
     expect(json['time'], '2026-12-13T10:05:07+00:00');
     expect(json['version'], '1.2.3');
+  });
+
+  testWidgets('all paths: the graph is kept in History and in the image', (
+    tester,
+  ) async {
+    await openTool(tester, 'Traceroute');
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('All paths'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    // The saved result rebuilds the graph from its JSON.
+    final entry = HistoryStore.instance.entries.single;
+    final report = HistoryStore.instance.read(entry.id)!;
+    expect(report.chart, isA<PathGraphView>());
+    expect(report.chartOwnHeight, isTrue);
+    final graph = (report.chart! as PathGraphView).graph;
+    expect(graph.levels.length, 7);
+    expect(graph.levels[3].length, 2); // hop 4's two routers
+
+    // The image draws it above the router table, as tall as it needs.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SingleChildScrollView(child: ReportView(report: report)),
+      ),
+    );
+    expect(find.byType(PathGraphView), findsOneWidget);
+    expect(tester.getSize(find.byType(PathGraphView)).height, greaterThan(120));
+    final png = await tester.runAsync(
+      () => renderReportPng(tester.element(find.byType(ReportView)), report),
+    );
+    expect(png!.sublist(1, 4), [0x50, 0x4E, 0x47]); // "PNG"
+  });
+
+  test('a single-path trace or one without a split has no stored graph', () {
+    expect(storedPathGraph({'mode': 'single_path', 'hops': []}), isNull);
+    expect(
+      storedPathGraph({
+        'mode': 'all_paths',
+        'hops': [
+          {
+            'ttl': 1,
+            'sent': 6,
+            'lost': 0,
+            'routers': [
+              {
+                'address': '10.0.0.1',
+                'flows': [1, 2],
+              },
+            ],
+          },
+        ],
+      }),
+      isNull,
+    );
   });
 
   testWidgets('report image renders as a PNG', (tester) async {

@@ -13,6 +13,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -323,6 +325,24 @@ void main() {
         await tester.tap(find.text('Path monitor · 1.1.1.1'));
         await tester.pumpAndSettle();
       },
+    ),
+    // An all-paths trace kept in History: its page (and image) has the
+    // Paths graph, rebuilt from the stored JSON.
+    'history-paths': (
+      null,
+      // A fixed clock: the saved result shows its time.
+      (tester) =>
+          withClock(Clock.fixed(DateTime(2026, 12, 13, 15, 10, 5)), () async {
+            await openTarget(tester);
+            await tester.tap(find.text('All paths'));
+            await tester.pumpAndSettle();
+            Navigator.of(tester.element(find.text('All paths'))).pop();
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('History'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.textContaining('Traceroute · 1.1.1.1').first);
+            await tester.pumpAndSettle();
+          }),
     ),
     'netinfo': (NetworkInfoScreen(engine: engine), null),
     'lookup-dns': (

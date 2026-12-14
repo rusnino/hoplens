@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/chart_axis.dart';
+import '../trace/path_graph.dart';
+import '../trace/path_graph_view.dart';
 import 'report.dart';
 
 /// The image version of a [Report]: a light card that reads well in any
@@ -86,7 +88,9 @@ class ReportView extends StatelessWidget {
             ],
             if (report.chart != null) ...[
               const SizedBox(height: 12),
-              SizedBox(height: 120, child: report.chart),
+              report.chartOwnHeight
+                  ? report.chart!
+                  : SizedBox(height: 120, child: report.chart),
             ],
             if (table != null && rows.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -292,7 +296,23 @@ Future<Uint8List> renderReportPng(
 
 /// The chart of a report read back from the history, rebuilt from its JSON:
 /// ping's round-trip times as bars, a bandwidth test's throughput as a line.
-Widget? storedChart(String tool, Map<String, Object?> json) {
+/// The chart of a stored report, rebuilt from its JSON (charts are not
+/// stored); `ownHeight` as [Report.chartOwnHeight].
+({Widget chart, bool ownHeight})? storedChart(
+  String tool,
+  Map<String, Object?> json,
+) {
+  if (tool == 'traceroute') {
+    final graph = storedPathGraph(json);
+    return graph == null
+        ? null
+        : (chart: PathGraphView(graph: graph), ownHeight: true);
+  }
+  final bars = _storedBars(tool, json);
+  return bars == null ? null : (chart: bars, ownHeight: false);
+}
+
+Widget? _storedBars(String tool, Map<String, Object?> json) {
   final List<double?> values;
   final String unit;
   switch (tool) {

@@ -1,4 +1,6 @@
-import '../src/rust/api/probe.dart' show MultipathHop;
+import 'dart:typed_data';
+
+import '../src/rust/api/probe.dart' show MultipathHop, PathRouter;
 
 /// A router (or a hop without any reply) in the graph of an "all paths"
 /// trace.
@@ -137,4 +139,34 @@ String describePathGraph(PathGraph g) {
   }
   if (!g.branches) parts.add('One router at every hop: no load balancing.');
   return parts.join(' ');
+}
+
+/// The graph of an all-paths trace kept in History, from its JSON (`hops`
+/// with `routers` and their `flows`); null for a single-path trace or one
+/// without a load-balanced hop.
+PathGraph? storedPathGraph(Map<String, Object?> json) {
+  if (json['mode'] != 'all_paths') return null;
+  final hops = [
+    for (final h in (json['hops'] as List? ?? const []).cast<Map>())
+      MultipathHop(
+        ttl: (h['ttl'] as num).toInt(),
+        routers: [
+          for (final r in (h['routers'] as List? ?? const []).cast<Map>())
+            PathRouter(
+              address: r['address'] as String,
+              flows: Uint16List.fromList([
+                for (final f in r['flows'] as List? ?? const [])
+                  (f as num).toInt(),
+              ]),
+              avgMs: (r['avg_ms'] as num?)?.toDouble() ?? 0,
+              isTarget: r['target'] == true,
+            ),
+        ],
+        sent: (h['sent'] as num?)?.toInt() ?? 0,
+        lost: (h['lost'] as num?)?.toInt() ?? 0,
+        isFinal: h['final'] == true,
+      ),
+  ];
+  final g = buildPathGraph(hops);
+  return g.branches ? g : null;
 }

@@ -9,7 +9,7 @@ format, then opens the system share sheet:
 | Format | What it is | Built by |
 |---|---|---|
 | Text | Heading, time with UTC offset, facts (the network first), a table aligned like mtr's report (numbers right-aligned), notes | `Report.text()` |
-| Image | A light PNG card, 600 points wide at 2× (1200 px), in the platform's typeface; ping adds its latency chart, tables stack a hop's address, name and AS in one cell; at most 40 rows | `ReportView`, `renderReportPng` |
+| Image | A light PNG card, 600 points wide at 2× (1200 px), in the platform's typeface; ping adds its latency chart, an all-paths traceroute its Paths graph (as tall as the path), tables stack a hop's address, name and AS in one cell; at most 40 rows | `ReportView`, `renderReportPng` |
 | JSON file | `app`, `version`, `tool`, `target`, `time` (ISO 8601 with offset), `network` (`kind`, `vpn`, `asn`, `as_name`, when known), then the tool's own fields; milliseconds as numbers | `Report.jsonText()` |
 
 Code: `app/lib/share/` — `report.dart` (the model and the text / JSON
@@ -132,7 +132,8 @@ a wide table scrolling sideways), with Share and Run again.
 - Storage: one JSON file per result (`Report.toStored()`: facts, tables,
   notes, the JSON fields, a summary line) in the app's support folder under
   `history/`, plus `index.json` for the list; the last 200. Charts are not
-  stored: ping's bars and the bandwidth line are rebuilt from the JSON.
+  stored: ping's bars, the bandwidth line and an all-paths trace's Paths
+  graph are rebuilt from the JSON.
 - Out of backups: Android's backup is off for the app; on iOS the folder is
   marked excluded from backup (`hoplens/files` channel, `AppDelegate.swift`).
 - Swipe to delete one, Clear history for all; the privacy policy says what

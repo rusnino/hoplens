@@ -174,9 +174,11 @@ class HistoryStore extends ChangeNotifier {
     final stored = _dir == null ? _memory[id] : _readFile(id);
     if (stored == null) return null;
     final json = (stored['json'] as Map?)?.cast<String, Object?>() ?? {};
+    final chart = storedChart(stored['tool'] as String, json);
     return Report.fromStored(
       stored,
-      chart: storedChart(stored['tool'] as String, json),
+      chart: chart?.chart,
+      chartOwnHeight: chart?.ownHeight ?? false,
     );
   }
 

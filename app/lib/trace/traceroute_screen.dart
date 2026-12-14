@@ -284,6 +284,12 @@ class _TracerouteScreenState extends State<TracerouteScreen>
         network: runNetwork,
         summary: '$_status · all paths',
         facts: facts,
+        // The image draws the Paths graph above the router table.
+        chart: switch (buildPathGraph(_paths)) {
+          final g when g.branches => PathGraphView(graph: g),
+          _ => null,
+        },
+        chartOwnHeight: true,
         table: ReportTable(
           columns: const [
             ReportColumn('#', numeric: true),

@@ -38,6 +38,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.28 ✅ | All paths: the **Paths** graph — load-balanced "diamonds" drawn from the flows each router shared with the next hop; read out for screen readers; `links` in JSON — [docs/probing.md](docs/probing.md) |
 | v0.29 ✅ | All paths: tap a router in the Paths graph for its hop actions (ping, monitor, MTU, lookups) — [docs/probing.md](docs/probing.md) |
 | v0.30 ✅ | Path MTU: a black hole located hop by hop — TTL-limited Don't Fragment probes show after which router large packets vanish — [docs/probing.md](docs/probing.md) |
+| v0.31 ✅ | All paths: the Paths graph in the shared image and in History (rebuilt from the stored JSON) — [docs/sharing.md](docs/sharing.md) |
 
 ## Backlog
 
@@ -102,8 +103,6 @@ Play review if left undone. UX items come from the
 - [ ] UDP flows for Paris traceroute on Android (iOS gives UDP sockets no
       Time Exceeded; Dublin traceroute's NAT detection needs raw sockets) —
       [docs/probing.md](docs/probing.md)
-- [ ] All paths: the Paths graph in the shared image and text (today they
-      keep the router table) — [docs/probing.md](docs/probing.md)
 - [ ] Path MTU: try jumbo sizes (above 1500) on the LAN —
       [docs/probing.md](docs/probing.md)
 - [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
