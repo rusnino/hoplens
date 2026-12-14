@@ -18,6 +18,4 @@ exclude-dev = true
 unmaintained = "workspace"
 yanked = "warn"
 # Each entry: why HopLens is not exposed, and when it goes away.
-ignore = [
-    { id = "RUSTSEC-2026-0190", reason = "anyhow: unsound Error::downcast_mut(), not called by HopLens, xfr or flutter_rust_bridge; fixed by the next dependency update (>= 1.0.103)" },
-]
+ignore = []
