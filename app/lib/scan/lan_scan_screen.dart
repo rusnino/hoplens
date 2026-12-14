@@ -209,7 +209,7 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
           for (final h in hosts)
             [
               h.isSelf ? '${h.address} (this device)' : h.address,
-              h.name ?? '',
+              _displayName(h) ?? '',
               h.hint ?? '',
               reportMs(h.pingMs),
               ports(h),
@@ -225,6 +225,8 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
             {
               'address': h.address,
               'name': h.name,
+              if (h.netbiosName != null)
+                'netbios': {'name': h.netbiosName, 'workgroup': h.workgroup},
               'hint': h.hint,
               'this_device': h.isSelf,
               'ping_ms': jsonMs(h.pingMs),
@@ -378,8 +380,10 @@ class _DeviceTile extends StatelessWidget {
     final h = host;
     final (icon, cupertino) = _icon;
     final ms = h.pingMs ?? h.tcpMs;
+    final name = _displayName(h);
     final subtitle = [
-      if (h.name != null) h.address,
+      if (name != null) h.address,
+      if (h.name == null && h.workgroup != null) 'workgroup ${h.workgroup}',
       if (h.isSelf) 'This device',
       if (router) 'Router' else if (h.hint != null) h.hint!,
       if (h.openPorts.isNotEmpty)
@@ -388,10 +392,14 @@ class _DeviceTile extends StatelessWidget {
     ].join(' · ');
     return AdaptiveTile(
       icon: AdaptiveIcon(icon, cupertino),
-      title: h.name ?? h.address,
+      title: name ?? h.address,
       subtitle: subtitle.isEmpty ? null : subtitle,
       trailing: ms == null ? null : Figure(msText(ms)),
       onTap: onTap,
     );
   }
 }
+
+/// A device's name: from DNS (or mDNS) when the network knows it, else the
+/// NetBIOS name a Windows machine or Samba server gave itself.
+String? _displayName(LanHost h) => h.name ?? h.netbiosName;

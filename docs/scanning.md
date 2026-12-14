@@ -41,6 +41,18 @@ Four phases, reported as the scan goes:
    DHCP leases) and, on Apple platforms, multicast DNS. 16 lookups at a time,
    about 2 s each. Hop names in traceroutes use the same path for private
    addresses since v0.8 (public DNS has no names for them).
+   Before that, every device found gets a **NetBIOS** Node Status request
+   (RFC 1002, NBSTAT for "*") by unicast UDP to port 137, all from one
+   socket, with a second for the answers (`core/scan/src/netbios.rs`, since
+   v0.33). Windows machines and Samba servers answer with their name
+   table: the computer name (unique, suffix 0x00; a server name, suffix
+   0x20, when there is none) and the workgroup or domain (group, suffix
+   0x00). The screen shows the NetBIOS name when DNS has none, with the
+   workgroup, and the hint "Windows or Samba (NetBIOS)" when the ports gave
+   none; JSON has both under `netbios`. An ordinary UDP datagram from an
+   ephemeral port: no root, works in the app sandbox (iOS asks for Local
+   Network as for the rest of the scan). Devices without NetBIOS stay
+   silent or answer "port unreachable", which is ignored.
 
 The router is the first hop toward the internet (the TTL 1 probe the
 Overview already uses), and "this device" is any of the device's own
@@ -89,7 +101,9 @@ starts by itself (the Ports tab waits for Scan).
   on the client's subnet that ignores ping but resets TCP (nftables), the
   server drops TCP port 81; the LAN scan must find the quiet address by TCP
   and a listener on the client, the port scan must tell open (with banner),
-  closed and filtered apart.
+  closed and filtered apart. A NetBIOS stand-in on the client's port 137
+  answers Node Status; the scan must read its name and workgroup, and none
+  for r1.
 - Device tests on emulators and the simulator: a loopback LAN scan and a
   port scan of a local listener through the real core.
 

@@ -4,6 +4,7 @@
 //! See docs/scanning.md.
 
 mod lan;
+pub mod netbios;
 mod ports;
 mod tcp;
 
@@ -11,10 +12,19 @@ pub use lan::{
     interface_kind, lan_candidates, parse_cidr, scan_lan, scan_targets, LanCandidate, LanEvent,
     LanHost, LanOptions, LanPhase, LIVENESS_PORTS, MAX_SCAN_PREFIX, SERVICE_PORTS,
 };
+pub use netbios::NetbiosNames;
 pub use ports::{
     common_ports, device_hint, parse_ports, service_name, PortSpecError, COMMON, MAX_PORTS,
 };
 pub use tcp::{clean_banner, scan_ports, PortResult, PortState, ScanOptions};
+
+/// A random 16-bit value (transaction ids), from std's per-instance keys.
+pub(crate) fn random_u16() -> u16 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u8(0);
+    h.finish() as u16
+}
 
 /// Raise the soft open-file limit toward the hard one (iOS starts apps at
 /// 256), so a scan's sockets fit next to the app's own. Best effort.

@@ -205,7 +205,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.32.0'), findsOneWidget);
+    expect(find.text('Version 0.33.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -574,6 +574,28 @@ void main() {
     );
     expect(find.text('This device'), findsOneWidget);
     expect(find.text('Scan again'), findsOneWidget);
+    // A Windows PC the router has no name for: its NetBIOS name.
+    await scrollTo(tester, find.text('DESKTOP-4F2K9'));
+    expect(
+      find.text(
+        '192.168.1.77 · workgroup WORKGROUP · Windows or Samba (NetBIOS)',
+      ),
+      findsOneWidget,
+    );
+
+    // Shared: the name in the table, NetBIOS in the JSON.
+    await shareAs(tester, 'Text');
+    expect(shared.texts.single, contains('DESKTOP-4F2K9'));
+    await shareAs(tester, 'JSON file');
+    final hosts =
+        (jsonDecode(shared.lastFileText) as Map<String, Object?>)['hosts']
+            as List;
+    expect(
+      hosts.cast<Map>().firstWhere(
+        (h) => h['address'] == '192.168.1.77',
+      )['netbios'],
+      {'name': 'DESKTOP-4F2K9', 'workgroup': 'WORKGROUP'},
+    );
 
     // A device opens as a target, pinging it.
     await scrollTo(tester, find.text('printer.lan'));
@@ -1104,7 +1126,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.32.0 · Ping · example.com'),
+      startsWith('HopLens 0.33.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1429,7 +1451,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.32.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.33.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1547,7 +1569,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.32.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.33.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2229,7 +2251,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.32.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.33.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

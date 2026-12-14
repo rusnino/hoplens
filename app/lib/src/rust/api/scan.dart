@@ -79,7 +79,12 @@ class LanHost {
   final List<OpenPort> openPorts;
   final String? name;
 
-  /// What it probably is, from its open ports.
+  /// Its NetBIOS computer name and workgroup (Windows, Samba), when it
+  /// answered on UDP 137.
+  final String? netbiosName;
+  final String? workgroup;
+
+  /// What it probably is, from its open ports (or its NetBIOS answer).
   final String? hint;
 
   /// One of this device's own addresses.
@@ -91,6 +96,8 @@ class LanHost {
     this.tcpMs,
     required this.openPorts,
     this.name,
+    this.netbiosName,
+    this.workgroup,
     this.hint,
     required this.isSelf,
   });
@@ -102,6 +109,8 @@ class LanHost {
       tcpMs.hashCode ^
       openPorts.hashCode ^
       name.hashCode ^
+      netbiosName.hashCode ^
+      workgroup.hashCode ^
       hint.hashCode ^
       isSelf.hashCode;
 
@@ -115,6 +124,8 @@ class LanHost {
           tcpMs == other.tcpMs &&
           openPorts == other.openPorts &&
           name == other.name &&
+          netbiosName == other.netbiosName &&
+          workgroup == other.workgroup &&
           hint == other.hint &&
           isSelf == other.isSelf;
 }

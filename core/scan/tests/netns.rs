@@ -70,6 +70,7 @@ fn lan_scan_finds_devices_that_ignore_ping() {
     greeter(8080);
     let opts = LanOptions {
         names: None,
+        netbios: None,
         ..LanOptions::default()
     };
     let mut phases = Vec::new();
@@ -104,4 +105,55 @@ fn lan_scan_finds_devices_that_ignore_ping() {
     assert!(quiet.tcp_rtt.is_some(), "found by its TCP resets");
     assert!(quiet.open().is_empty());
     assert!(updates >= 4);
+}
+
+/// A NetBIOS stand-in on the client's port 137 (the tests run as root in
+/// the client namespace) answers Node Status with a computer name and a
+/// workgroup; the LAN scan's names phase picks them up for the client.
+#[test]
+fn lan_scan_reads_netbios_names() {
+    if !enabled() {
+        return;
+    }
+    let server = std::net::UdpSocket::bind((CLIENT, 137)).unwrap();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 512];
+        while let Ok((n, from)) = server.recv_from(&mut buf) {
+            if n < 50 {
+                continue;
+            }
+            let id = u16::from_be_bytes([buf[0], buf[1]]);
+            let mut p = Vec::new();
+            p.extend_from_slice(&id.to_be_bytes());
+            p.extend_from_slice(&[0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+            p.extend_from_slice(&buf[12..46]); // the queried name
+            p.extend_from_slice(&[0, 0x21, 0, 1, 0, 0, 0, 0]);
+            p.extend_from_slice(&((1 + 2 * 18) as u16).to_be_bytes());
+            p.push(2);
+            for (name, flags) in [("HL-CLIENT", 0x0400u16), ("LABGROUP", 0x8400)] {
+                let mut e = [b' '; 15];
+                e[..name.len()].copy_from_slice(name.as_bytes());
+                p.extend_from_slice(&e);
+                p.push(0x00);
+                p.extend_from_slice(&flags.to_be_bytes());
+            }
+            let _ = server.send_to(&p, from);
+        }
+    });
+    let opts = LanOptions {
+        names: Some(std::time::Duration::from_millis(300)),
+        netbios: Some(std::time::Duration::from_secs(1)),
+        ..LanOptions::default()
+    };
+    let hosts = scan_lan(Ipv4Addr::new(10, 99, 1, 0), 24, &opts, |_| {
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    let client = hosts.iter().find(|h| h.ip == CLIENT).unwrap();
+    let nb = client.netbios.as_ref().expect("the stand-in answered");
+    assert_eq!(nb.name, "HL-CLIENT");
+    assert_eq!(nb.group.as_deref(), Some("LABGROUP"));
+    // r1 has no NetBIOS: nothing for it.
+    let r1 = hosts.iter().find(|h| h.ip == R1).unwrap();
+    assert_eq!(r1.netbios, None);
 }

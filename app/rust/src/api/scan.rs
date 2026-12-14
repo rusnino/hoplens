@@ -71,7 +71,11 @@ pub struct LanHost {
     pub tcp_ms: Option<f64>,
     pub open_ports: Vec<OpenPort>,
     pub name: Option<String>,
-    /// What it probably is, from its open ports.
+    /// Its NetBIOS computer name and workgroup (Windows, Samba), when it
+    /// answered on UDP 137.
+    pub netbios_name: Option<String>,
+    pub workgroup: Option<String>,
+    /// What it probably is, from its open ports (or its NetBIOS answer).
     pub hint: Option<String>,
     /// One of this device's own addresses.
     pub is_self: bool,
@@ -157,7 +161,11 @@ fn to_host(h: &scan::LanHost, own: &[IpAddr]) -> LanHost {
             })
             .collect(),
         name: h.name.clone(),
-        hint: scan::device_hint(&h.open()).map(str::to_string),
+        netbios_name: h.netbios.as_ref().map(|n| n.name.clone()),
+        workgroup: h.netbios.as_ref().and_then(|n| n.group.clone()),
+        hint: scan::device_hint(&h.open())
+            .or(h.netbios.as_ref().map(|_| "Windows or Samba (NetBIOS)"))
+            .map(str::to_string),
         is_self: own.contains(&IpAddr::V4(h.ip)),
     }
 }

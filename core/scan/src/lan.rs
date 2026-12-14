@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use hoplens_netinfo::{Interface, Scope};
 use hoplens_probe::{sweep, SweepOptions};
 
+use crate::netbios::NetbiosNames;
 use crate::tcp::{scan_all_with, PortResult, PortState, ScanOptions};
 
 /// Subnets larger than this are scanned in the /24 around the device.
@@ -160,6 +161,8 @@ pub struct LanHost {
     /// Open ports with their connect time, ascending.
     pub open_ports: Vec<(u16, Duration)>,
     pub name: Option<String>,
+    /// Its NetBIOS computer name and workgroup (Windows, Samba).
+    pub netbios: Option<NetbiosNames>,
 }
 
 impl LanHost {
@@ -170,6 +173,7 @@ impl LanHost {
             tcp_rtt: None,
             open_ports: Vec::new(),
             name: None,
+            netbios: None,
         }
     }
 
@@ -217,6 +221,9 @@ pub struct LanOptions {
     pub tcp: ScanOptions,
     /// Look names up, each for at most this long.
     pub names: Option<Duration>,
+    /// Ask every device for its NetBIOS names (UDP 137), waiting this long
+    /// for all answers; part of the names phase.
+    pub netbios: Option<Duration>,
 }
 
 impl Default for LanOptions {
@@ -230,6 +237,7 @@ impl Default for LanOptions {
                 banner: None,
             },
             names: Some(Duration::from_secs(2)),
+            netbios: Some(Duration::from_secs(1)),
         }
     }
 }
@@ -391,6 +399,20 @@ pub fn scan_lan(
         .is_break()
         {
             return done(hosts);
+        }
+        // NetBIOS first: one round for every device, a second at most.
+        // Windows machines often have no DNS name the router knows.
+        if let Some(nb_wait) = opts.netbios {
+            if let Ok(names) = crate::netbios::node_status(&found, nb_wait) {
+                for (a, n) in names {
+                    if let Some(h) = hosts.get_mut(&a) {
+                        h.netbios = Some(n);
+                        if on_event(LanEvent::Host(h)).is_break() {
+                            return done(hosts);
+                        }
+                    }
+                }
+            }
         }
         lookup_names(&found, wait, |a, name| {
             finished += 1;

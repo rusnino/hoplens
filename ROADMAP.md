@@ -40,6 +40,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.30 ✅ | Path MTU: a black hole located hop by hop — TTL-limited Don't Fragment probes show after which router large packets vanish — [docs/probing.md](docs/probing.md) |
 | v0.31 ✅ | All paths: the Paths graph in the shared image and in History (rebuilt from the stored JSON) — [docs/sharing.md](docs/sharing.md) |
 | v0.32 ✅ | Bandwidth: saved servers — ☆ keeps a server's kind and address (not its key) on the phone, a tap uses it again — [docs/bandwidth.md](docs/bandwidth.md) |
+| v0.33 ✅ | LAN scan: NetBIOS names and workgroups of Windows machines and Samba servers (unicast UDP 137) — [docs/scanning.md](docs/scanning.md) |
 
 ## Backlog
 
@@ -112,8 +113,8 @@ Play review if left undone. UX items come from the
       of "Fragmentation Needed" / "Packet Too Big" to them —
       [docs/probing.md](docs/probing.md)
 - [ ] LAN scan: Bonjour / mDNS service names (`NWBrowser` with declared
-      types on iOS, `NsdManager` on Android), NetBIOS names of Windows
-      machines (unicast UDP 137) — [docs/scanning.md](docs/scanning.md)
+      types on iOS, `NsdManager` on Android) —
+      [docs/scanning.md](docs/scanning.md)
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
       iOS needs the multicast entitlement), VPN subnets (NetBird, WireGuard)
       and subnets larger than a /24 — [docs/scanning.md](docs/scanning.md)

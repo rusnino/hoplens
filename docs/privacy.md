@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 15 December 2026 (updated for v0.32)_
+_Effective: 15 December 2026 (updated for v0.33)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -55,7 +55,7 @@ and handles it under its own privacy policy:
 | Enter a host name | Your device's normal (system) DNS resolver receives the name. On a network without IPv4 it also receives a query for `ipv4only.arpa`, used to reach IPv4 addresses through the network's NAT64. |
 | DNS lookup | Cloudflare (1.1.1.1, or 2606:4700:4700::1111 on IPv6-only networks) or, as a fallback, Google (8.8.8.8 / 2001:4860:4860::8888) receive the name and record type. If you choose **This network** under DNS server, your network's own DNS servers (usually your router, mobile operator or company) receive them instead; with **Custom**, the server you enter. |
 | ASN lookup, and router names / ASNs shown next to traceroute hops | Cloudflare / Google DNS and Team Cymru (asn.cymru.com) receive the IP addresses being looked up. Names of private addresses (your own network) are asked from your device's normal resolver instead, usually your router. |
-| LAN scan | Every address of your local subnet (at most 254 around your device) receives ICMP Echo Requests and TCP connection attempts to a few common ports (22, 53, 80, 443, 445, 554, 631, 3389, 7000, 8008, 8080, 8123, 8291, 8728, 9100, 62078). Your device's normal resolver, usually your router, receives the addresses of the devices found, to look up their names. |
+| LAN scan | Every address of your local subnet (at most 254 around your device) receives ICMP Echo Requests and TCP connection attempts to a few common ports (22, 53, 80, 443, 445, 554, 631, 3389, 7000, 8008, 8080, 8123, 8291, 8728, 9100, 62078). Each device found receives a NetBIOS name request (UDP port 137), which Windows machines and file servers answer with their computer and workgroup names. Your device's normal resolver, usually your router, receives the addresses of the devices found, to look up their names. |
 | Port scan | The host you enter receives TCP connection attempts to the ports you choose (at most 4096, at most 250 per second). |
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
 | Bandwidth test | The xfr or iperf3 server you enter or pick receives test traffic (TCP, UDP or QUIC) from your address. An iperf3 server also receives the app's name and version and the test's own figures (bytes, loss), as the iperf3 protocol exchanges results. With an xfr pre-shared key, the key is used to authenticate. |

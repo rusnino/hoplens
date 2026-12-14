@@ -1471,6 +1471,8 @@ impl SseDecode for crate::api::scan::LanHost {
         let mut var_tcpMs = <Option<f64>>::sse_decode(deserializer);
         let mut var_openPorts = <Vec<crate::api::scan::OpenPort>>::sse_decode(deserializer);
         let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_netbiosName = <Option<String>>::sse_decode(deserializer);
+        let mut var_workgroup = <Option<String>>::sse_decode(deserializer);
         let mut var_hint = <Option<String>>::sse_decode(deserializer);
         let mut var_isSelf = <bool>::sse_decode(deserializer);
         return crate::api::scan::LanHost {
@@ -1479,6 +1481,8 @@ impl SseDecode for crate::api::scan::LanHost {
             tcp_ms: var_tcpMs,
             open_ports: var_openPorts,
             name: var_name,
+            netbios_name: var_netbiosName,
+            workgroup: var_workgroup,
             hint: var_hint,
             is_self: var_isSelf,
         };
@@ -2654,6 +2658,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::scan::LanHost {
             self.tcp_ms.into_into_dart().into_dart(),
             self.open_ports.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
+            self.netbios_name.into_into_dart().into_dart(),
+            self.workgroup.into_into_dart().into_dart(),
             self.hint.into_into_dart().into_dart(),
             self.is_self.into_into_dart().into_dart(),
         ]
@@ -3406,6 +3412,8 @@ impl SseEncode for crate::api::scan::LanHost {
         <Option<f64>>::sse_encode(self.tcp_ms, serializer);
         <Vec<crate::api::scan::OpenPort>>::sse_encode(self.open_ports, serializer);
         <Option<String>>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.netbios_name, serializer);
+        <Option<String>>::sse_encode(self.workgroup, serializer);
         <Option<String>>::sse_encode(self.hint, serializer);
         <bool>::sse_encode(self.is_self, serializer);
     }

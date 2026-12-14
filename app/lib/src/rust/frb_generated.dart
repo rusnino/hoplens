@@ -1479,16 +1479,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LanHost dco_decode_lan_host(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return LanHost(
       address: dco_decode_String(arr[0]),
       pingMs: dco_decode_opt_box_autoadd_f_64(arr[1]),
       tcpMs: dco_decode_opt_box_autoadd_f_64(arr[2]),
       openPorts: dco_decode_list_open_port(arr[3]),
       name: dco_decode_opt_String(arr[4]),
-      hint: dco_decode_opt_String(arr[5]),
-      isSelf: dco_decode_bool(arr[6]),
+      netbiosName: dco_decode_opt_String(arr[5]),
+      workgroup: dco_decode_opt_String(arr[6]),
+      hint: dco_decode_opt_String(arr[7]),
+      isSelf: dco_decode_bool(arr[8]),
     );
   }
 
@@ -2434,6 +2436,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_tcpMs = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_openPorts = sse_decode_list_open_port(deserializer);
     var var_name = sse_decode_opt_String(deserializer);
+    var var_netbiosName = sse_decode_opt_String(deserializer);
+    var var_workgroup = sse_decode_opt_String(deserializer);
     var var_hint = sse_decode_opt_String(deserializer);
     var var_isSelf = sse_decode_bool(deserializer);
     return LanHost(
@@ -2442,6 +2446,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       tcpMs: var_tcpMs,
       openPorts: var_openPorts,
       name: var_name,
+      netbiosName: var_netbiosName,
+      workgroup: var_workgroup,
       hint: var_hint,
       isSelf: var_isSelf,
     );
@@ -3590,6 +3596,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_f_64(self.tcpMs, serializer);
     sse_encode_list_open_port(self.openPorts, serializer);
     sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_String(self.netbiosName, serializer);
+    sse_encode_opt_String(self.workgroup, serializer);
     sse_encode_opt_String(self.hint, serializer);
     sse_encode_bool(self.isSelf, serializer);
   }

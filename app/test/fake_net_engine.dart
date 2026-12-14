@@ -392,8 +392,12 @@ class FakeNetEngine implements NetEngine {
     ('192.168.1.42', null, [62078], 'iPhone.lan', 'iPhone or iPad'),
     ('192.168.1.50', 3.4, [80, 631, 9100], 'printer.lan', 'Printer'),
     ('192.168.1.64', 1.8, [22, 8123], 'homeassistant.lan', 'Home Assistant'),
+    // A Windows PC: no DNS name the router knows, but it answers NetBIOS.
     ('192.168.1.77', 12.5, <int>[], null, null),
   ];
+
+  /// NetBIOS answers (computer name, workgroup) by address.
+  static const _netbios = {'192.168.1.77': ('DESKTOP-4F2K9', 'WORKGROUP')};
 
   static LanHost lanHost(int i, {bool ports = true, bool name = true}) {
     final (address, ping, open, host, hint) = _lan[i];
@@ -407,7 +411,14 @@ class FakeNetEngine implements NetEngine {
             OpenPort(port: p, service: _services[p], rttMs: (ping ?? 45) * 0.8),
       ],
       name: name ? host : null,
-      hint: ports ? hint : null,
+      netbiosName: name ? _netbios[address]?.$1 : null,
+      workgroup: name ? _netbios[address]?.$2 : null,
+      hint: ports
+          ? hint ??
+                (name && _netbios.containsKey(address)
+                    ? 'Windows or Samba (NetBIOS)'
+                    : null)
+          : null,
       isSelf: address == '192.168.1.23',
     );
   }
@@ -542,7 +553,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.32.0';
+  String get appVersion => '0.33.0';
 
   @override
   List<String> get dnsRecordTypes => const [
