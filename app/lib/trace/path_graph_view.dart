@@ -13,9 +13,14 @@ import 'path_graph.dart';
 /// the other — thicker for more flows. A load-balanced hop shows as a
 /// "diamond": the path splits, then meets again.
 class PathGraphView extends StatelessWidget {
-  const PathGraphView({super.key, required this.graph});
+  const PathGraphView({super.key, required this.graph, this.onRouter});
 
   final PathGraph graph;
+
+  /// A router was tapped: its cell, the part of its hop's row it shares
+  /// with no other router, is the touch target. Screen readers reach the
+  /// same actions from the hop list; the graph is read as one description.
+  final void Function(GraphNode node)? onRouter;
 
   @override
   Widget build(BuildContext context) {
@@ -42,18 +47,66 @@ class PathGraphView extends StatelessWidget {
       label: describePathGraph(graph),
       child: SizedBox(
         height: rowHeight * graph.levels.length,
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: _PathGraphPainter(
-            graph: graph,
-            rowHeight: rowHeight,
-            colors: colors,
-            label: label,
-            scaler: scaler,
-          ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final layout = GraphLayout(
+              graph,
+              Size(box.maxWidth, rowHeight * graph.levels.length),
+              rowHeight,
+            );
+            final paint = CustomPaint(
+              size: Size.infinite,
+              painter: _PathGraphPainter(
+                layout: layout,
+                colors: colors,
+                label: label,
+                scaler: scaler,
+              ),
+            );
+            if (onRouter == null) return paint;
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                final n = layout.nodeAt(d.localPosition);
+                if (n != null && n.address != null) onRouter!(n);
+              },
+              child: paint,
+            );
+          },
         ),
       ),
     );
+  }
+}
+
+/// Where the graph's nodes are: one row per hop ([rowHeight]), a gutter
+/// for the TTL on the left, and each hop's width shared evenly by its
+/// routers. The painter and taps use the same layout.
+class GraphLayout {
+  const GraphLayout(this.graph, this.size, this.rowHeight);
+
+  static const gutter = 28.0;
+
+  final PathGraph graph;
+  final Size size;
+  final double rowHeight;
+
+  double cellWidth(int level) =>
+      (size.width - gutter) / graph.levels[level].length;
+
+  Offset center(GraphNode n) => Offset(
+    gutter + cellWidth(n.level) * (n.index + 0.5),
+    n.level * rowHeight + 12,
+  );
+
+  /// The node whose cell holds [p], or null (the TTL gutter, outside).
+  GraphNode? nodeAt(Offset p) {
+    if (p.dx < gutter || p.dy < 0) return null;
+    final level = p.dy ~/ rowHeight;
+    if (level >= graph.levels.length) return null;
+    final nodes = graph.levels[level];
+    final index = (p.dx - gutter) ~/ cellWidth(level);
+    return index < nodes.length ? nodes[index] : null;
   }
 }
 
@@ -77,28 +130,24 @@ class _GraphColors {
 
 class _PathGraphPainter extends CustomPainter {
   _PathGraphPainter({
-    required this.graph,
-    required this.rowHeight,
+    required this.layout,
     required this.colors,
     required this.label,
     required this.scaler,
   });
 
-  final PathGraph graph;
-  final double rowHeight;
+  final GraphLayout layout;
   final _GraphColors colors;
   final TextStyle label;
   final TextScaler scaler;
 
-  static const _gutter = 28.0;
+  static const _gutter = GraphLayout.gutter;
   static const _radius = 5.0;
 
-  /// Node centres: each hop's routers share the width evenly.
-  Offset _at(GraphNode n, Size size) {
-    final count = graph.levels[n.level].length;
-    final cell = (size.width - _gutter) / count;
-    return Offset(_gutter + cell * (n.index + 0.5), n.level * rowHeight + 12);
-  }
+  PathGraph get graph => layout.graph;
+  double get rowHeight => layout.rowHeight;
+
+  Offset _at(GraphNode n, Size size) => layout.center(n);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -136,7 +185,7 @@ class _PathGraphPainter extends CustomPainter {
         centerY: true,
         style: label,
       );
-      final cell = (size.width - _gutter) / level.length;
+      final cell = layout.cellWidth(level.first.level);
       for (final n in level) {
         final c = _at(n, size);
         if (n.address == null) {
@@ -218,6 +267,7 @@ class _PathGraphPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PathGraphPainter old) =>
       old.graph != graph ||
+      old.layout.size != layout.size ||
       old.rowHeight != rowHeight ||
       old.label != label ||
       old.scaler != scaler;

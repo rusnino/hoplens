@@ -20,6 +20,7 @@ import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/compare.dart';
 import 'package:hoplens/trace/path_graph.dart';
+import 'package:hoplens/trace/path_graph_view.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
@@ -199,7 +200,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.28.0'), findsOneWidget);
+    expect(find.text('Version 0.29.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1034,7 +1035,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.28.0 · Ping · example.com'),
+      startsWith('HopLens 0.29.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1359,7 +1360,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.28.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.29.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1477,7 +1478,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.28.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.29.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1578,6 +1579,25 @@ void main() {
       );
     });
 
+    test('a tap finds the router whose cell holds it', () {
+      final g = buildPathGraph([
+        hop(1, {
+          'R': [0, 1],
+        }),
+        hop(2, {
+          'A': [0],
+          'B': [1],
+        }),
+      ]);
+      final layout = GraphLayout(g, const Size(228, 80), 40);
+      expect(layout.nodeAt(const Offset(10, 10)), isNull); // TTL gutter
+      expect(layout.nodeAt(const Offset(200, 10))!.address, 'R');
+      expect(layout.nodeAt(const Offset(60, 50))!.address, 'A');
+      expect(layout.nodeAt(const Offset(200, 50))!.address, 'B');
+      expect(layout.nodeAt(const Offset(200, 90)), isNull); // below
+      expect(layout.center(g.levels[1][1]), const Offset(178, 52));
+    });
+
     test('a silent hop is one "*" every flow passes', () {
       final g = buildPathGraph([
         hop(1, {
@@ -1668,6 +1688,28 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    // Tapping a router in the graph opens its hop actions: hop 4's second
+    // router sits in the right half of the 4th of 7 rows.
+    final graph = tester.getRect(find.byType(PathGraphView));
+    final row = graph.height / 7;
+    Offset cell(int level, double x) => Offset(
+      graph.left + GraphLayout.gutter + (graph.width - GraphLayout.gutter) * x,
+      graph.top + row * (level + 0.5),
+    );
+    await tester.tapAt(cell(2, 0.5)); // hop 3: "*", nothing to act on
+    await tester.pumpAndSettle();
+    expect(find.text('Ping this hop'), findsNothing);
+    await tester.tapAt(cell(3, 0.75));
+    await tester.pumpAndSettle();
+    expect(find.text('198.51.100.21'), findsNWidgets(2)); // list + sheet
+    expect(find.text('Ping this hop'), findsOneWidget);
+    if (apple) {
+      await tester.tap(find.text('Cancel'));
+    } else {
+      await tester.tapAt(const Offset(20, 20));
+    }
+    await tester.pumpAndSettle();
 
     // A router of the load-balanced hop has the usual hop actions.
     await tester.tap(find.text('198.51.100.21'));
@@ -2066,7 +2108,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.28.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.29.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

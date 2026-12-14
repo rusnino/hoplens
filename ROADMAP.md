@@ -36,6 +36,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.26 ✅ | Share a comparison of two runs — text, image and JSON (`hoplens-compare/1`) with both runs in full — [docs/sharing.md](docs/sharing.md) |
 | v0.27 ✅ | Path monitor on one Paris flow: every probe of a session follows one path through load balancers, so each hop's graph shows one router and route changes are real — [docs/monitor.md](docs/monitor.md) |
 | v0.28 ✅ | All paths: the **Paths** graph — load-balanced "diamonds" drawn from the flows each router shared with the next hop; read out for screen readers; `links` in JSON — [docs/probing.md](docs/probing.md) |
+| v0.29 ✅ | All paths: tap a router in the Paths graph for its hop actions (ping, monitor, MTU, lookups) — [docs/probing.md](docs/probing.md) |
 
 ## Backlog
 
@@ -102,9 +103,6 @@ Play review if left undone. UX items come from the
       [docs/probing.md](docs/probing.md)
 - [ ] All paths: the Paths graph in the shared image and text (today they
       keep the router table) — [docs/probing.md](docs/probing.md)
-- [ ] All paths: tap a node of the Paths graph for the hop actions (ping,
-      monitor, MTU, lookups), as in the hop list —
-      [docs/probing.md](docs/probing.md)
 - [ ] Path MTU: locate a black hole hop by hop (TTL-limited probes with Don't
       Fragment) and try jumbo sizes on the LAN —
       [docs/probing.md](docs/probing.md)

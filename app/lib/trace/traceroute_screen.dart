@@ -526,7 +526,15 @@ class _TracerouteScreenState extends State<TracerouteScreen>
                     ),
             )
         else ...[
-          if (graph != null && graph.branches) _PathGraphCard(graph: graph),
+          if (graph != null && graph.branches)
+            _PathGraphCard(
+              graph: graph,
+              onRouter: (n) => _actions(
+                n.ttl,
+                n.address!,
+                paths: graph.levels[n.level].length,
+              ),
+            ),
           for (final hop in _paths)
             _PathHopTile(
               hop: hop,
@@ -542,9 +550,10 @@ class _TracerouteScreenState extends State<TracerouteScreen>
 
 /// The diamonds of an all-paths trace, above its hop list.
 class _PathGraphCard extends StatelessWidget {
-  const _PathGraphCard({required this.graph});
+  const _PathGraphCard({required this.graph, required this.onRouter});
 
   final PathGraph graph;
+  final void Function(GraphNode node) onRouter;
 
   @override
   Widget build(BuildContext context) {
@@ -557,11 +566,12 @@ class _PathGraphCard extends StatelessWidget {
           children: [
             Text('Paths', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            PathGraphView(graph: graph),
+            PathGraphView(graph: graph, onRouter: onRouter),
             const SizedBox(height: 4),
             Text(
               'Lines join routers that the same flows went through, one hop '
-              'after the other; thicker = more flows. * = no reply.',
+              'after the other; thicker = more flows. * = no reply. Tap a '
+              'router for its actions.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
