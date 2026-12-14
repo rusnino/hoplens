@@ -3,7 +3,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show Scrollable, ValueKey;
+import 'package:flutter/widgets.dart' show Navigator, Scrollable, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
@@ -126,6 +126,19 @@ Future<void> _checkGuidelines(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(textContrastGuideline));
 }
 
+/// Overview with two favourites, one named, then Edit.
+Future<void> _openFavourites(WidgetTester tester) async {
+  SharedPreferences.setMockInitialValues({
+    'localNetworkExplained': true,
+    'favouriteTargets': ['nas.lan', '192.168.1.1'],
+    'favouriteNames': '{"192.168.1.1":"Club router"}',
+  });
+  await pumpApp(tester, FakeNetEngine());
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Edit'));
+  await tester.pumpAndSettle();
+}
+
 /// Two traceroutes to compare: the path changed at hop 3, a hop went silent.
 Future<void> _openCompare(WidgetTester tester) async {
   Report trace(int minute, List<String?> hops, double avg) => Report(
@@ -207,6 +220,16 @@ void main() {
       await _scrollAll(tester);
     }, variant: both);
 
+    testWidgets('Edit favourites and the rename dialog', (tester) async {
+      await _openFavourites(tester);
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await _scrollAll(tester);
+      await tester.tap(find.text('Club router'));
+      await tester.pumpAndSettle();
+      expect(find.text('Name this favourite'), findsOneWidget);
+    }, variant: both);
+
     testWidgets('Overview, History and the target screen', (tester) async {
       await pumpApp(tester, FakeNetEngine());
       _narrow(tester);
@@ -251,6 +274,28 @@ void main() {
       semantics.dispose();
     }, variant: both);
   });
+
+  testWidgets('Edit favourites: labels and contrast', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openFavourites(tester);
+    await _checkGuidelines(tester);
+    // Each row reads as its name and address, with the moves on it.
+    final row = tester.getSemantics(find.text('Club router'));
+    expect(row.label, 'Club router\n192.168.1.1');
+    expect(
+      row.getSemanticsData().customSemanticsActionIds,
+      contains(
+        CustomSemanticsAction.getIdentifier(
+          const CustomSemanticsAction(label: 'Move up'),
+        ),
+      ),
+    );
+    // "Edit" alone says nothing; the header button names what it edits.
+    Navigator.of(tester.element(find.text('Club router'))).pop();
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Edit favourites'), findsOneWidget);
+    semantics.dispose();
+  }, variant: both);
 
   testWidgets('Compare two runs: labels and contrast', (tester) async {
     final semantics = tester.ensureSemantics();

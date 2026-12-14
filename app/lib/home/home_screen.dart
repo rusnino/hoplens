@@ -17,6 +17,7 @@ import '../trace/traceroute_screen.dart';
 import '../history/history_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
+import 'favourites_screen.dart';
 import 'saved_targets.dart';
 
 /// Top level: Overview and Tools, in a tab bar on iOS and an M3 navigation
@@ -434,7 +435,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
 }
 
 /// Favourite targets (under the search field) or recent ones (at the end):
-/// tap to open, ☆ to keep, swipe or long-press to remove.
+/// tap to open, ☆ to keep, swipe or long-press to remove. Favourites show
+/// the user's name for them and open the editor from "Edit".
 class _SavedTargets extends StatelessWidget {
   const _SavedTargets({required this.onOpen, required this.favourites});
 
@@ -454,6 +456,13 @@ class _SavedTargets extends StatelessWidget {
       if (targets.isEmpty) return const SizedBox.shrink();
       return AdaptiveSection(
         header: favourites ? 'Favourites' : 'Recent',
+        headerAction: favourites
+            ? SectionAction(
+                label: 'Edit',
+                semanticLabel: 'Edit favourites',
+                onPressed: () => _edit(context),
+              )
+            : null,
         footer: favourites
             ? null
             : 'Kept on this phone only. Swipe to remove; ☆ keeps a target '
@@ -489,7 +498,8 @@ class _SavedTargets extends StatelessWidget {
         icon: starred
             ? const AdaptiveIcon(Icons.place_outlined, CupertinoIcons.location)
             : const AdaptiveIcon(Icons.history, CupertinoIcons.clock),
-        title: target,
+        title: saved.labelOf(target),
+        subtitle: saved.nameOf(target) == null ? null : target,
         trailing: star,
         onTap: () => onOpen(target),
       ),
@@ -519,12 +529,32 @@ class _SavedTargets extends StatelessWidget {
     );
   }
 
+  void _edit(BuildContext context) => pushPage<void>(
+    context,
+    title: 'Favourites',
+    builder: (_) => const FavouritesScreen(),
+  );
+
   void _more(BuildContext context, String target, {required bool starred}) {
     final saved = SavedTargets.instance;
     showActionSheet(
       context,
       title: target,
       actions: [
+        if (starred) ...[
+          SheetAction(
+            label: saved.nameOf(target) == null ? 'Name…' : 'Rename…',
+            icon: Icons.edit_outlined,
+            cupertinoIcon: CupertinoIcons.pencil,
+            onPressed: () => renameFavourite(context, target),
+          ),
+          SheetAction(
+            label: 'Edit favourites',
+            icon: Icons.reorder,
+            cupertinoIcon: CupertinoIcons.line_horizontal_3,
+            onPressed: () => _edit(context),
+          ),
+        ],
         SheetAction(
           label: starred ? 'Remove from favourites' : 'Add to favourites',
           icon: starred ? Icons.star_border : Icons.star,

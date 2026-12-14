@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/semantics.dart';
 import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
@@ -194,7 +195,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.24.0'), findsOneWidget);
+    expect(find.text('Version 0.25.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -740,6 +741,184 @@ void main() {
     expect(prefs.getStringList('recentTargets'), ['example.com']);
   }, variant: both);
 
+  group('favourites', () {
+    test('names, order and removal are kept', () async {
+      SharedPreferences.setMockInitialValues({
+        'favouriteTargets': ['example.com', '9.9.9.9', 'AS13335'],
+      });
+      final saved = SavedTargets.instance;
+      await saved.load();
+      await saved.rename('9.9.9.9', '  Quad9   resolver ');
+      expect(saved.nameOf('9.9.9.9'), 'Quad9 resolver');
+      expect(saved.labelOf('example.com'), 'example.com');
+      await saved.rename('as13335', 'x' * 60); // same key as AS13335
+      expect(saved.nameOf('AS13335'), 'x' * SavedTargets.maxName);
+      await saved.rename('AS13335', '   '); // empty: back to the number
+      expect(saved.nameOf('AS13335'), isNull);
+      await saved.rename('other.example', 'Not a favourite');
+      expect(saved.nameOf('other.example'), isNull);
+
+      await saved.moveFavourite(0, 2); // to the end
+      expect(saved.favourites, ['9.9.9.9', 'AS13335', 'example.com']);
+      await saved.moveFavourite(2, 0); // and back to the start
+      expect(saved.favourites, ['example.com', '9.9.9.9', 'AS13335']);
+
+      // A fresh start reads the same; unstarring drops the name.
+      saved.reset();
+      await saved.load();
+      expect(saved.favourites, ['example.com', '9.9.9.9', 'AS13335']);
+      expect(saved.nameOf('9.9.9.9'), 'Quad9 resolver');
+      await saved.toggleFavourite('9.9.9.9');
+      await saved.toggleFavourite('9.9.9.9');
+      expect(saved.favourites.last, '9.9.9.9');
+      expect(saved.nameOf('9.9.9.9'), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('favouriteNames'), isNull);
+    });
+
+    test('unreadable names do not lose the favourites', () async {
+      SharedPreferences.setMockInitialValues({
+        'favouriteTargets': ['example.com'],
+        'favouriteNames': '{not json',
+      });
+      await SavedTargets.instance.load();
+      expect(SavedTargets.instance.favourites, ['example.com']);
+      expect(SavedTargets.instance.nameOf('example.com'), isNull);
+    });
+
+    testWidgets('named on Overview; renamed, reordered and removed in Edit', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({
+        'localNetworkExplained': true,
+        'favouriteTargets': ['example.com', '9.9.9.9', 'AS13335'],
+        'favouriteNames': '{"9.9.9.9":"Quad9"}',
+      });
+      await pumpApp(tester, FakeNetEngine());
+      tester.view.physicalSize = const Size(1170, 7000);
+      await tester.pumpAndSettle();
+      // The name, with the address under it.
+      expect(find.text('Quad9'), findsOneWidget);
+      expect(find.text('9.9.9.9'), findsOneWidget);
+
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quad9'), findsOneWidget);
+
+      // Tap names it.
+      await tester.tap(find.text('example.com'));
+      await tester.pumpAndSettle();
+      expect(find.text('Name this favourite'), findsOneWidget);
+      await tester.enterText(field.last, 'Office web');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Office web'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('favouriteNames')!), {
+        '9.9.9.9': 'Quad9',
+        'example.com': 'Office web',
+      });
+
+      // Drag the grip of the first row below the second.
+      final grip = find.byIcon(
+        apple ? CupertinoIcons.line_horizontal_3 : Icons.drag_handle,
+      );
+      final step =
+          tester.getCenter(grip.at(1)).dy - tester.getCenter(grip.first).dy;
+      final drag = await tester.startGesture(tester.getCenter(grip.first));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(Offset(0, (step + 4) / 10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(SavedTargets.instance.favourites, [
+        '9.9.9.9',
+        'example.com',
+        'AS13335',
+      ]);
+      expect(prefs.getStringList('favouriteTargets'), [
+        '9.9.9.9',
+        'example.com',
+        'AS13335',
+      ]);
+
+      // Remove one: the red minus on iOS, the remove button on Android.
+      final remove = apple
+          ? find.descendant(
+              of: find
+                  .ancestor(
+                    of: find.text('AS13335'),
+                    matching: find.byType(Row),
+                  )
+                  .last,
+              matching: find.byIcon(CupertinoIcons.minus_circle_fill),
+            )
+          : find.byTooltip('Remove AS13335 from favourites');
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('AS13335'), findsNothing);
+
+      // Back on Overview, in the new order.
+      Navigator.of(tester.element(find.text('Quad9'))).pop();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.text('Quad9')).dy,
+        lessThan(tester.getTopLeft(find.text('Office web')).dy),
+      );
+      expect(find.text('AS13335'), findsNothing);
+    }, variant: both);
+
+    testWidgets('long-press names a favourite; a screen reader moves it', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      SharedPreferences.setMockInitialValues({
+        'localNetworkExplained': true,
+        'favouriteTargets': ['example.com', '9.9.9.9'],
+      });
+      await pumpApp(tester, FakeNetEngine());
+      tester.view.physicalSize = const Size(1170, 7000);
+      await tester.pumpAndSettle();
+      await tester.longPress(find.text('example.com'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Name…'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field.last, 'Web');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('Web'), findsOneWidget);
+      expect(find.text('example.com'), findsOneWidget); // as the subtitle
+
+      await tester.longPress(find.text('Web'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit favourites'));
+      await tester.pumpAndSettle();
+      // The row the screen reader reads ("Web, example.com") is the one
+      // that offers Move down, on both platforms.
+      final down = CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: 'Move down'),
+      );
+      final node = tester.getSemantics(find.text('Web'));
+      final data = node.getSemanticsData();
+      expect(data.label, 'Web\nexample.com');
+      expect(data.customSemanticsActionIds, contains(down));
+      expect(data.hasAction(SemanticsAction.tap), isTrue); // rename
+      node.owner!.performAction(node.id, SemanticsAction.customAction, down);
+      await tester.pumpAndSettle();
+      expect(SavedTargets.instance.favourites, ['9.9.9.9', 'example.com']);
+
+      // The rename dialog also removes, for those who don't use the minus.
+      await tester.tap(find.text('Web'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove from favourites'));
+      await tester.pumpAndSettle();
+      expect(SavedTargets.instance.favourites, ['9.9.9.9']);
+      expect(find.text('Web'), findsNothing);
+      semantics.dispose();
+    }, variant: both);
+  });
+
   testWidgets('ping runs, shows stats and stops', (tester) async {
     await openTool(tester, 'Ping', engine: FakeNetEngine(lossEvery: 4));
     expect(find.text('Host or IP address'), findsOneWidget);
@@ -851,7 +1030,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.24.0 · Ping · example.com'),
+      startsWith('HopLens 0.25.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1218,7 +1397,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.24.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.25.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1690,7 +1869,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.24.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.25.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

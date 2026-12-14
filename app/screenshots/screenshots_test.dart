@@ -166,19 +166,20 @@ void main() {
 
   final shots = <String, (Widget? home, Future<void> Function(WidgetTester)?)>{
     'overview': (null, null),
-    // Favourites under the search field (recent targets are at the end).
+    // Favourites under the search field, one of them named (recent
+    // targets are at the end).
     'overview-saved': (
       null,
       (tester) async {
-        // ignore: invalid_use_of_visible_for_testing_member
-        SharedPreferences.setMockInitialValues({
-          'localNetworkExplained': true,
-          'favouriteTargets': ['nas.lan', '1.1.1.1'],
-          'recentTargets': ['example.com', 'AS13335', '9.9.9.9'],
-        });
-        // ignore: invalid_use_of_visible_for_testing_member
-        SavedTargets.instance.reset();
-        await tester.runAsync(SavedTargets.instance.load);
+        await _savedTargets(tester);
+      },
+    ),
+    // Edit favourites: rename, drag to reorder, remove.
+    'favourites': (
+      null,
+      (tester) async {
+        await _savedTargets(tester);
+        await tester.tap(find.text('Edit'));
         await tester.pumpAndSettle();
       },
     ),
@@ -528,6 +529,21 @@ void _sampleHistory(FakeNetEngine engine) {
 
 /// Two traceroutes of one target a day apart: the path changed at hop 3 and
 /// the target got slower.
+/// Favourites (one named, as the user would) and recent targets.
+Future<void> _savedTargets(WidgetTester tester) async {
+  // ignore: invalid_use_of_visible_for_testing_member
+  SharedPreferences.setMockInitialValues({
+    'localNetworkExplained': true,
+    'favouriteTargets': ['nas.lan', '192.168.1.1', '1.1.1.1', 'AS13335'],
+    'favouriteNames': '{"nas.lan":"Office NAS","192.168.1.1":"Club router"}',
+    'recentTargets': ['example.com', '9.9.9.9'],
+  });
+  // ignore: invalid_use_of_visible_for_testing_member
+  SavedTargets.instance.reset();
+  await tester.runAsync(SavedTargets.instance.load);
+  await tester.pumpAndSettle();
+}
+
 CompareScreen _compareShot() {
   Report trace(
     DateTime time,

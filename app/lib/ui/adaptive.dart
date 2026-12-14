@@ -491,15 +491,49 @@ class AdaptiveTextField extends StatelessWidget {
 }
 
 /// A group of rows: inset grouped list on iOS, a titled block on Android.
+/// A button at the end of a section header ("Edit"), as in the Health
+/// app's pinned list on iOS and an M3 list header on Android.
+class SectionAction {
+  const SectionAction({
+    required this.label,
+    required this.onPressed,
+    this.semanticLabel,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+
+  /// What a screen reader says when [label] alone is too short to mean
+  /// anything ("Edit favourites" for "Edit").
+  final String? semanticLabel;
+
+  Widget build(BuildContext context, {required bool apple}) {
+    final text = Text(label, semanticsLabel: semanticLabel);
+    return apple
+        ? CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            minimumSize: const Size(44, 44),
+            onPressed: onPressed,
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(fontSize: 15),
+              child: text,
+            ),
+          )
+        : TextButton(onPressed: onPressed, child: text);
+  }
+}
+
 class AdaptiveSection extends StatelessWidget {
   const AdaptiveSection({
     super.key,
     this.header,
+    this.headerAction,
     this.footer,
     required this.children,
   });
 
   final String? header;
+  final SectionAction? headerAction;
   final String? footer;
   final List<Widget> children;
 
@@ -508,17 +542,25 @@ class AdaptiveSection extends StatelessWidget {
     final theme = Theme.of(context);
     if (isApple(context)) {
       final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+      final title = header == null
+          ? null
+          : Text(
+              header!.toUpperCase(),
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+                color: secondary,
+              ),
+            );
       return CupertinoListSection.insetGrouped(
         margin: const EdgeInsets.only(bottom: 16),
-        header: header == null
-            ? null
-            : Text(
-                header!.toUpperCase(),
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  color: secondary,
-                ),
+        header: headerAction == null
+            ? title
+            : Row(
+                children: [
+                  Expanded(child: title ?? const SizedBox.shrink()),
+                  headerAction!.build(context, apple: true),
+                ],
               ),
         footer: footer == null
             ? null
@@ -529,14 +571,24 @@ class AdaptiveSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (header != null)
+        if (header != null || headerAction != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-            child: Text(
-              header!,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
+            padding: headerAction == null
+                ? const EdgeInsets.fromLTRB(4, 8, 4, 8)
+                : const EdgeInsets.fromLTRB(4, 0, 0, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    header ?? '',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                ),
+                if (headerAction != null)
+                  headerAction!.build(context, apple: false),
+              ],
             ),
           ),
         Card.filled(
@@ -685,6 +737,170 @@ class AdaptiveTextButton extends StatelessWidget {
           child: Text(label),
         )
       : TextButton(onPressed: onPressed, child: Text(label));
+}
+
+/// A destructive choice offered next to Save in [showTextPrompt].
+typedef PromptDestructive = ({String label, VoidCallback onPressed});
+
+/// Asks for one line of text: `CupertinoAlertDialog` with a text field on
+/// iOS, an M3 `AlertDialog` on Android. Returns the text as typed (the
+/// caller trims), or null when cancelled or when [destructive] was chosen
+/// (its callback runs after the dialog closes).
+Future<String?> showTextPrompt(
+  BuildContext context, {
+  required String title,
+  String? message,
+  String initial = '',
+  String? placeholder,
+  String action = 'Save',
+  int? maxLength,
+  PromptDestructive? destructive,
+}) {
+  final prompt = _TextPrompt(
+    title: title,
+    message: message,
+    initial: initial,
+    placeholder: placeholder,
+    action: action,
+    maxLength: maxLength,
+    destructive: destructive,
+  );
+  return isApple(context)
+      ? showCupertinoDialog<String>(context: context, builder: (_) => prompt)
+      : showDialog<String>(context: context, builder: (_) => prompt);
+}
+
+class _TextPrompt extends StatefulWidget {
+  const _TextPrompt({
+    required this.title,
+    required this.message,
+    required this.initial,
+    required this.placeholder,
+    required this.action,
+    required this.maxLength,
+    required this.destructive,
+  });
+
+  final String title;
+  final String? message;
+  final String initial;
+  final String? placeholder;
+  final String action;
+  final int? maxLength;
+  final PromptDestructive? destructive;
+
+  @override
+  State<_TextPrompt> createState() => _TextPromptState();
+}
+
+class _TextPromptState extends State<_TextPrompt> {
+  late final _controller = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.initial.length,
+    );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _done() => Navigator.of(context).pop(_controller.text);
+
+  void _destroy() {
+    Navigator.of(context).pop();
+    widget.destructive!.onPressed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final limit = widget.maxLength == null
+        ? const <TextInputFormatter>[]
+        : [LengthLimitingTextInputFormatter(widget.maxLength)];
+    if (isApple(context)) {
+      return CupertinoAlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          children: [
+            if (widget.message != null) ...[
+              Text(widget.message!),
+              const SizedBox(height: 12),
+            ],
+            CupertinoTextField(
+              controller: _controller,
+              autofocus: true,
+              placeholder: widget.placeholder,
+              clearButtonMode: OverlayVisibilityMode.editing,
+              textInputAction: TextInputAction.done,
+              inputFormatters: limit,
+              onSubmitted: (_) => _done(),
+            ),
+          ],
+        ),
+        // Two actions side by side; with a third, iOS stacks them and
+        // Cancel goes last.
+        actions: widget.destructive == null
+            ? [
+                CupertinoDialogAction(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                CupertinoDialogAction(
+                  isDefaultAction: true,
+                  onPressed: _done,
+                  child: Text(widget.action),
+                ),
+              ]
+            : [
+                CupertinoDialogAction(
+                  isDefaultAction: true,
+                  onPressed: _done,
+                  child: Text(widget.action),
+                ),
+                CupertinoDialogAction(
+                  isDestructiveAction: true,
+                  onPressed: _destroy,
+                  child: Text(widget.destructive!.label),
+                ),
+                CupertinoDialogAction(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+              ],
+      );
+    }
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        inputFormatters: limit,
+        decoration: InputDecoration(
+          hintText: widget.placeholder,
+          helperText: widget.message,
+          helperMaxLines: 3,
+        ),
+        onSubmitted: (_) => _done(),
+      ),
+      actions: [
+        if (widget.destructive != null)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: _destroy,
+            child: Text(widget.destructive!.label),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(onPressed: _done, child: Text(widget.action)),
+      ],
+    );
+  }
 }
 
 /// One action in [showActionSheet].

@@ -25,6 +25,12 @@ Design 3 and Android's accessibility guidance on Android
   starts at hop 5 …" (`VerdictCard`).
 - **Icon buttons have names** (Share, Refresh, About, pivots such as "Look up
   ns1.example.net"); on iOS the name sits on the button node itself.
+- **Lists you reorder** (Edit favourites) offer Move up / Move down / to
+  the start / to the end on each row instead of a drag. Each row stays one
+  element: on iOS that means no second button in it (the red minus is
+  visual only; the name dialog has Remove), because Flutter does not merge
+  a row's own custom actions with the list's and would leave the moves on
+  an unlabelled parent — docs/sharing.md § Favourites.
 - The iOS Back button shows the previous screen's title (HopLens, History,
   Tools), as iOS apps do.
 

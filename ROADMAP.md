@@ -32,6 +32,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.22 ✅ | History: the network each run was on (Wi-Fi or mobile data, provider AS) and runs of one network at a time; error messages without stack traces after the anyhow update — [docs/sharing.md](docs/sharing.md) |
 | v0.23 ✅ | Shared reports name the network of the run (text, image, JSON, History detail), noted when the run starts — [docs/sharing.md](docs/sharing.md) |
 | v0.24 ✅ | History: compare two runs of the same target side by side — path hop by hop, loss, latency, throughput; changes marked only past ordinary jitter — [docs/sharing.md](docs/sharing.md) |
+| v0.25 ✅ | Favourites: name them, drag to reorder, remove — in Edit favourites (also for screen readers: Move up / Move down) — [docs/sharing.md](docs/sharing.md) |
 
 ## Backlog
 
@@ -81,8 +82,6 @@ Play review if left undone. UX items come from the
 
 **UX (from the review)**
 
-- [ ] Favourites: rename and reorder (§4, §5.3) —
-      [docs/sharing.md](docs/sharing.md)
 - [ ] Share a comparison of two runs (text and image, like a report) —
       [docs/sharing.md](docs/sharing.md)
 

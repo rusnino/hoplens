@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 14 December 2026 (updated for v0.23)_
+_Effective: 14 December 2026 (updated for v0.25)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -26,9 +26,9 @@ system clears.
 In its own settings on your phone, HopLens also stores:
 
 - the last 10 targets you opened (host names, IP addresses or AS numbers)
-  and the ones you starred as favourites, shown on Overview. Swipe one away
-  to remove it, or long-press › Clear all recent targets; deleting the app
-  removes them too;
+  and the ones you starred as favourites, in your order and with any name
+  you gave them, shown on Overview. Swipe one away to remove it, or
+  long-press › Clear all recent targets; deleting the app removes them too;
 - which DNS server Lookup asks (Public, This network or Custom) and the
   address you typed for Custom;
 - whether Path monitor draws its graphs on one scale or one per hop;

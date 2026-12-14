@@ -119,3 +119,29 @@ a wide table scrolling sideways), with Share and Run again.
   marked excluded from backup (`hoplens/files` channel, `AppDelegate.swift`).
 - Swipe to delete one, Clear history for all; the privacy policy says what
   is kept.
+
+## Favourites
+
+Targets starred with ☆ stay under the search field on Overview, in the
+user's order (`app/lib/home/saved_targets.dart`).
+
+- **Name.** A favourite may carry a name ("Club router" for 192.168.1.1),
+  shown in place of the address, with the address under it. Tap a row in
+  Edit favourites, or long-press it on Overview › Name… / Rename…. An empty
+  name shows the address again; names are cut at 40 characters and dropped
+  when the target is unstarred. Opening a favourite always uses its
+  address; reports and History show the address, never the name.
+- **Order.** **Edit** in the Favourites header (or long-press › Edit
+  favourites) opens the editor (`favourites_screen.dart`): drag a row by its
+  handle; changes apply at once. A newly starred target goes last.
+- **Remove.** Swipe on Overview, the remove button in the editor (the red
+  minus on iOS), or Remove from favourites in the name dialog.
+- **Screen readers.** Each row in the editor is one element — its name and
+  address, double-tap to rename, and Move up / Move down / to the start /
+  to the end from the list. On iOS the red minus is left out of VoiceOver so
+  the row stays whole; the name dialog's Remove covers it. "Edit" is read as
+  "Edit favourites".
+- **Storage.** App settings on the phone: the list in `favouriteTargets`,
+  the names as one JSON object in `favouriteNames` (unreadable names are
+  dropped, the favourites kept). Excluded from Android backup like the rest
+  of the settings.
