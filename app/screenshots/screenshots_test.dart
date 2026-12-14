@@ -24,7 +24,7 @@ import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/history/history_store.dart';
-import 'package:hoplens/history/run_network.dart';
+import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
@@ -419,6 +419,11 @@ class _ReportShotState extends State<_ReportShot> {
                     intervalSec: 1,
                     appVersion: widget.engine.appVersion,
                     time: DateTime(2026, 12, 13, 15, 10, 5),
+                    network: const RunNetwork(
+                      kind: 'Wi-Fi',
+                      asn: 64511,
+                      asName: 'EXAMPLE-ISP',
+                    ),
                   ),
                 ),
               ),

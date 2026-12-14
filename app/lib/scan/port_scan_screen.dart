@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../history/history_store.dart';
 import '../net/local_network.dart';
+import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
@@ -45,7 +46,7 @@ class PortScanScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _PortScanScreenState extends State<PortScanScreen> {
+class _PortScanScreenState extends State<PortScanScreen> with RecordsNetwork {
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -72,6 +73,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
   }
 
   Future<void> _start() async {
+    noteNetwork(widget.engine);
     FocusScope.of(context).unfocus();
     final run = ++_run;
     await _sub?.cancel();
@@ -172,6 +174,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
       title: 'Port scan',
       target: _host.text.trim(),
       appVersion: widget.engine.appVersion,
+      network: runNetwork,
       summary: _status,
       facts: [
         if (_target != null) ('Address', _target!),

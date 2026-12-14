@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 14 December 2026 (updated for v0.22)_
+_Effective: 14 December 2026 (updated for v0.23)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -67,7 +67,9 @@ Search; a scan never starts by itself.
 hands the result — as text, an image or a JSON file — to the app or person
 you pick in your phone's share sheet, and to no one else. A shared result
 contains what the screen shows: addresses, names and timings, including
-your public and local IP addresses where the tool shows them.
+your public and local IP addresses where the tool shows them, and the
+network it ran on (Wi-Fi or mobile data, and your provider's AS number and
+name).
 
 ## Permissions
 

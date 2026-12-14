@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../history/history_store.dart';
 import '../net/local_network.dart';
+import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
 import '../share/report.dart';
@@ -34,7 +35,7 @@ class LanScanScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _LanScanScreenState extends State<LanScanScreen> {
+class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
   List<LanNetwork>? _networks;
   int _selected = 0;
   _Phase _phase = _Phase.idle;
@@ -80,6 +81,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
   }
 
   Future<void> _start() async {
+    noteNetwork(widget.engine);
     final net = _network;
     if (net == null) return;
     final run = ++_run;
@@ -188,6 +190,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
       title: 'LAN scan',
       target: net?.cidr ?? '',
       appVersion: widget.engine.appVersion,
+      network: runNetwork,
       summary: _status,
       facts: [
         if (net != null) ('Network', '${net.cidr} on ${net.interface_}'),

@@ -30,6 +30,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.20 ✅ | Path monitor: Pause and Resume keep the session, New session starts over; one time axis under the hops; shared or per-hop latency scale; lost rounds as ×, quiet for rate-limited and silent hops — [docs/monitor.md](docs/monitor.md) |
 | v0.21 ✅ | Ping: the probe log folds under the chart ("Show log (48)"), summary and chart on one screen; folded, it still says why probes fail — [docs/ux/figures.md](docs/ux/figures.md) |
 | v0.22 ✅ | History: the network each run was on (Wi-Fi or mobile data, provider AS) and runs of one network at a time; error messages without stack traces after the anyhow update — [docs/sharing.md](docs/sharing.md) |
+| v0.23 ✅ | Shared reports name the network of the run (text, image, JSON, History detail), noted when the run starts — [docs/sharing.md](docs/sharing.md) |
 
 ## Backlog
 
@@ -82,8 +83,6 @@ Play review if left undone. UX items come from the
 - [ ] History: compare two runs of the same target (path, loss, latency
       side by side); rename and reorder favourites (§4, §5.3) —
       [docs/sharing.md](docs/sharing.md)
-- [ ] Shared reports: include the network the run was on (kind, provider
-      AS), as History already keeps it — [docs/sharing.md](docs/sharing.md)
 
 **Features**
 

@@ -243,8 +243,6 @@ class HistoryDetail extends StatelessWidget {
         onPressed: () => _repeat(context),
       ),
       children: [
-        if (entry.network != null)
-          StatusLine(text: 'On ${entry.network!.long}'),
         if (report == null)
           const Text('This result could not be read.')
         else

@@ -17,7 +17,7 @@ import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/history_store.dart';
-import 'package:hoplens/history/run_network.dart';
+import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/explain.dart';
@@ -193,7 +193,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.22.1'), findsOneWidget);
+    expect(find.text('Version 0.23.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -843,13 +843,18 @@ void main() {
 
     await tester.tap(find.text('Ping · example.com'));
     await tester.pumpAndSettle();
-    expect(find.text('On Wi-Fi · AS64511 EXAMPLE-IX'), findsOneWidget);
-    // The report as it was, with its facts.
+    // The report as it was, with its facts, led by the network.
+    expect(find.text('Network'), findsOneWidget);
+    expect(find.text('Wi-Fi · AS64511 EXAMPLE-IX'), findsOneWidget);
     expect(find.text('93.184.215.14'), findsOneWidget);
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.22.1 · Ping · example.com'),
+      startsWith('HopLens 0.23.0 · Ping · example.com'),
+    );
+    expect(
+      shared.texts.single,
+      contains(RegExp(r'\nNetwork +Wi-Fi · AS64511 EXAMPLE-IX\n')),
     );
 
     await tester.tap(find.text('Run again'));
@@ -911,6 +916,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ping · club.example'), findsOneWidget);
     expect(find.text('Ping · old.example'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('a shared report names the network of the run', (tester) async {
+    await openTool(tester, 'Ping');
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['network'], {
+      'kind': 'Wi-Fi',
+      'asn': 64511,
+      'as_name': 'EXAMPLE-IX',
+    });
+    // History has the same network, noted when the run started.
+    expect(
+      HistoryStore.instance.entries.single.network?.provider,
+      'EXAMPLE-IX',
+    );
   }, variant: both);
 
   test('run network: kind, provider, VPN, cached lookup', () async {
@@ -1019,7 +1046,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.22.1 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.23.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1491,7 +1518,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.22.1 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.23.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../history/history_store.dart';
 import '../net/local_network.dart';
+import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../net/path_verdict.dart';
 import '../share/hops.dart';
@@ -59,7 +60,8 @@ class TracerouteScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _TracerouteScreenState extends State<TracerouteScreen> {
+class _TracerouteScreenState extends State<TracerouteScreen>
+    with RecordsNetwork {
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -113,6 +115,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
       : _hops.isNotEmpty && _hops.last.isFinal;
 
   Future<void> _start() async {
+    noteNetwork(widget.engine);
     FocusScope.of(context).unfocus();
     final run = ++_run;
     final mode = _mode;
@@ -276,6 +279,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
         title: 'Traceroute',
         target: _host.text.trim(),
         appVersion: widget.engine.appVersion,
+        network: runNetwork,
         summary: '$_status · all paths',
         facts: facts,
         table: ReportTable(
@@ -372,6 +376,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
       title: 'Traceroute',
       target: _host.text.trim(),
       appVersion: widget.engine.appVersion,
+      network: runNetwork,
       summary: verdict == null ? _status : '$_status · ${verdict.headline}',
       facts: facts,
       table: ReportTable(

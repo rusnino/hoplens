@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 
+import '../net/run_network.dart';
+
 /// One column of a [ReportTable].
 class ReportColumn {
   const ReportColumn(this.label, {this.numeric = false, this.wide = false});
@@ -39,6 +41,7 @@ class Report {
     this.chart,
     this.imageRows = 40,
     this.summary,
+    this.network,
     DateTime? time,
   }) : time = time ?? clock.now();
 
@@ -78,9 +81,28 @@ class Report {
       json: (m['json'] as Map?)?.cast<String, Object?>() ?? const {},
       imageRows: m['image_rows'] as int? ?? 40,
       summary: m['summary'] as String?,
+      network: RunNetwork.fromJson(m['network']),
       chart: chart,
     );
   }
+
+  /// The same report with [n] as its network.
+  Report withNetwork(RunNetwork? n) => Report(
+    tool: tool,
+    title: title,
+    target: target,
+    appVersion: appVersion,
+    facts: facts,
+    table: table,
+    imageTable: imageTable,
+    notes: notes,
+    json: json,
+    chart: chart,
+    imageRows: imageRows,
+    summary: summary,
+    network: n,
+    time: time,
+  );
 
   /// "ping", "traceroute"…: file names and the JSON `tool` field.
   final String tool;
@@ -116,6 +138,16 @@ class Report {
   /// One line for the history list: "0.0% loss · 14.8 ms".
   final String? summary;
 
+  /// The network the run was on, when known: the first fact, and
+  /// `network` in JSON — a provider asks which line it was.
+  final RunNetwork? network;
+
+  /// [facts], led by the network.
+  List<(String, String)> get shownFacts => [
+    if (network != null) ('Network', network!.long),
+    ...facts,
+  ];
+
   String get heading => 'HopLens $appVersion · $title · $target';
 
   /// "hoplens-ping-1.1.1.1-20261213-151005.png"
@@ -142,6 +174,7 @@ class Report {
     final out = StringBuffer()
       ..writeln(heading)
       ..writeln(timeText(time));
+    final facts = shownFacts;
     if (facts.isNotEmpty) {
       out.writeln();
       final width = facts.map((f) => f.$1.length).fold(0, _max);
@@ -203,6 +236,7 @@ class Report {
       'notes': notes,
       'image_rows': imageRows,
       'json': json,
+      'network': ?network?.toJson(),
     };
   }
 
@@ -212,6 +246,7 @@ class Report {
     'tool': tool,
     'target': target,
     'time': isoTime(time),
+    'network': ?network?.toJson(),
     ...json,
   });
 }

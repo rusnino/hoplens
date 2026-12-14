@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart';
 
-import '../net/net_engine.dart';
-import '../net/network_verdict.dart';
+import 'net_engine.dart';
+import 'network_verdict.dart';
 
-/// The network a run was on, kept with its History entry: what the phone
+/// The network a run was on, in its report and History entry: what the phone
 /// was connected through and whose network that was (the AS of the public
 /// address). No SSID — reading it needs location permission.
 class RunNetwork {
@@ -145,5 +146,21 @@ class RunNetworkProbe {
       _last = found;
     }
     return found;
+  }
+}
+
+/// Notes the network when a run starts, for its report and History entry:
+/// call [noteNetwork] in the start method, pass [runNetwork] to the report.
+mixin RecordsNetwork<T extends StatefulWidget> on State<T> {
+  /// The network of the current run, once known.
+  RunNetwork? runNetwork;
+  int _netRun = 0;
+
+  void noteNetwork(NetEngine engine) {
+    final run = ++_netRun;
+    runNetwork = null;
+    RunNetworkProbe.instance.current(engine).then((n) {
+      if (mounted && run == _netRun) runNetwork = n;
+    }, onError: (Object _) {});
   }
 }

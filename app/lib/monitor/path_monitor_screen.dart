@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../history/history_store.dart';
 import '../net/local_network.dart';
+import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../net/path_verdict.dart';
 import '../share/hops.dart';
@@ -51,7 +52,7 @@ class PathMonitorScreen extends StatefulWidget {
 }
 
 class _PathMonitorScreenState extends State<PathMonitorScreen>
-    with KeepsScreenOn {
+    with KeepsScreenOn, RecordsNetwork {
   static const _intervals = [1, 2, 5];
 
   late final TextEditingController _host = TextEditingController(
@@ -164,6 +165,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
 
   /// A new session: the last one is kept in History, then forgotten.
   Future<void> _start() async {
+    noteNetwork(widget.engine);
     FocusManager.instance.primaryFocus?.unfocus();
     _save();
     final run = ++_run;
@@ -293,6 +295,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
     sessionJson: _session?.exportJson(),
     appVersion: widget.engine.appVersion,
     time: _startedAt,
+    network: runNetwork,
   );
 
   @override
@@ -877,6 +880,7 @@ Report monitorReport({
   String? sessionJson,
   required String appVersion,
   DateTime? time,
+  RunNetwork? network,
 }) {
   final hops = snap.hops;
   final targetHop = hops.where((h) => h.ttl == snap.targetTtl).firstOrNull;
@@ -887,6 +891,7 @@ Report monitorReport({
     title: 'Path monitor',
     target: host,
     appVersion: appVersion,
+    network: network,
     time: time,
     summary: judged
         ? '${verdict.headline} · ${snap.rounds} rounds'

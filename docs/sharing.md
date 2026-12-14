@@ -8,9 +8,9 @@ format, then opens the system share sheet:
 
 | Format | What it is | Built by |
 |---|---|---|
-| Text | Heading, time with UTC offset, facts, a table aligned like mtr's report (numbers right-aligned), notes | `Report.text()` |
+| Text | Heading, time with UTC offset, facts (the network first), a table aligned like mtr's report (numbers right-aligned), notes | `Report.text()` |
 | Image | A light PNG card, 600 points wide at 2× (1200 px), in the platform's typeface; ping adds its latency chart, tables stack a hop's address, name and AS in one cell; at most 40 rows | `ReportView`, `renderReportPng` |
-| JSON file | `app`, `version`, `tool`, `target`, `time` (ISO 8601 with offset), then the tool's own fields; milliseconds as numbers | `Report.jsonText()` |
+| JSON file | `app`, `version`, `tool`, `target`, `time` (ISO 8601 with offset), `network` (`kind`, `vpn`, `asn`, `as_name`, when known), then the tool's own fields; milliseconds as numbers | `Report.jsonText()` |
 
 Code: `app/lib/share/` — `report.dart` (the model and the text / JSON
 forms), `report_image.dart` (off-screen rendering: a `RenderView` and
@@ -69,16 +69,20 @@ them by day; a result opens as its report (the same view as the image, with
 a wide table scrolling sideways), with Share and Run again.
 
 - **Network.** Each result notes the network it ran on (`RunNetwork` in
-  `app/lib/history/run_network.dart`): the kind of the active interface
+  `app/lib/net/run_network.dart`): the kind of the active interface
   (Wi-Fi, Mobile data, Ethernet — the same names as Network info; "via
   VPN" when a tunnel has an address too) and the AS of the public address,
-  from the same lookup as Overview. The entry is saved at once and the
-  network added when known; the lookup is cached for 10 minutes per local
-  address, so a monitor's pauses or a series of pings ask once. No SSID: it
-  needs location permission on both platforms. Rows show "Wi-Fi ·
-  KAZTELECOM-AS"; the detail the AS number and full name. With runs on two
-  or more networks, History offers **Show runs on one network**. Results
-  saved before v0.22 have no network. Shared reports do not include it yet.
+  from the same lookup as Overview. Each tool notes it when its run starts
+  (`RecordsNetwork` mixin), so the report and History agree even if the
+  phone changes networks before you share; a run saved before the lookup
+  answered gets the network added to its entry when known. The lookup is
+  cached for 10 minutes per local address, so a monitor's pauses or a
+  series of pings ask once. No SSID: it needs location permission on both
+  platforms. Rows show "Wi-Fi · KAZTELECOM-AS"; reports (text, image, JSON
+  `network` object, History detail) lead with "Network: Wi-Fi · AS9198
+  KAZTELECOM-AS, KZ" — the line a provider's support asks about. With runs
+  on two or more networks, History offers **Show runs on one network**.
+  Results saved before v0.22 have no network.
 
 - Storage: one JSON file per result (`Report.toStored()`: facts, tables,
   notes, the JSON fields, a summary line) in the app's support folder under

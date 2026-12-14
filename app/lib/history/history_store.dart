@@ -8,11 +8,12 @@ import 'package:flutter/foundation.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/report_image.dart';
-import 'run_network.dart';
+import '../net/run_network.dart';
 
 /// Keeps a finished run in the history; a full disk only loses the entry.
-/// With [engine], the network it ran on is added once it is known (a
-/// lookup can take a few seconds; the entry is there at once).
+/// The network is the report's, noted when the run started; without it and
+/// with [engine], it is looked up and added once known (a lookup can take a
+/// few seconds; the entry is there at once).
 void saveToHistory(Report report, {NetEngine? engine}) {
   final String id;
   try {
@@ -21,7 +22,7 @@ void saveToHistory(Report report, {NetEngine? engine}) {
     debugPrint('history: not saved: $e');
     return;
   }
-  if (engine == null) return;
+  if (engine == null || report.network != null) return;
   unawaited(
     RunNetworkProbe.instance.current(engine).then((network) {
       if (network != null) HistoryStore.instance.attachNetwork(id, network);
@@ -126,7 +127,8 @@ class HistoryStore extends ChangeNotifier {
     final id =
         '${t.millisecondsSinceEpoch}-${report.tool}-'
         '${report.target.replaceAll(RegExp(r'[^A-Za-z0-9.-]+'), '-')}';
-    network ??= entries.where((e) => e.id == id).firstOrNull?.network;
+    network ??=
+        report.network ?? entries.where((e) => e.id == id).firstOrNull?.network;
     final stored = {...report.toStored(), 'network': ?network?.toJson()};
     _write(id, stored);
     final entry = HistoryEntry(

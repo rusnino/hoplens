@@ -55,7 +55,7 @@ class ReportView extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text('${report.title} · ${report.target}', style: text.titleLarge),
-            if (report.facts.isNotEmpty) ...[
+            if (report.shownFacts.isNotEmpty) ...[
               const SizedBox(height: 10),
               Table(
                 columnWidths: const {
@@ -63,7 +63,7 @@ class ReportView extends StatelessWidget {
                   1: FlexColumnWidth(),
                 },
                 children: [
-                  for (final (label, value) in report.facts)
+                  for (final (label, value) in report.shownFacts)
                     TableRow(
                       children: [
                         Padding(

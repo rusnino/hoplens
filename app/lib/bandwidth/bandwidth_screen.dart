@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
+import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../history/history_store.dart';
 import '../share/report.dart';
@@ -45,7 +46,8 @@ class BandwidthScreen extends StatefulWidget {
   State<BandwidthScreen> createState() => _BandwidthScreenState();
 }
 
-class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
+class _BandwidthScreenState extends State<BandwidthScreen>
+    with KeepsScreenOn, RecordsNetwork {
   late final _server = TextEditingController(text: widget.initialServer);
   final _bitrate = TextEditingController(text: '100');
   final _psk = TextEditingController();
@@ -150,6 +152,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
   }
 
   Future<void> _start() async {
+    noteNetwork(widget.engine);
     FocusManager.instance.primaryFocus?.unfocus();
     final kind = _kind;
     var server = _server.text;
@@ -227,6 +230,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
       title: 'Bandwidth',
       target: _server.text.trim(),
       appVersion: widget.engine.appVersion,
+      network: runNetwork,
       summary:
           '${speeds.isEmpty ? _mbps(r.mbps) : speeds.join(' · ')} · '
           '$protocol $direction',
