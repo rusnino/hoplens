@@ -29,6 +29,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Gradle's downloads from a cache: Maven Central answers shared
+          # runner IPs with 429 Too Many Requests now and then.
+          cache: gradle
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -79,6 +82,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # Gradle's downloads from a cache: Maven Central answers shared
+          # runner IPs with 429 Too Many Requests now and then.
+          cache: gradle
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}

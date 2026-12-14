@@ -52,8 +52,10 @@ comparator and reports the file as failed even when every test passed. Each
 device job stops after 40 minutes: a run where the emulator or simulator
 never starts the app would otherwise hang for six hours. Known infrastructure
 failures — Maven Central answering 429 while Gradle resolves plugins, a
-simulator that builds the app but never starts it — clear on a re-run of
-the failed job.
+simulator that builds the app but never starts it, a macOS job that no
+runner picks up ("not acquired … capacity constraints") — clear on a re-run
+of the failed job. The Android jobs keep Gradle's downloads in the
+`setup-java` Gradle cache, so a warm run asks Maven Central for little.
 
 **Bandwidth against real servers.** With `HOPLENS_BW_HOST` set, the device
 tests also run the iperf3 client (TCP download, UDP upload at 20 Mbit/s)
