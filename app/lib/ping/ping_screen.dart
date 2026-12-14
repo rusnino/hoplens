@@ -77,7 +77,9 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
   @override
   void dispose() {
     // Leaving the screen ends the run: keep what it measured.
-    if (_running && _results.isNotEmpty) saveToHistory(_report());
+    if (_running && _results.isNotEmpty) {
+      saveToHistory(_report(), engine: widget.engine);
+    }
     _timer?.cancel();
     _background.dispose();
     _host.dispose();
@@ -123,7 +125,7 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
   void _stop() {
     _timer?.cancel();
     keepScreenOn(false);
-    if (_results.isNotEmpty) saveToHistory(_report());
+    if (_results.isNotEmpty) saveToHistory(_report(), engine: widget.engine);
     setState(() => _timer = null);
   }
 

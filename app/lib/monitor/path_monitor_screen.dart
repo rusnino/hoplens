@@ -159,7 +159,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
   /// Keeps the session in History; saving it again replaces the entry.
   void _save() {
     if (_session == null || (_snap?.rounds ?? 0) == 0) return;
-    saveToHistory(_report());
+    saveToHistory(_report(), engine: widget.engine);
   }
 
   /// A new session: the last one is kept in History, then forgotten.

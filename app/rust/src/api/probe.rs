@@ -18,6 +18,7 @@ use crate::stream::errors_to_stream;
 
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
+    crate::errors::keep_backtraces_out_of_errors();
     flutter_rust_bridge::setup_default_user_utils();
 }
 

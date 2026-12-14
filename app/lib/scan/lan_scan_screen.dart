@@ -121,7 +121,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
           onDone: () {
             if (mounted && run == _run && _phase == _Phase.running) {
               setState(() => _phase = _Phase.done);
-              saveToHistory(_report());
+              saveToHistory(_report(), engine: widget.engine);
             }
           },
         );
@@ -132,7 +132,7 @@ class _LanScanScreenState extends State<LanScanScreen> {
     _sub?.cancel();
     _sub = null;
     setState(() => _phase = _Phase.stopped);
-    if (_hosts.isNotEmpty) saveToHistory(_report());
+    if (_hosts.isNotEmpty) saveToHistory(_report(), engine: widget.engine);
   }
 
   void _select(int i) {

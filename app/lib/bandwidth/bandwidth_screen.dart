@@ -319,7 +319,7 @@ class _BandwidthScreenState extends State<BandwidthScreen> with KeepsScreenOn {
   void _finish() {
     if (!mounted) return;
     keepScreenOn(false);
-    if (_result != null) saveToHistory(_report());
+    if (_result != null) saveToHistory(_report(), engine: widget.engine);
     _run?.dispose();
     setState(() {
       _run = null;

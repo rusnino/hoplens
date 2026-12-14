@@ -166,7 +166,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
       }
       if (mounted && run == _run) {
         setState(() => _phase = _Phase.done);
-        saveToHistory(_report());
+        saveToHistory(_report(), engine: widget.engine);
       }
     } catch (e) {
       if (!mounted || run != _run) return;
@@ -180,7 +180,7 @@ class _TracerouteScreenState extends State<TracerouteScreen> {
   void _stop() {
     _run++;
     setState(() => _phase = _Phase.stopped);
-    if (_length > 0) saveToHistory(_report());
+    if (_length > 0) saveToHistory(_report(), engine: widget.engine);
   }
 
   /// Switching mode traces again in the new mode, unless nothing ran yet.

@@ -24,6 +24,7 @@ import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/history/history_store.dart';
+import 'package:hoplens/history/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
@@ -446,6 +447,13 @@ void _sampleHistory(FakeNetEngine engine) {
     time: time,
     summary: summary,
   );
+  // Documentation AS numbers (RFC 5398) for a home and a mobile network.
+  const home = RunNetwork(kind: 'Wi-Fi', asn: 64511, asName: 'EXAMPLE-ISP');
+  const mobile = RunNetwork(
+    kind: 'Mobile data',
+    asn: 64512,
+    asName: 'EXAMPLE-MOBILE',
+  );
   store
     ..save(
       entry(
@@ -455,6 +463,7 @@ void _sampleHistory(FakeNetEngine engine) {
         DateTime(2026, 12, 7, 19, 12),
         '12 devices on 192.168.1.0/24',
       ),
+      network: home,
     )
     ..save(
       entry(
@@ -464,6 +473,7 @@ void _sampleHistory(FakeNetEngine engine) {
         DateTime(2026, 12, 7, 19, 20),
         '4 open · 96 closed',
       ),
+      network: home,
     )
     ..save(
       entry(
@@ -473,6 +483,7 @@ void _sampleHistory(FakeNetEngine engine) {
         DateTime(2026, 12, 8, 9, 41),
         '93.184.215.14 reached in 7 hops · No loss to the target, 23 ms.',
       ),
+      network: mobile,
     )
     ..save(
       entry(
@@ -482,6 +493,7 @@ void _sampleHistory(FakeNetEngine engine) {
         DateTime(2026, 12, 8, 9, 44),
         '0.0% loss · avg 14.8 ms · 60 probes',
       ),
+      network: mobile,
     )
     ..save(
       entry(
@@ -491,6 +503,7 @@ void _sampleHistory(FakeNetEngine engine) {
         DateTime(2026, 12, 8, 20, 58),
         '↓ 856 Mbit/s · TCP download',
       ),
+      network: home,
     )
     ..save(
       monitorReport(
@@ -502,5 +515,6 @@ void _sampleHistory(FakeNetEngine engine) {
         appVersion: engine.appVersion,
         time: DateTime(2026, 12, 8, 21, 4),
       ),
+      network: home,
     );
 }

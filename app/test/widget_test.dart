@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
+import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +17,7 @@ import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/history_store.dart';
+import 'package:hoplens/history/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/explain.dart';
@@ -36,7 +38,8 @@ import 'package:hoplens/net/net_engine.dart'
         NetInterface,
         ProbeKind,
         ProbeResult,
-        PublicIp;
+        PublicIp,
+        errorText;
 
 import 'fake_net_engine.dart';
 import 'fake_sharer.dart';
@@ -174,6 +177,7 @@ void main() {
     SavedTargets.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
+    RunNetworkProbe.instance.reset();
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -189,7 +193,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.21.0'), findsOneWidget);
+    expect(find.text('Version 0.22.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -385,6 +389,23 @@ void main() {
     expect(find.text('203.0.113.77'), findsWidgets);
     expect(SavedTargets.instance.recent.first, '203.0.113.77');
   }, variant: both);
+
+  test('error text: no wrapper, no backtrace', () {
+    expect(
+      errorText(_Text('AnyhowException(ping 192.0.2.1)')),
+      'ping 192.0.2.1',
+    );
+    expect(
+      errorText(
+        _Text(
+          'AnyhowException(ping 192.0.2.1\n\nCaused by:\n    no route\n\n'
+          'Stack backtrace:\n   0: anyhow::error::<impl>\n)',
+        ),
+      ),
+      'ping 192.0.2.1\n\nCaused by:\n    no route',
+    );
+    expect(errorText(Exception('plain')), 'Exception: plain');
+  });
 
   test('figures: one precision rule, units, nice axis tops', () {
     expect(formatFigure(null), '—');
@@ -817,15 +838,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ping · example.com'), findsOneWidget);
     expect(find.textContaining('0.0% loss · avg'), findsOneWidget);
+    // The network it ran on: Wi-Fi, and whose network the public address is.
+    expect(find.textContaining(' · Wi-Fi · EXAMPLE-IX · '), findsOneWidget);
 
     await tester.tap(find.text('Ping · example.com'));
     await tester.pumpAndSettle();
+    expect(find.text('On Wi-Fi · AS64511 EXAMPLE-IX'), findsOneWidget);
     // The report as it was, with its facts.
     expect(find.text('93.184.215.14'), findsOneWidget);
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.21.0 · Ping · example.com'),
+      startsWith('HopLens 0.22.0 · Ping · example.com'),
     );
 
     await tester.tap(find.text('Run again'));
@@ -838,6 +862,85 @@ void main() {
     await tester.pumpAndSettle();
     expect(HistoryStore.instance.entries.length, 2);
   }, variant: both);
+
+  testWidgets('history: show the runs of one network', (tester) async {
+    Report run(String target, int minute) => Report(
+      tool: 'ping',
+      title: 'Ping',
+      target: target,
+      appVersion: '1.0.0',
+      time: clock.now().subtract(Duration(minutes: minute)),
+      summary: '0.0% loss',
+    );
+    final store = HistoryStore.instance;
+    store.save(
+      run('club.example', 3),
+      network: const RunNetwork(
+        kind: 'Wi-Fi',
+        asn: 9198,
+        asName: 'KAZTELECOM-AS, KZ',
+      ),
+    );
+    store.save(
+      run('home.example', 2),
+      network: const RunNetwork(
+        kind: 'Mobile data',
+        asn: 21299,
+        asName: 'KAR-TEL-AS, KZ',
+      ),
+    );
+    store.save(run('old.example', 1)); // saved before networks were kept
+    await pumpApp(tester, FakeNetEngine());
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Wi-Fi · KAZTELECOM-AS'), findsOneWidget);
+    expect(find.textContaining('Mobile data · KAR-TEL-AS'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('action:Show runs on one network')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mobile data · KAR-TEL-AS'));
+    await tester.pumpAndSettle();
+    expect(find.text('Runs on Mobile data · KAR-TEL-AS'), findsOneWidget);
+    expect(find.text('Ping · home.example'), findsOneWidget);
+    expect(find.text('Ping · club.example'), findsNothing);
+    expect(find.text('Ping · old.example'), findsNothing);
+
+    await tester.tap(find.text('Show all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ping · club.example'), findsOneWidget);
+    expect(find.text('Ping · old.example'), findsOneWidget);
+  }, variant: both);
+
+  test('run network: kind, provider, VPN, cached lookup', () async {
+    final probe = RunNetworkProbe.instance..reset();
+    final engine = FakeNetEngine();
+    final n = (await probe.current(engine))!;
+    // Wi-Fi wins over mobile data, which phones keep up on Wi-Fi.
+    expect(n.kind, 'Wi-Fi');
+    expect(n.vpn, isFalse);
+    expect(n.short, 'Wi-Fi · EXAMPLE-IX');
+    expect(n.long, 'Wi-Fi · AS64511 EXAMPLE-IX');
+    expect(RunNetwork.fromJson(n.toJson())!.long, n.long);
+
+    // The same network within 10 minutes: no new lookup (it would fail).
+    engine
+      ..noIpv4 = true
+      ..noIpv6 = true;
+    expect((await probe.current(engine))!.provider, 'EXAMPLE-IX');
+
+    // Offline: the kind alone, and nothing cached.
+    probe.reset();
+    final offline = (await probe.current(engine))!;
+    expect(offline.short, 'Wi-Fi');
+    expect(offline.asn, isNull);
+    expect(RunNetwork.fromJson({'kind': 1}), isNull);
+    expect(
+      const RunNetwork(kind: 'Mobile data', vpn: true, asn: 9009).short,
+      'Mobile data via VPN · AS9009',
+    );
+  });
 
   testWidgets('history: swipe deletes one, Clear deletes all', (tester) async {
     for (final host in ['a.example', 'b.example']) {
@@ -916,7 +1019,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.21.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.22.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1388,7 +1491,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.21.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.22.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
@@ -1805,5 +1908,25 @@ void main() {
     store.delete(newest.id);
     store.open(dir);
     expect(store.entries.length, HistoryStore.limit - 1);
+
+    // The network is added after the save, kept in the file and the index,
+    // and kept when the same session is saved again.
+    final id = store.entries.first.id;
+    store.attachNetwork(id, const RunNetwork(kind: 'Wi-Fi', asn: 9198));
+    store.open(dir);
+    expect(store.entries.first.network?.short, 'Wi-Fi · AS9198');
+    File('${dir.path}/index.json').deleteSync(); // rebuilt from the files
+    store.open(dir);
+    expect(store.entries.firstWhere((e) => e.id == id).network?.kind, 'Wi-Fi');
   });
+}
+
+/// An error that prints as [text].
+class _Text {
+  const _Text(this.text);
+
+  final String text;
+
+  @override
+  String toString() => text;
 }

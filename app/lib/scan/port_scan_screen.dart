@@ -118,7 +118,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
             onDone: () {
               if (mounted && run == _run && _phase == _Phase.running) {
                 setState(() => _phase = _Phase.done);
-                saveToHistory(_report());
+                saveToHistory(_report(), engine: widget.engine);
               }
             },
           );
@@ -140,7 +140,7 @@ class _PortScanScreenState extends State<PortScanScreen> {
     _sub?.cancel();
     _sub = null;
     setState(() => _phase = _Phase.stopped);
-    if (_last != null) saveToHistory(_report());
+    if (_last != null) saveToHistory(_report(), engine: widget.engine);
   }
 
   String get _status {

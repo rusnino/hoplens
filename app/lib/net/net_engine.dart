@@ -384,8 +384,12 @@ Future<probe.TraceHop> probeFirstHop(
 
 /// Text of an error thrown across the bridge, without the wrapper.
 String errorText(Object e) {
-  final s = e.toString();
-  return s.startsWith('AnyhowException(') ? s.substring(16, s.length - 1) : s;
+  var s = e.toString();
+  if (s.startsWith('AnyhowException(')) s = s.substring(16, s.length - 1);
+  // The bridge keeps backtraces out (app/rust/src/errors.rs); should one
+  // slip through, the user still sees only the message.
+  final trace = s.indexOf('\n\nStack backtrace:');
+  return trace < 0 ? s : s.substring(0, trace);
 }
 
 /// Addresses our resolver can use: no link-local (they need a scope).

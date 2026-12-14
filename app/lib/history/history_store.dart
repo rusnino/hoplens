@@ -1,18 +1,32 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
+import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/report_image.dart';
+import 'run_network.dart';
 
 /// Keeps a finished run in the history; a full disk only loses the entry.
-void saveToHistory(Report report) {
+/// With [engine], the network it ran on is added once it is known (a
+/// lookup can take a few seconds; the entry is there at once).
+void saveToHistory(Report report, {NetEngine? engine}) {
+  final String id;
   try {
-    HistoryStore.instance.save(report);
+    id = HistoryStore.instance.save(report);
   } on Object catch (e) {
     debugPrint('history: not saved: $e');
+    return;
   }
+  if (engine == null) return;
+  unawaited(
+    RunNetworkProbe.instance.current(engine).then((network) {
+      if (network != null) HistoryStore.instance.attachNetwork(id, network);
+    }, onError: (Object e) => debugPrint('history: no network: $e')),
+  );
 }
 
 /// One saved result in the list: enough to show the row without reading
@@ -25,6 +39,7 @@ class HistoryEntry {
     required this.target,
     required this.time,
     this.summary,
+    this.network,
   });
 
   /// The file name without ".json".
@@ -35,6 +50,19 @@ class HistoryEntry {
   final DateTime time;
   final String? summary;
 
+  /// The network the run was on; older entries have none.
+  final RunNetwork? network;
+
+  HistoryEntry withNetwork(RunNetwork? n) => HistoryEntry(
+    id: id,
+    tool: tool,
+    title: title,
+    target: target,
+    time: time,
+    summary: summary,
+    network: n,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'tool': tool,
@@ -42,6 +70,7 @@ class HistoryEntry {
     'target': target,
     'time': isoTime(time),
     'summary': summary,
+    'network': ?network?.toJson(),
   };
 
   static HistoryEntry fromJson(String id, Map<String, Object?> m) =>
@@ -52,6 +81,7 @@ class HistoryEntry {
         target: m['target'] as String,
         time: DateTime.parse(m['time'] as String).toLocal(),
         summary: m['summary'] as String?,
+        network: RunNetwork.fromJson(m['network']),
       );
 }
 
@@ -88,19 +118,17 @@ class HistoryStore extends ChangeNotifier {
 
   List<HistoryEntry> get entries => _entries ??= _load();
 
-  /// Saves [report]; the oldest results beyond [limit] go.
-  void save(Report report) {
-    final stored = report.toStored();
+  /// Saves [report] and returns its id; the oldest results beyond [limit]
+  /// go. Saving a report with the same time, tool and target again (a
+  /// paused monitor session) replaces it and keeps its network.
+  String save(Report report, {RunNetwork? network}) {
     final t = report.time;
     final id =
         '${t.millisecondsSinceEpoch}-${report.tool}-'
         '${report.target.replaceAll(RegExp(r'[^A-Za-z0-9.-]+'), '-')}';
-    final dir = _dir;
-    if (dir == null) {
-      _memory[id] = stored;
-    } else {
-      File('${dir.path}/$id.json').writeAsStringSync(jsonEncode(stored));
-    }
+    network ??= entries.where((e) => e.id == id).firstOrNull?.network;
+    final stored = {...report.toStored(), 'network': ?network?.toJson()};
+    _write(id, stored);
     final entry = HistoryEntry(
       id: id,
       tool: report.tool,
@@ -108,6 +136,7 @@ class HistoryStore extends ChangeNotifier {
       target: report.target,
       time: report.time,
       summary: report.summary,
+      network: network,
     );
     final list = [entry, ...entries.where((e) => e.id != id)];
     for (final old in list.skip(limit)) {
@@ -116,6 +145,27 @@ class HistoryStore extends ChangeNotifier {
     _entries = list.take(limit).toList();
     _writeIndex();
     notifyListeners();
+    return id;
+  }
+
+  /// Adds the network to a saved result, if it is still there.
+  void attachNetwork(String id, RunNetwork network) {
+    final i = entries.indexWhere((e) => e.id == id);
+    if (i < 0) return;
+    final stored = _dir == null ? _memory[id] : _readFile(id);
+    if (stored != null) _write(id, {...stored, 'network': network.toJson()});
+    _entries = [...entries]..[i] = entries[i].withNetwork(network);
+    _writeIndex();
+    notifyListeners();
+  }
+
+  void _write(String id, Map<String, Object?> stored) {
+    final dir = _dir;
+    if (dir == null) {
+      _memory[id] = stored;
+    } else {
+      File('${dir.path}/$id.json').writeAsStringSync(jsonEncode(stored));
+    }
   }
 
   Report? read(String id) {

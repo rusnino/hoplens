@@ -11,19 +11,59 @@ import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
 import 'history_store.dart';
 
-/// Finished runs, newest first, grouped by day: open one to see it again,
-/// share it or run it again.
-class HistoryScreen extends StatelessWidget {
+/// Finished runs, newest first, grouped by day, each with the network it
+/// ran on: open one to see it again, share it or run it again; show only
+/// one network's runs.
+class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key, required this.engine});
 
   final NetEngine engine;
+
+  @override
+  State<HistoryScreen> createState() => _HistoryScreenState();
+}
+
+class _HistoryScreenState extends State<HistoryScreen> {
+  /// Only runs on this network (`RunNetwork.short`), or all.
+  String? _network;
+
+  NetEngine get engine => widget.engine;
+
+  void _pickNetwork(BuildContext context, List<String> networks) =>
+      showActionSheet(
+        context,
+        title: 'Show runs on',
+        actions: [
+          SheetAction(
+            label: 'All networks',
+            onPressed: () => setState(() => _network = null),
+          ),
+          for (final n in networks)
+            SheetAction(
+              label: n,
+              onPressed: () => setState(() => _network = n),
+            ),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: HistoryStore.instance,
     builder: (context, _) {
       final store = HistoryStore.instance;
-      final entries = store.entries;
+      final all = store.entries;
+      final networks = {
+        for (final e in all)
+          if (e.network != null) e.network!.short,
+      }.toList();
+      // A filter for a network whose runs are all gone shows everything.
+      final network = networks.contains(_network) ? _network : null;
+      final entries = network == null
+          ? all
+          : [
+              for (final e in all)
+                if (e.network?.short == network) e,
+            ];
       final days = <String, List<HistoryEntry>>{};
       for (final e in entries) {
         days.putIfAbsent(_day(e.time), () => []).add(e);
@@ -31,15 +71,32 @@ class HistoryScreen extends StatelessWidget {
       return AdaptivePage(
         title: 'History',
         actions: [
+          if (networks.length > 1)
+            AdaptiveAction(
+              label: 'Show runs on one network',
+              icon: Icons.filter_list,
+              cupertinoIcon: CupertinoIcons.line_horizontal_3_decrease_circle,
+              onPressed: () => _pickNetwork(context, networks),
+            ),
           AdaptiveAction(
             label: 'Clear history',
             icon: Icons.delete_sweep_outlined,
             cupertinoIcon: CupertinoIcons.trash,
-            onPressed: entries.isEmpty ? null : () => _clear(context),
+            onPressed: all.isEmpty ? null : () => _clear(context),
           ),
         ],
         children: [
-          if (entries.isEmpty)
+          if (network != null)
+            Row(
+              children: [
+                Expanded(child: StatusLine(text: 'Runs on $network')),
+                AdaptiveTextButton(
+                  label: 'Show all',
+                  onPressed: () => setState(() => _network = null),
+                ),
+              ],
+            ),
+          if (all.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: Text(
@@ -96,7 +153,9 @@ class HistoryScreen extends StatelessWidget {
       child: AdaptiveTile(
         icon: _icon(e.tool),
         title: '${e.title} · ${e.target}',
-        subtitle: [_time(e.time), ?e.summary].join(' · '),
+        // The network before the summary: one line, and the network is
+        // what tells two evenings apart (the detail has the full summary).
+        subtitle: [_time(e.time), ?e.network?.short, ?e.summary].join(' · '),
         onTap: () => pushPage(
           context,
           title: e.title,
@@ -184,6 +243,8 @@ class HistoryDetail extends StatelessWidget {
         onPressed: () => _repeat(context),
       ),
       children: [
+        if (entry.network != null)
+          StatusLine(text: 'On ${entry.network!.long}'),
         if (report == null)
           const Text('This result could not be read.')
         else

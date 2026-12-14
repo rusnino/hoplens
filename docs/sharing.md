@@ -68,6 +68,18 @@ and when a bandwidth test ends. The History tab lists
 them by day; a result opens as its report (the same view as the image, with
 a wide table scrolling sideways), with Share and Run again.
 
+- **Network.** Each result notes the network it ran on (`RunNetwork` in
+  `app/lib/history/run_network.dart`): the kind of the active interface
+  (Wi-Fi, Mobile data, Ethernet — the same names as Network info; "via
+  VPN" when a tunnel has an address too) and the AS of the public address,
+  from the same lookup as Overview. The entry is saved at once and the
+  network added when known; the lookup is cached for 10 minutes per local
+  address, so a monitor's pauses or a series of pings ask once. No SSID: it
+  needs location permission on both platforms. Rows show "Wi-Fi ·
+  KAZTELECOM-AS"; the detail the AS number and full name. With runs on two
+  or more networks, History offers **Show runs on one network**. Results
+  saved before v0.22 have no network. Shared reports do not include it yet.
+
 - Storage: one JSON file per result (`Report.toStored()`: facts, tables,
   notes, the JSON fields, a summary line) in the app's support folder under
   `history/`, plus `index.json` for the list; the last 200. Charts are not

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Scrollable, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/history/history_store.dart';
+import 'package:hoplens/history/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,6 +128,7 @@ void main() {
     SavedTargets.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
+    RunNetworkProbe.instance.reset();
     SharedPreferences.setMockInitialValues({
       'localNetworkExplained': true,
       'scanNoticeAccepted': true,

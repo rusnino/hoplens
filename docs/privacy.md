@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 14 December 2026 (updated for v0.20)_
+_Effective: 14 December 2026 (updated for v0.22)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -14,9 +14,12 @@ HopLens keeps the **results of finished runs** — pings, traceroutes, path
 monitor sessions, scans and bandwidth tests — in a History on your phone:
 one file per result in the app's own folder, the last 200, so you can open,
 share or repeat them. Each holds what the screen showed: targets, addresses,
-host names, AS numbers and timings. Swipe one away in History to delete it,
-or use Clear history; deleting the app removes them too. Lookups and network
-info are not kept. When you share a result as an image or a JSON file, the
+host names, AS numbers and timings, and the **network it ran on**: the kind
+of connection (Wi-Fi, mobile data, Ethernet; whether a VPN was up) and the
+provider of your public address as its AS number and registry name (for
+example "AS9198 KAZTELECOM-AS"). Not your public IP address, and not the
+Wi-Fi name. Swipe one away in History to delete it, or use Clear history;
+deleting the app removes them too. Lookups and network info are not kept. When you share a result as an image or a JSON file, the
 file is written to the app's temporary folder for the share sheet, which the
 system clears.
 
@@ -55,7 +58,7 @@ and handles it under its own privacy policy:
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
 | Bandwidth test | The xfr or iperf3 server you enter or pick receives test traffic (TCP, UDP or QUIC) from your address. An iperf3 server also receives the app's name and version and the test's own figures (bytes, loss), as the iperf3 protocol exchanges results. With an xfr pre-shared key, the key is used to authenticate. |
 | Public iperf3 servers | Run by their providers (the app names the provider of each server), who handle test traffic under their own policies. The list is part of the app, taken from the Public iPerf3 Serverlist (iperf3serverlist.net); the app does not download it, and HopLens does not provide or contact any server of its own. **Find the nearest** sends one ping (ICMP Echo Request) to each listed server, and resolves their names with your device's resolver, only when you tap it. |
-| Network info | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. Probes are also sent toward 1.1.1.1 (2606:4700:4700::1111 on IPv6-only networks) with a TTL of 1 and 2, which reach only your first router and the one after it (your provider's), to judge NAT. |
+| Network info, and saving a result to History | Google (ns1.google.com) or Cisco OpenDNS (resolver1.opendns.com) receive a DNS query from which they see your public IP address; Cloudflare / Google DNS and Team Cymru receive that address to look up its ASN. For History this happens at most every 10 minutes on the same network. Probes are also sent toward 1.1.1.1 (2606:4700:4700::1111 on IPv6-only networks) with a TTL of 1 and 2, which reach only your first router and the one after it (your provider's), to judge NAT. |
 
 These requests are made only when you open a tool or press Start / Scan /
 Search; a scan never starts by itself.
