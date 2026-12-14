@@ -141,9 +141,9 @@ Play review if left undone. UX items come from the
 **Platform and tooling**
 
 - [ ] iOS: build the Rust bridge via Swift Package Manager instead of
-      CocoaPods (Flutter warns the CocoaPods path will become an error) —
-      plan and the decision it needs (prebuilt XCFramework now, or wait for
-      cargokit / flutter_rust_bridge): [docs/ios-swiftpm.md](docs/ios-swiftpm.md)
+      CocoaPods — decided to wait for cargokit / flutter_rust_bridge to
+      support it (checked at each dependency update); the prebuilt
+      XCFramework plan stays ready: [docs/ios-swiftpm.md](docs/ios-swiftpm.md)
 - [ ] Report upstream: rcgen 0.14.12 breaks xfr's QUIC certificate (pinned
       to 0.14.10) — [docs/bandwidth.md](docs/bandwidth.md)
 - [x] Device tests: Flutter `integration_test` with the real Rust core on

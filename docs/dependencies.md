@@ -89,6 +89,10 @@ and no stored data.
 3. Licences screen data: `python3 app/tool/rust_licenses.py` (CI fails
    without it).
 4. flutter_rust_bridge moved: `cd app && flutter_rust_bridge_codegen generate`.
+   Check its release notes and cargokit's for **Swift Package Manager**
+   support: the iOS bridge waits for it ([ios-swiftpm.md](ios-swiftpm.md));
+   also note whether Flutter's "do not support Swift Package Manager"
+   warning in the iOS build log has turned into an error.
 5. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
    hmac, sha2): update [store/encryption.md](store/encryption.md). A new
    algorithm or protocol may need an updated ANSSI declaration.

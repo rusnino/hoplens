@@ -1,7 +1,9 @@
 # iOS: the Rust bridge and Swift Package Manager
 
-Status: **plan, waiting for a decision** (December 2026). Nothing here is
-built yet; iOS builds still link the Rust bridge through CocoaPods.
+Status: **decided — option B, wait for upstream** (15 December 2026). iOS
+builds keep linking the Rust bridge through CocoaPods; the warning stays.
+Option A below is kept as the plan for when upstream support lands or
+Flutter turns the fallback into an error.
 
 ## Where things stand
 
@@ -63,13 +65,16 @@ changes for the daily workflow; the warning stays. Watch the
 flutter_rust_bridge and cargokit releases in the monthly dependency
 update (docs/dependencies.md).
 
-## To decide
+## Decision
 
-- A now (with the extra build step on the Mac), or B until upstream moves
-  or Flutter forces it.
-- With A: is a local build script fine, or should a prebuilt XCFramework be
-  committed (no step on the Mac, but a binary in git that must match the
-  Rust code)?
+B (Ruslan, 15 December 2026): no extra build step on the Mac for now.
+Revisit when:
 
-When A is chosen, it goes on a branch with a pull request first, so the
-iOS workflow can prove it on macOS runners before main depends on it.
+- cargokit or flutter_rust_bridge ship SwiftPM support — checked at each
+  monthly dependency update (docs/dependencies.md, step 4);
+- a Flutter release makes the CocoaPods fallback an error, or the iOS
+  build log's warning changes — then A (or upstream's route) becomes
+  urgent.
+
+A migration goes on a branch with a pull request first, so the iOS
+workflow can prove it on macOS runners before main depends on it.
