@@ -119,7 +119,6 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: app
-          # --no-dds: the Android 35 emulator often fails to start the Dart
-          # Development Service ("Failed to start Dart Development Service"),
-          # which the tests do not need.
-          script: flutter test integration_test -d emulator-5554 --no-dds --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=10.0.2.2
+          # Keep DDS: with --no-dds flutter_tools cannot listen for the
+          # integration_test golden comparator and reports the file as failed.
+          script: flutter test integration_test -d emulator-5554 --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=10.0.2.2
