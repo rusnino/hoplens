@@ -150,18 +150,59 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
 
   /// The newest probes, newest first, with the stretches in the background
   /// between them.
-  List<Widget> _list() {
+  /// The probe log is folded by default: the summary and the chart say the
+  /// same, and the list would push them off screen.
+  bool _showLog = false;
+
+  static const _logRows = 30;
+
+  /// Under the chart: "Show log (48)", background stretches and, while
+  /// folded, the last answer that was not a reply (it says why probes fail).
+  List<Widget> _log(BuildContext context) {
+    if (_results.isEmpty) return const [];
     final first = _received - _results.length + 1; // number of _results[0]
+    final odd = _results
+        .where(
+          (r) =>
+              r.kind == ProbeKind.unreachable ||
+              r.kind == ProbeKind.timeExceeded,
+        )
+        .lastOrNull;
+    final toggle = Align(
+      alignment: Alignment.centerLeft,
+      child: AdaptiveTextButton(
+        label: _showLog ? 'Hide log' : 'Show log ($_received)',
+        onPressed: () => setState(() => _showLog = !_showLog),
+      ),
+    );
+    if (!_showLog) {
+      return [
+        toggle,
+        if (odd != null) _ProbeTile(result: odd, last: true),
+        for (final a in _away.reversed.take(3)) _AwayTile(a),
+      ];
+    }
     return [
+      toggle,
       for (
         var i = _results.length - 1;
-        i >= 0 && i >= _results.length - 30;
+        i >= 0 && i >= _results.length - _logRows;
         i--
       ) ...[
         for (final a in _away.where((a) => awayMark(a) == first + i))
           _AwayTile(a),
         _ProbeTile(result: _results[i]),
       ],
+      if (_received > _logRows)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            'The last $_logRows of $_received probes; Share has them all.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
     ];
   }
 
@@ -366,8 +407,8 @@ class _PingScreenState extends State<PingScreen> with KeepsScreenOn {
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        ..._list(),
+        const SizedBox(height: 4),
+        ..._log(context),
       ],
     );
   }
@@ -461,9 +502,12 @@ class _SummaryCard extends StatelessWidget {
 }
 
 class _ProbeTile extends StatelessWidget {
-  const _ProbeTile({required this.result});
+  const _ProbeTile({required this.result, this.last = false});
 
   final ProbeResult result;
+
+  /// Shown alone under the folded log: "Last: unreachable from …".
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
@@ -491,7 +535,7 @@ class _ProbeTile extends StatelessWidget {
       dense: true,
       visualDensity: VisualDensity.compact,
       leading: Icon(icon, size: 18, color: color),
-      title: Text(text, style: TextStyle(color: color)),
+      title: Text(last ? 'Last: $text' : text, style: TextStyle(color: color)),
       trailing: Text('#${r.seq}'),
     );
   }

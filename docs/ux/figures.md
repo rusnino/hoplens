@@ -30,6 +30,11 @@ provider, not a glance.
   only signal.
 - Ping puts Avg, Loss, Jitter and p95 on the top row, larger; Min, Max,
   StdDev and Sent under them. Two columns at large text.
+- Ping's probe log is folded under the chart as **Show log (48)**, so the
+  summary and the chart fit one screen. Folded, it still shows the last
+  answer that was not a reply ("Last: unreachable from 192.168.1.1 (code
+  13)" — why every probe fails) and background stretches. Unfolded, the
+  newest 30 probes; Share carries them all.
 
 ## Charts
 

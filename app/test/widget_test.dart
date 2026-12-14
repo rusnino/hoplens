@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/net/network_verdict.dart';
 import 'package:hoplens/net/figures.dart';
+import 'package:hoplens/ping/ping_screen.dart';
 import 'package:hoplens/net/target_kind.dart';
 import 'package:hoplens/ui/chart_axis.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
@@ -27,7 +28,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:hoplens/net/net_engine.dart'
-    show BwProtocol, BwServer, DnsRecord, IfAddress, NetInterface, PublicIp;
+    show
+        BwProtocol,
+        BwServer,
+        DnsRecord,
+        IfAddress,
+        NetInterface,
+        ProbeKind,
+        ProbeResult,
+        PublicIp;
 
 import 'fake_net_engine.dart';
 import 'fake_sharer.dart';
@@ -180,7 +189,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.20.0'), findsOneWidget);
+    expect(find.text('Version 0.21.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -720,13 +729,62 @@ void main() {
 
     expect(find.text('Pinging 93.184.215.14'), findsOneWidget);
     expect(find.text('Stop'), findsOneWidget);
+    expect(figure('20%'), findsOneWidget); // 1 of 5 lost
+
+    // The probe log is folded under the chart.
+    expect(find.textContaining('reply from'), findsNothing);
+    await tester.tap(find.text('Show log (5)'));
+    await tester.pump();
     expect(find.textContaining('reply from 93.184.215.14'), findsWidgets);
     expect(find.text('timeout'), findsOneWidget); // seq 4 is lost
-    expect(figure('20%'), findsOneWidget); // 1 of 5 lost
+    await tester.tap(find.text('Hide log'));
+    await tester.pump();
+    expect(find.textContaining('reply from'), findsNothing);
 
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
     expect(find.text('Start'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('folded ping log: why probes fail, and only the last 30', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      HopLensApp(
+        engine: FakeNetEngine(),
+        home: PingScreen(
+          engine: FakeNetEngine(),
+          initialHost: '10.9.9.9',
+          initialResults: [
+            for (var seq = 1; seq <= 40; seq++)
+              ProbeResult(
+                seq: seq,
+                kind: ProbeKind.unreachable,
+                from: '192.168.1.1',
+                icmpCode: 13,
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Folded: the last odd answer says why everything is lost.
+    expect(
+      find.text('Last: unreachable from 192.168.1.1 (code 13)'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Show log (40)'));
+    await tester.pump();
+    await scrollTo(
+      tester,
+      find.text('The last 30 of 40 probes; Share has them all.'),
+    );
+    expect(find.text('#11'), findsOneWidget); // the 30th newest
+    expect(find.text('#10'), findsNothing);
   }, variant: both);
 
   testWidgets('an unknown host is explained, with what to try', (tester) async {
@@ -767,7 +825,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.20.0 · Ping · example.com'),
+      startsWith('HopLens 0.21.0 · Ping · example.com'),
     );
 
     await tester.tap(find.text('Run again'));
@@ -858,7 +916,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.20.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.21.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1330,7 +1388,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.20.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.21.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
