@@ -143,7 +143,7 @@ pub(crate) fn open_socket(v6: bool, ttl: Option<u32>) -> io::Result<Socket> {
         if v6 {
             socket.set_unicast_hops_v6(ttl)?;
         } else {
-            socket.set_ttl(ttl)?;
+            socket.set_ttl_v4(ttl)?;
         }
     }
     #[cfg(any(target_os = "linux", target_os = "android"))]

@@ -64,6 +64,9 @@ jobs:
   device:
     name: Device tests (iOS simulator)
     runs-on: macos-latest
+    # A simulator that builds the app but never starts it hangs until the
+    # 6-hour default; a normal run takes about 15 minutes.
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: app
@@ -115,4 +118,6 @@ jobs:
           echo "::error::bandwidth servers did not start"
           cat "$RUNNER_TEMP/xfr.log"
           exit 1
-      - run: flutter test integration_test -d "$SIMULATOR" --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=127.0.0.1
+      # --no-dds, as on Android: the tests do not use the Dart Development
+      # Service, and starting it is where runs get stuck.
+      - run: flutter test integration_test -d "$SIMULATOR" --no-dds --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=127.0.0.1
