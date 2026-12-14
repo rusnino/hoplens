@@ -157,6 +157,10 @@ Play review if left undone. UX items come from the
       `macos-latest` in December 2026; move to iOS 27 when the runner image
       has it (until then iOS 27 is covered on a phone) —
       [docs/testing.md](docs/testing.md)
+- [ ] Netns CI flake: IPv6 multipath test sometimes loses one path's
+      probes at hop 2; try distinct flow ids per address family in the
+      tests, and check whether a failed ping-socket `bind` changes a
+      flow's path in the app too — [docs/testing.md](docs/testing.md)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 - [x] CI check that 64-bit native libraries stay 16 KB-aligned (Play
