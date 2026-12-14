@@ -5,10 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../bandwidth/bandwidth_screen.dart';
 import '../net/net_engine.dart';
 import '../scan/lan_scan_screen.dart';
+import '../share/report.dart';
 import '../share/report_image.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
+import 'compare.dart';
+import 'compare_screen.dart';
 import 'history_store.dart';
 
 /// Finished runs, newest first, grouped by day, each with the network it
@@ -218,14 +221,67 @@ class HistoryDetail extends StatelessWidget {
   final NetEngine engine;
   final HistoryEntry entry;
 
+  /// Other runs of the same tool and target, newest first.
+  List<HistoryEntry> _others() => [
+    for (final e in HistoryStore.instance.entries)
+      if (e.id != entry.id && e.tool == entry.tool && e.target == entry.target)
+        e,
+  ];
+
+  void _compare(BuildContext context, Report report) {
+    final others = _others();
+    if (others.isEmpty) return;
+    void open(HistoryEntry other) {
+      final r = HistoryStore.instance.read(other.id);
+      if (r == null) return;
+      final otherFirst = other.time.isBefore(entry.time);
+      pushPage<void>(
+        context,
+        title: 'Compare',
+        builder: (_) => CompareScreen(
+          earlier: otherFirst ? r : report,
+          later: otherFirst ? report : r,
+        ),
+      );
+    }
+
+    if (others.length == 1) return open(others.single);
+    showActionSheet(
+      context,
+      title: 'Compare with',
+      actions: [
+        for (final o in others.take(12))
+          SheetAction(
+            label: [
+              _shortTime(o.time),
+              ?o.network?.short,
+              ?o.summary,
+            ].join(' · '),
+            onPressed: () => open(o),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = HistoryStore.instance.read(entry.id);
+    final comparable =
+        report != null &&
+        comparableTools.contains(entry.tool) &&
+        _others().isNotEmpty;
     return AdaptivePage(
       title: entry.title,
       actions: [
         if (report != null)
           shareAction(context, enabled: true, report: () => report),
+        if (comparable)
+          AdaptiveAction(
+            label: 'Compare with another run',
+            icon: Icons.compare_arrows,
+            cupertinoIcon: CupertinoIcons.arrow_right_arrow_left,
+            onPressed: () => _compare(context, report),
+          ),
         AdaptiveAction(
           label: 'Delete',
           icon: Icons.delete_outline,
@@ -332,3 +388,23 @@ String _day(DateTime t) {
 
 String _time(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// "8 Dec 09:44" for the list of runs to compare with.
+String _shortTime(DateTime t) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.day} ${months[t.month - 1]} ${two(t.hour)}:${two(t.minute)}';
+}

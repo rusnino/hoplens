@@ -16,6 +16,7 @@ import 'package:hoplens/ui/chart_axis.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
+import 'package:hoplens/history/compare.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
@@ -193,7 +194,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.23.0'), findsOneWidget);
+    expect(find.text('Version 0.24.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -850,7 +851,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.23.0 · Ping · example.com'),
+      startsWith('HopLens 0.24.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -938,6 +939,177 @@ void main() {
       HistoryStore.instance.entries.single.network?.provider,
       'EXAMPLE-IX',
     );
+  }, variant: both);
+
+  group('compare two runs', () {
+    Report run(String tool, Map<String, Object?> json, {int minute = 0}) =>
+        Report(
+          tool: tool,
+          title: tool,
+          target: 'example.com',
+          appVersion: '1.0.0',
+          time: DateTime(2026, 12, 14, 10, minute),
+          json: json,
+        );
+    Map<String, Object?> ping(double avg, double loss) => {
+      'address': '93.184.215.14',
+      'summary': {
+        'sent': 60,
+        'received': 60,
+        'loss_pct': loss,
+        'avg_ms': avg,
+        'min_ms': avg - 1,
+        'max_ms': avg + 5,
+        'jitter_ms': 1.2,
+        'p95_ms': avg + 3,
+      },
+    };
+    Map<String, Object?> trace(List<String?> hops, double avg) => {
+      'mode': 'single_path',
+      'hops': [
+        for (var i = 0; i < hops.length; i++)
+          {
+            'ttl': i + 1,
+            'loss_pct': hops[i] == null ? 100.0 : 0.0,
+            'avg_ms': hops[i] == null
+                ? null
+                : (i == hops.length - 1 ? avg : 5.0),
+            'responders': [
+              if (hops[i] != null) {'address': hops[i]},
+            ],
+          },
+      ],
+    };
+
+    test('ping: slower and more loss, beyond the noise', () {
+      final c = compareRuns(
+        run('ping', ping(12, 0)),
+        run('ping', ping(25, 3)),
+      )!;
+      expect(c.headline, 'Later run: More loss, slower.');
+      final rows = {for (final r in c.sections.first.rows) r.label: r};
+      expect(rows['Avg']!.change, Change.worse);
+      expect(rows['Avg']!.later, '25 ms');
+      expect(rows['Loss']!.change, Change.worse);
+      // 12 → 13 ms is jitter, not a change.
+      final same = compareRuns(
+        run('ping', ping(12, 0)),
+        run('ping', ping(13, 0.5)),
+      )!;
+      expect(same.headline, startsWith('No real change'));
+    });
+
+    test('traceroute: a new router, not a silent hop', () {
+      final c = compareRuns(
+        run(
+          'traceroute',
+          trace(['192.168.1.1', null, '198.51.100.17', '1.1.1.1'], 20),
+        ),
+        run(
+          'traceroute',
+          trace(['192.168.1.1', '10.20.0.1', '198.51.100.99', '1.1.1.1'], 21),
+        ),
+      )!;
+      expect(
+        c.headline,
+        'The path changed at hop 3; the target answers as before.',
+      );
+      final route = {for (final r in c.sections[1].rows) r.label: r.change};
+      expect(route['Hop 2'], Change.same); // was silent
+      expect(route['Hop 3'], Change.differs);
+      expect(route['Hop 4'], Change.same);
+    });
+
+    test('bandwidth, LAN and port scans', () {
+      final bw = compareRuns(
+        run('bandwidth', {
+          'server': 'xfr',
+          'protocol': 'tcp',
+          'direction': 'download',
+          'streams': 1,
+          'result': {'mbps': 400.0},
+        }),
+        run('bandwidth', {
+          'server': 'xfr',
+          'protocol': 'quic',
+          'direction': 'download',
+          'streams': 1,
+          'result': {'mbps': 900.0},
+        }),
+      )!;
+      expect(
+        bw.headline,
+        'The later test is faster. The tests differ in their settings.',
+      );
+      final lan = compareRuns(
+        run('lan', {
+          'hosts': [
+            {'address': '192.168.1.1', 'name': 'router'},
+            {'address': '192.168.1.9', 'hint': 'Printer'},
+          ],
+        }),
+        run('lan', {
+          'hosts': [
+            {'address': '192.168.1.1', 'name': 'router'},
+            {'address': '192.168.1.10', 'name': 'tv'},
+          ],
+        }),
+      )!;
+      expect(lan.headline, 'Devices: 1 new, 1 gone.');
+      expect(
+        [for (final r in lan.sections.last.rows) (r.label, r.change)],
+        [('192.168.1.9', Change.gone), ('192.168.1.10', Change.added)],
+      );
+      final ports = compareRuns(
+        run('ports', {
+          'open': [
+            {'port': 443, 'service': 'https'},
+          ],
+        }),
+        run('ports', {
+          'open': [
+            {'port': 443, 'service': 'https'},
+          ],
+        }),
+      )!;
+      expect(ports.headline, 'The same open ports.');
+      expect(compareRuns(run('ping', {}), run('lan', {})), isNull);
+    });
+  });
+
+  testWidgets('history: compare a run with an earlier one', (tester) async {
+    final semantics = tester.ensureSemantics();
+    Report ping(int minute, double avg) => Report(
+      tool: 'ping',
+      title: 'Ping',
+      target: 'example.com',
+      appVersion: '1.0.0',
+      time: clock.now().subtract(Duration(minutes: minute)),
+      summary: 'avg ${avg.toStringAsFixed(0)} ms',
+      json: {
+        'summary': {'sent': 10, 'loss_pct': 0.0, 'avg_ms': avg},
+      },
+    );
+    HistoryStore.instance
+      ..save(ping(30, 12))
+      ..save(ping(5, 40));
+    await pumpApp(tester, FakeNetEngine());
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('avg 40 ms'));
+    await tester.pumpAndSettle();
+    await tapAction(tester, 'Compare with another run');
+    await tester.pumpAndSettle();
+    // One other run: it opens straight away, the older one first.
+    expect(find.text('Later run: Slower.'), findsOneWidget);
+    expect(find.text('12 ms'), findsOneWidget);
+    expect(find.text('40 ms'), findsOneWidget);
+    // A row reads as one: label, both values, and what changed.
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Avg\n12 ms\n40 ms\nworse$')),
+      findsOneWidget,
+    );
+    semantics.dispose();
   }, variant: both);
 
   test('run network: kind, provider, VPN, cached lookup', () async {
@@ -1046,7 +1218,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.23.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.24.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1518,7 +1690,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.23.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.24.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 

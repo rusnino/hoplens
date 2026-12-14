@@ -5,10 +5,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Scrollable, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
+import 'package:hoplens/main.dart';
+import 'package:hoplens/share/report.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
@@ -123,6 +126,51 @@ Future<void> _checkGuidelines(WidgetTester tester) async {
   await expectLater(tester, meetsGuideline(textContrastGuideline));
 }
 
+/// Two traceroutes to compare: the path changed at hop 3, a hop went silent.
+Future<void> _openCompare(WidgetTester tester) async {
+  Report trace(int minute, List<String?> hops, double avg) => Report(
+    tool: 'traceroute',
+    title: 'Traceroute',
+    target: 'example.com',
+    appVersion: '1.0.0',
+    time: DateTime(2026, 12, 14, 10, minute),
+    network: const RunNetwork(kind: 'Wi-Fi', asn: 64511, asName: 'EXAMPLE'),
+    json: {
+      'hops': [
+        for (var i = 0; i < hops.length; i++)
+          {
+            'ttl': i + 1,
+            'loss_pct': hops[i] == null ? 100.0 : 0.0,
+            'avg_ms': i == hops.length - 1 ? avg : 4.0,
+            'responders': [
+              if (hops[i] != null) {'address': hops[i]},
+            ],
+          },
+      ],
+    },
+  );
+  await tester.pumpWidget(
+    HopLensApp(
+      engine: FakeNetEngine(),
+      home: CompareScreen(
+        earlier: trace(0, [
+          '192.168.1.1',
+          '10.20.0.1',
+          '198.51.100.17',
+          '93.184.215.14',
+        ], 18),
+        later: trace(30, [
+          '192.168.1.1',
+          null,
+          '198.51.100.99',
+          '93.184.215.14',
+        ], 31),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() {
     SavedTargets.instance.reset();
@@ -151,6 +199,13 @@ void main() {
         await _scrollAll(tester);
       }, variant: both);
     }
+
+    testWidgets('Compare two runs', (tester) async {
+      await _openCompare(tester);
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await _scrollAll(tester);
+    }, variant: both);
 
     testWidgets('Overview, History and the target screen', (tester) async {
       await pumpApp(tester, FakeNetEngine());
@@ -196,6 +251,29 @@ void main() {
       semantics.dispose();
     }, variant: both);
   });
+
+  testWidgets('Compare two runs: labels and contrast', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openCompare(tester);
+    await _checkGuidelines(tester);
+    // Every changed row says what changed in words.
+    await tester.scrollUntilVisible(
+      find.text('Hop 3'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Hop 3\n198\.51\.100\.17\n198\.51\.100\.99\nchanged$'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Avg\n18 ms\n31 ms\nworse$')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  }, variant: both);
 
   testWidgets('History, a saved result and About', (tester) async {
     final semantics = tester.ensureSemantics();

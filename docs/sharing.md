@@ -84,6 +84,33 @@ a wide table scrolling sideways), with Share and Run again.
   on two or more networks, History offers **Show runs on one network**.
   Results saved before v0.22 have no network.
 
+- **Compare.** A result opens **Compare with another run** when History
+  holds another run of the same tool and target (ping, traceroute, Path
+  monitor, bandwidth, LAN scan, port scan). With one other run it opens
+  straight away; with more, a sheet lists them (time · network · summary).
+  The older run is always the left column, "Earlier", the newer "Later";
+  each heading shows its time and network, since a different network is
+  often the whole answer. The comparison is rebuilt from the stored JSON
+  (`app/lib/history/compare.dart`, screen `compare_screen.dart`):
+  - Ping: avg, loss, jitter, p95, min, max, sent. Traceroute and monitor:
+    the target's avg, loss and hop count, then the route hop by hop. LAN
+    scan: devices new and gone. Port scan: ports opened and closed.
+    Bandwidth: the result, then the test settings (server, protocol,
+    direction, streams), flagged when they differ — two tests with other
+    settings are not like for like.
+  - A change is marked only past ordinary jitter: loss by 1 point or more,
+    latency by 2 ms and 20 % or more, throughput by 10 % or more. The
+    later value is bold with an icon — up/down in green or red for better
+    or worse, amber arrows for "changed" — and screen readers hear
+    "better", "worse", "changed", "new" or "gone": colour is never the
+    only sign.
+  - A silent hop (`*`) in either run is not a path change; it only means
+    that router did not answer this time. The headline names the first hop
+    that really changed: "The path changed at hop 3; to the target:
+    slower." — or "No real change: within ordinary jitter."
+  - At 150 % text and above each row stacks: label, then "earlier → later".
+  - A comparison is not shared yet; share either run on its own.
+
 - Storage: one JSON file per result (`Report.toStored()`: facts, tables,
   notes, the JSON fields, a summary line) in the app's support folder under
   `history/`, plus `index.json` for the list; the last 200. Charts are not

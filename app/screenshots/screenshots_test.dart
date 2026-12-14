@@ -23,6 +23,7 @@ import 'package:hoplens/bandwidth/public_server_picker.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
@@ -289,6 +290,7 @@ void main() {
     ),
     // The image Share makes, here from a simulated monitor session.
     'report-image': (_ReportShot(engine), null),
+    'compare': (_compareShot(), null),
     'history': (
       null,
       (tester) async {
@@ -522,4 +524,54 @@ void _sampleHistory(FakeNetEngine engine) {
       ),
       network: home,
     );
+}
+
+/// Two traceroutes of one target a day apart: the path changed at hop 3 and
+/// the target got slower.
+CompareScreen _compareShot() {
+  Report trace(
+    DateTime time,
+    RunNetwork network,
+    List<String?> hops,
+    double avg,
+  ) => Report(
+    tool: 'traceroute',
+    title: 'Traceroute',
+    target: 'example.com',
+    appVersion: '1.0.0',
+    time: time,
+    network: network,
+    json: {
+      'hops': [
+        for (var i = 0; i < hops.length; i++)
+          {
+            'ttl': i + 1,
+            'loss_pct': hops[i] == null ? 100.0 : (i == 4 ? 2.5 : 0.0),
+            'avg_ms': i == hops.length - 1 ? avg : 1.3 + i * 3,
+            'responders': [
+              if (hops[i] != null) {'address': hops[i]},
+            ],
+          },
+      ],
+    },
+  );
+  const home = RunNetwork(kind: 'Wi-Fi', asn: 64511, asName: 'EXAMPLE-ISP');
+  return CompareScreen(
+    earlier: trace(DateTime(2026, 12, 7, 19, 30), home, [
+      '192.168.1.1',
+      '10.20.0.1',
+      '198.51.100.17',
+      '203.0.113.9',
+      '203.0.113.130',
+      '93.184.215.14',
+    ], 23.4),
+    later: trace(DateTime(2026, 12, 8, 21, 2), home, [
+      '192.168.1.1',
+      '10.20.0.1',
+      '198.51.100.41',
+      '203.0.113.77',
+      null,
+      '93.184.215.14',
+    ], 38.9),
+  );
 }

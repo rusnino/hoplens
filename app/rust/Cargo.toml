@@ -1,7 +1,7 @@
 [package]
 name = "hoplens_bridge"
 description = "flutter_rust_bridge bindings from the HopLens Flutter app to the Rust core"
-version = "0.23.0"
+version = "0.24.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 publish = false
