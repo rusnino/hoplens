@@ -50,8 +50,10 @@ Future<void> _run(WidgetTester tester, String tool) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(seconds: 1));
   }
-  final stop = find.text('Stop');
-  if (stop.evaluate().isNotEmpty) await tester.tap(stop.first);
+  for (final l in ['Stop', 'Pause']) {
+    final stop = find.text(l);
+    if (stop.evaluate().isNotEmpty) await tester.tap(stop.first);
+  }
   await tester.pump(const Duration(seconds: 3));
   await tester.pumpAndSettle();
 }
@@ -252,7 +254,7 @@ void main() {
       find.bySemanticsLabel(RegExp(r'^(Good|Warning|Problem|Note)\n')),
       findsWidgets,
     );
-    await tester.tap(find.text('Stop'));
+    await tester.tap(find.text('Pause'));
     await tester.pump(const Duration(seconds: 2));
     semantics.dispose();
   }, variant: both);

@@ -27,6 +27,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.17 ✅ | Network info: connection verdict (NAT, carrier-grade NAT, IPv6) and friendly interface names; Overview names what you type and opens "router" / "my IP" — [docs/lookup.md](docs/lookup.md) |
 | v0.18 ✅ | Accessibility: every screen at 200 % text on an iPhone SE, charts and verdicts read out by VoiceOver / TalkBack, named icon buttons, 48 dp targets and AA contrast on Android, tested on both UIs — [docs/accessibility.md](docs/accessibility.md) |
 | v0.19 ✅ | Figures and charts: one precision rule and units on every number, tabular digits, loss coloured by threshold, Y axis with round values on latency and throughput charts, lost probes as × marks — [docs/ux/figures.md](docs/ux/figures.md) |
+| v0.20 ✅ | Path monitor: Pause and Resume keep the session, New session starts over; one time axis under the hops; shared or per-hop latency scale; lost rounds as ×, quiet for rate-limited and silent hops — [docs/monitor.md](docs/monitor.md) |
 
 ## Backlog
 
@@ -82,7 +83,6 @@ Play review if left undone. UX items come from the
 - [ ] Ping: fold the probe log into "Log (48)" under the chart, so the
       summary and chart fill the screen (§5, Ping) —
       [docs/ux/figures.md](docs/ux/figures.md)
-- [ ] Monitor: pause vs new session, time axis, shared / per-hop scale
 
 **Features**
 

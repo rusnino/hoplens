@@ -241,6 +241,7 @@ void main() {
       PathMonitorScreen(
         engine: engine,
         initialSnapshot: FakeNetEngine.monitorSnapshot('1.1.1.1', 48),
+        initialTime: DateTime(2026, 12, 13, 15, 10, 5),
       ),
       null,
     ),

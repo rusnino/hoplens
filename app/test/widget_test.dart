@@ -180,7 +180,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.19.0'), findsOneWidget);
+    expect(find.text('Version 0.20.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -767,7 +767,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.19.0 · Ping · example.com'),
+      startsWith('HopLens 0.20.0 · Ping · example.com'),
     );
 
     await tester.tap(find.text('Run again'));
@@ -858,7 +858,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.19.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.20.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1330,15 +1330,91 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.19.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.20.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
-    await tester.tap(find.text('Stop'));
+    await tester.tap(find.text('Pause'));
     // The loop's wait for the next round ends.
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
+    expect(find.text('Resume'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('path monitor pauses, resumes and starts a new session', (
+    tester,
+  ) async {
+    Future<void> rounds(int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    Future<void> pause() async {
+      await tester.tap(find.text('Pause'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+    }
+
+    await openTool(tester, 'Path monitor');
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await rounds(2);
+    expect(find.textContaining('Round 3 · 7 hops'), findsOneWidget);
+
+    // Pause keeps the session; it is in History already.
+    await pause();
+    expect(find.textContaining('Paused · Round 3'), findsOneWidget);
+    expect(find.text('New session'), findsOneWidget);
+    expect(HistoryStore.instance.entries.single.summary, contains('3 rounds'));
+
+    // Resume continues the statistics, with a mark where it paused.
+    await tester.pump(const Duration(seconds: 30));
+    await tester.tap(find.text('Resume'));
+    await tester.pump();
+    await rounds(1);
+    expect(find.textContaining('Round 5 · 7 hops'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^Paused .*\(3\d s\)$')),
+      findsOneWidget,
+    );
+
+    // Pausing again updates the same History entry.
+    await pause();
+    expect(HistoryStore.instance.entries.single.summary, contains('5 rounds'));
+
+    // New session: counting starts over, the last one stays in History.
+    await tester.tap(find.text('New session'));
+    await tester.pump();
+    await rounds(1);
+    expect(find.textContaining('Round 2 · 7 hops'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^Paused ')), findsNothing);
+    await pause();
+    expect(HistoryStore.instance.entries, hasLength(2));
+
+    // Another host while paused: Start, not Resume.
+    await tester.enterText(field, '1.1.1.1');
+    await tester.pump();
+    expect(find.text('Resume'), findsNothing);
     expect(find.text('Start'), findsOneWidget);
+    expect(find.text('New session'), findsNothing);
+  }, variant: both);
+
+  testWidgets('path monitor: shared or per-hop scale, kept', (tester) async {
+    await openTool(tester, 'Path monitor');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Shared scale'), findsOneWidget);
+    await tester.tap(find.text('Scale per hop'));
+    await tester.pump();
+    await scrollTo(tester, find.textContaining('each hop on its own scale'));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('monitorScale'), 'perHop');
+    await tester.tap(find.text('Pause'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
   }, variant: both);
 
   testWidgets('path monitor keeps the screen on, marks the background', (
@@ -1359,7 +1435,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.text('Stop'));
+    await tester.tap(find.text('Pause'));
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(calls, [true, false]);

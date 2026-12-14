@@ -11,10 +11,36 @@ Continuous, PingPlotter-style monitoring of every hop toward a target
   the hop at which the target answered. If the target stops answering, the
   next round looks up to 30 hops again, in case the path got longer.
 - Each hop keeps loss, min/avg/max, jitter, p50/p95/p99 (`core/stats`) and a
-  300-round history; the screen draws the last 60 rounds on one shared
-  latency scale, lost rounds in red.
-- Rounds start every 1, 2 or 5 s (chosen on screen); a slow round just delays
-  the next one.
+  300-round history; the screen draws the last 60 rounds.
+- Rounds start every 1, 2 or 5 s (chosen on screen, also while running); a
+  slow round just delays the next one.
+
+## Pause, Resume, New session
+
+- **Pause** stops the rounds and keeps the session: its statistics, history
+  and route events. **Resume** continues it; the pause shows as a line
+  ("Paused 15:02–15:04 (2 min 5 s)") and a dashed mark in every sparkline,
+  like time in the background.
+- **New session** (under the status line while paused) starts counting
+  over. Typing another host while paused turns Resume into **Start**, which
+  is a new session too.
+- History: the session is saved when it pauses, when a new one starts and
+  when the screen closes. It keeps its start time as its History time, so a
+  later save of the same session replaces the entry instead of adding one.
+
+## Chart
+
+- Rows line up on one **time axis** under the hops: clock times of the
+  oldest, middle and newest round on the chart, from when each round
+  actually ended (rounds are uneven after a pause or an interval change).
+  Bars fill from the left; a hop first seen later starts later.
+- **Shared scale** (default) puts every hop on one latency scale, so hops
+  compare at a glance; **Scale per hop** gives each its own, so the jitter
+  of a 1–2 ms Wi-Fi hop shows. The top of each row's scale is on its right
+  ("50 ms"); the choice is kept in app settings.
+- A lost round is a red **×** under the bars; for a hop that only rate
+  limits or never answers it is a grey dash, so normal ICMP filtering does
+  not look like an outage.
 
 Routers rate-limit the ICMP errors they generate. A hop that shows loss while
 the hops after it do not is usually such a router, not a real problem —
@@ -64,7 +90,9 @@ Shared reports carry the verdict in their facts, notes and JSON
 
 ## JSON export (`hoplens-monitor/1`)
 
-The `{}` button copies the whole session to the clipboard:
+Share → JSON file carries the report's fields (hops, verdict, `background`
+and `paused` stretches) and, under `session`, the whole session as the Rust
+core exports it:
 
 ```json
 {

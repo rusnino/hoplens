@@ -45,8 +45,8 @@ the phone neither locks nor suspends them: `KeepAwake` in
 `app/lib/ui/keep_awake.dart`, a method channel `hoplens/screen` to
 `FLAG_KEEP_SCREEN_ON` on Android (`MainActivity.kt`) and the idle timer on
 iOS (`AppDelegate.swift`). No permission. Screens hold it through the
-`KeepsScreenOn` mixin; it is released on Stop, on an error and when the
-screen closes. A device test checks the platform side.
+`KeepsScreenOn` mixin; it is released on Stop or Pause, on an error and
+when the screen closes. A device test checks the platform side.
 
 ## Background
 
@@ -60,9 +60,11 @@ include these lines.
 
 ## History
 
-Every finished run is kept (`app/lib/history/`): when Ping or Path monitor
-stops (or its screen closes while running), when a traceroute or a scan
-ends or is stopped, and when a bandwidth test ends. The History tab lists
+Every finished run is kept (`app/lib/history/`): when Ping stops (or its
+screen closes while running), when Path monitor pauses, starts a new
+session or closes (one entry per session, updated on each save — see
+[monitor.md](monitor.md)), when a traceroute or a scan ends or is stopped,
+and when a bandwidth test ends. The History tab lists
 them by day; a result opens as its report (the same view as the image, with
 a wide table scrolling sideways), with Share and Run again.
 
