@@ -24,6 +24,7 @@ import 'package:hoplens/trace/path_graph.dart';
 import 'package:hoplens/trace/path_graph_view.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
+import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/explain.dart';
@@ -185,6 +186,7 @@ void main() {
     opened.clear();
     sharer = shared = FakeSharer();
     SavedTargets.instance.reset();
+    SavedServers.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
@@ -203,7 +205,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.31.0'), findsOneWidget);
+    expect(find.text('Version 0.32.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -749,6 +751,70 @@ void main() {
     expect(prefs.getStringList('recentTargets'), ['example.com']);
   }, variant: both);
 
+  group('saved bandwidth servers', () {
+    test('kept newest first, once, without the pre-shared key', () async {
+      SharedPreferences.setMockInitialValues({});
+      final saved = SavedServers.instance;
+      await saved.save(BwServer.xfr, ' nas.lan ');
+      await saved.save(BwServer.iperf3, 'iperf.example.net:5201');
+      await saved.save(BwServer.xfr, 'NAS.lan'); // the same, moved up
+      expect(
+        [for (final s in saved.servers) s.address],
+        ['NAS.lan', 'iperf.example.net:5201'],
+      );
+      expect(saved.isSaved(BwServer.xfr, 'nas.LAN'), isTrue);
+      expect(saved.isSaved(BwServer.iperf3, 'nas.lan'), isFalse); // other kind
+      for (var i = 0; i < 25; i++) {
+        await saved.save(BwServer.xfr, '10.0.0.$i');
+      }
+      expect(saved.servers.length, SavedServers.max);
+
+      // A fresh start reads them back; unreadable data starts empty.
+      saved.reset();
+      await saved.load();
+      expect(saved.servers.first.address, '10.0.0.24');
+      SharedPreferences.setMockInitialValues({'bandwidthServers': '[{'});
+      saved.reset();
+      await saved.load();
+      expect(saved.servers, isEmpty);
+    });
+
+    testWidgets('☆ saves the server, a tap uses it, ★ removes it', (
+      tester,
+    ) async {
+      await openTool(tester, 'Bandwidth');
+      await tester.enterText(field.at(0), 'nas.lan');
+      await tester.enterText(field.at(1), 'secret-key'); // the PSK
+      await tester.pump();
+      await tapAction(tester, 'Save server');
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString('bandwidthServers')!;
+      expect(jsonDecode(stored), [
+        {'kind': 'xfr', 'address': 'nas.lan'},
+      ]);
+      expect(stored, isNot(contains('secret')));
+
+      // Another kind and address; the saved one brings both back.
+      await tester.tap(find.text('iperf3'));
+      await tester.enterText(field.at(0), 'iperf.example.net');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('nas.lan'));
+      await tester.pumpAndSettle();
+      expect(find.text('xfr server'), findsOneWidget);
+      expect(
+        tester.widget<EditableText>(field.at(0)).controller.text,
+        'nas.lan',
+      );
+
+      // Saved: the toolbar star removes it.
+      await tapAction(tester, 'Remove from saved servers');
+      await tester.pumpAndSettle();
+      expect(prefs.getString('bandwidthServers'), isNull);
+      expect(find.textContaining('without the pre-shared key'), findsNothing);
+    }, variant: both);
+  });
+
   group('favourites', () {
     test('names, order and removal are kept', () async {
       SharedPreferences.setMockInitialValues({
@@ -1038,7 +1104,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.31.0 · Ping · example.com'),
+      startsWith('HopLens 0.32.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1363,7 +1429,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.31.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.32.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1481,7 +1547,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.31.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.32.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2163,7 +2229,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.31.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.32.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

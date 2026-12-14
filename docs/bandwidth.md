@@ -93,6 +93,20 @@ network.
 Live: throughput per interval. Result: average (per direction for Both),
 bytes, duration, and TCP RTT / retransmits or UDP loss / jitter.
 
+## Saved servers
+
+☆ in the toolbar saves the server in the field: its kind (xfr or iperf3)
+and address as typed, port included ("nas.lan", "192.168.1.10:5201"). The
+saved ones are listed under the field, newest first, at most 20; a tap
+fills the field and picks the kind, ★ (in the list or in the toolbar) or a
+swipe removes one (`app/lib/bandwidth/saved_servers.dart`, app setting
+`bandwidthServers`). They stay on the phone, out of Android backup.
+
+The **pre-shared key is not saved**: keeping a secret belongs in the iOS
+Keychain / Android Keystore, which uses the platform's encryption and has
+to be weighed against the export-compliance declarations
+(docs/store/encryption.md) — backlog.
+
 ## How it runs
 
 `BandwidthTest::run` starts a small Tokio runtime on the calling (worker)

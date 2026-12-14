@@ -39,6 +39,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.29 ✅ | All paths: tap a router in the Paths graph for its hop actions (ping, monitor, MTU, lookups) — [docs/probing.md](docs/probing.md) |
 | v0.30 ✅ | Path MTU: a black hole located hop by hop — TTL-limited Don't Fragment probes show after which router large packets vanish — [docs/probing.md](docs/probing.md) |
 | v0.31 ✅ | All paths: the Paths graph in the shared image and in History (rebuilt from the stored JSON) — [docs/sharing.md](docs/sharing.md) |
+| v0.32 ✅ | Bandwidth: saved servers — ☆ keeps a server's kind and address (not its key) on the phone, a tap uses it again — [docs/bandwidth.md](docs/bandwidth.md) |
 
 ## Backlog
 
@@ -88,7 +89,9 @@ Play review if left undone. UX items come from the
 
 **Features**
 
-- [ ] Bandwidth: saved servers, PSK in Keychain / Keystore
+- [ ] Bandwidth: keep an xfr pre-shared key in the iOS Keychain / Android
+      Keystore (needs a decision: platform encryption and the export
+      declarations) — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Bandwidth: xfr server discovery over mDNS (`NWBrowser` on iOS,
       `MulticastLock` on Android) — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Public iperf3 servers: refresh the list in the app between releases

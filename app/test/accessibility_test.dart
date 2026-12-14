@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
+import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/main.dart';
@@ -187,6 +188,7 @@ Future<void> _openCompare(WidgetTester tester) async {
 void main() {
   setUp(() {
     SavedTargets.instance.reset();
+    SavedServers.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();

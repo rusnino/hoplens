@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
@@ -16,6 +17,7 @@ import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
 import 'public_server_picker.dart';
+import 'saved_servers.dart';
 import 'public_servers.dart';
 
 /// Throughput test against a self-hosted xfr server (TCP / UDP / QUIC) or an
@@ -84,12 +86,19 @@ class _BandwidthScreenState extends State<BandwidthScreen>
   @override
   void initState() {
     super.initState();
+    SavedServers.instance
+      ..load()
+      ..addListener(_changed);
     _background; // starts watching
+    // The toolbar's ☆ follows the address as it is typed.
     _server.addListener(() {
-      if (_picked != null && _server.text != _picked!.address) {
-        setState(() => _picked = null);
-      }
+      if (_picked != null && _server.text != _picked!.address) _picked = null;
+      _changed();
     });
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
   }
 
   void _setKind(BwServer kind) => setState(() {
@@ -119,6 +128,111 @@ class _BandwidthScreenState extends State<BandwidthScreen>
     });
   }
 
+  /// Public servers (iperf3), "Save this server" and the saved ones.
+  Widget _servers(BuildContext context, {required bool iperf3}) {
+    final saved = SavedServers.instance;
+    final apple = isApple(context);
+    final tiles = [
+      if (iperf3)
+        AdaptiveTile(
+          icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),
+          title: 'Public servers',
+          subtitle: _picked == null
+              ? 'Free iperf3 servers around the world'
+              : [
+                  '${_picked!.flag} ${_picked!.city}',
+                  if (_picked!.provider.isNotEmpty) _picked!.provider,
+                  'ports ${_picked!.portLabel}',
+                ].join(' · '),
+          onTap: _running ? null : _pick,
+        ),
+      for (final s in saved.servers) _savedTile(context, s, apple: apple),
+    ];
+    if (tiles.isEmpty) return const SizedBox.shrink();
+    return AdaptiveSection(
+      footer: saved.servers.isEmpty
+          ? null
+          : 'Saved with ☆ above; kept on this phone, without the pre-shared '
+                'key. Swipe or tap ★ to remove one.',
+      children: tiles,
+    );
+  }
+
+  Widget _savedTile(
+    BuildContext context,
+    SavedServer s, {
+    required bool apple,
+  }) {
+    final saved = SavedServers.instance;
+    final label = 'Remove ${s.address} from saved servers';
+    final star = apple
+        ? CupertinoButton(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 44),
+            onPressed: _running ? null : () => saved.remove(s),
+            child: Icon(CupertinoIcons.star_fill, semanticLabel: label),
+          )
+        : IconButton(
+            tooltip: label,
+            icon: const Icon(Icons.star),
+            onPressed: _running ? null : () => saved.remove(s),
+          );
+    return Dismissible(
+      key: ValueKey('bw:${s.kindName}:${s.address}'),
+      direction: _running ? DismissDirection.none : DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        color: apple
+            ? CupertinoColors.systemRed.resolveFrom(context)
+            : Theme.of(context).colorScheme.error,
+        child: Text(
+          'Remove',
+          style: TextStyle(
+            color: apple
+                ? CupertinoColors.white
+                : Theme.of(context).colorScheme.onError,
+          ),
+        ),
+      ),
+      onDismissed: (_) => saved.remove(s),
+      child: AdaptiveTile(
+        icon: const AdaptiveIcon(
+          Icons.dns_outlined,
+          CupertinoIcons.desktopcomputer,
+        ),
+        title: s.address,
+        subtitle: s.kindName,
+        trailing: star,
+        onTap: _running ? null : () => _use(s),
+      ),
+    );
+  }
+
+  /// ☆ in the toolbar: save the server in the field, or remove it when it
+  /// is saved already (★).
+  AdaptiveAction _saveAction() {
+    final saved = SavedServers.instance;
+    final address = _server.text.trim();
+    final isSaved = address.isNotEmpty && saved.isSaved(_kind, address);
+    return AdaptiveAction(
+      label: isSaved ? 'Remove from saved servers' : 'Save server',
+      icon: isSaved ? Icons.star : Icons.star_border,
+      cupertinoIcon: isSaved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+      onPressed: address.isEmpty || _running
+          ? null
+          : () => isSaved
+                ? saved.remove(SavedServer(_kind, address))
+                : saved.save(_kind, address),
+    );
+  }
+
+  /// A saved server fills the field and picks its kind.
+  void _use(SavedServer s) {
+    _setKind(s.kind);
+    _server.text = s.address;
+  }
+
   /// The port of "host:port" or "[v6]:port"; 5201 when none is given.
   static int _serverPort(String server) {
     final s = server.trim();
@@ -130,6 +244,7 @@ class _BandwidthScreenState extends State<BandwidthScreen>
 
   @override
   void dispose() {
+    SavedServers.instance.removeListener(_changed);
     _sub?.cancel();
     _run?.cancel();
     _run?.dispose();
@@ -377,6 +492,7 @@ class _BandwidthScreenState extends State<BandwidthScreen>
     return AdaptivePage(
       title: 'Bandwidth',
       actions: [
+        _saveAction(),
         shareAction(
           context,
           enabled: _result != null && !_running,
@@ -412,23 +528,7 @@ class _BandwidthScreenState extends State<BandwidthScreen>
               ? 'iperf.example.net or 192.168.1.10:5201'
               : 'nas.lan or 192.168.1.10:5201',
         ),
-        if (iperf3)
-          AdaptiveSection(
-            children: [
-              AdaptiveTile(
-                icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),
-                title: 'Public servers',
-                subtitle: _picked == null
-                    ? 'Free iperf3 servers around the world'
-                    : [
-                        '${_picked!.flag} ${_picked!.city}',
-                        if (_picked!.provider.isNotEmpty) _picked!.provider,
-                        'ports ${_picked!.portLabel}',
-                      ].join(' · '),
-                onTap: _running ? null : _pick,
-              ),
-            ],
-          ),
+        _servers(context, iperf3: iperf3),
         const SizedBox(height: 12),
         _Choice<BwProtocol>(
           label: 'Protocol',

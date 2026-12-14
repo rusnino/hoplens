@@ -30,6 +30,7 @@ import 'package:hoplens/mtu/path_mtu_screen.dart';
 import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
+import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
@@ -149,6 +150,8 @@ void main() {
     });
     // ignore: invalid_use_of_visible_for_testing_member
     SavedTargets.instance.reset();
+    // ignore: invalid_use_of_visible_for_testing_member
+    SavedServers.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     HistoryStore.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member

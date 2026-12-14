@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 14 December 2026 (updated for v0.26)_
+_Effective: 15 December 2026 (updated for v0.32)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -31,6 +31,8 @@ In its own settings on your phone, HopLens also stores:
   long-press › Clear all recent targets; deleting the app removes them too;
 - which DNS server Lookup asks (Public, This network or Custom) and the
   address you typed for Custom;
+- the Bandwidth servers you saved with ☆: their kind and address, never a
+  pre-shared key;
 - whether Path monitor draws its graphs on one scale or one per hop;
 - that you accepted the notice shown before the first scan, and on iOS that
   it has already explained the Local Network permission (below), so neither
