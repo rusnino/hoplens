@@ -290,6 +290,16 @@ class FakeNetEngine implements NetEngine {
         reply(1428),
         silent(1429),
       ];
+      // Hop by hop: 1429 bytes reach hop 2; hop 3 never answers; hop 4
+      // answers small packets only. The drop is between hops 2 and 4.
+      final path = v6 ? _path6 : _path;
+      MtuHop hop(int ttl, {required bool large}) => MtuHop(
+        ttl: ttl,
+        router: path[ttl - 1].firstOrNull,
+        isTarget: false,
+        smallAnswered: path[ttl - 1].isNotEmpty,
+        largeReached: large && path[ttl - 1].isNotEmpty,
+      );
       return PathMtu(
         mtu: 1428,
         exact: true,
@@ -297,6 +307,23 @@ class FakeNetEngine implements NetEngine {
         blackHole: true,
         localLimit: false,
         probes: probes,
+        blackHoleTrace: BlackHoleHops(
+          small: 1428,
+          large: 1429,
+          hops: [
+            for (var ttl = 1; ttl <= path.length; ttl++)
+              hop(ttl, large: ttl <= 2),
+            MtuHop(
+              ttl: path.length + 1,
+              isTarget: true,
+              smallAnswered: true,
+              largeReached: false,
+            ),
+          ],
+          reachedTtl: 2,
+          reachedBy: path[1].first,
+          lostAt: 4,
+        ),
       );
     }
     final router = v6 ? _path6.first.first : _path.first.first;
@@ -515,7 +542,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.29.0';
+  String get appVersion => '0.30.0';
 
   @override
   List<String> get dnsRecordTypes => const [

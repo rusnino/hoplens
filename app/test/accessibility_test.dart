@@ -213,6 +213,19 @@ void main() {
       }, variant: both);
     }
 
+    testWidgets('Path MTU › a black hole located hop by hop', (tester) async {
+      await openTool(
+        tester,
+        'Path MTU',
+        engine: FakeNetEngine()..mtuBlackHole = true,
+      );
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await _run(tester, 'Path MTU');
+      // Scrolling lays out every row, the hop-by-hop list included.
+      await _scrollAll(tester);
+    }, variant: both);
+
     testWidgets('Traceroute › All paths with its graph', (tester) async {
       await openTool(tester, 'Traceroute');
       _narrow(tester);
@@ -284,6 +297,26 @@ void main() {
       semantics.dispose();
     }, variant: both);
   });
+
+  testWidgets('Path MTU › black hole: each hop reads as one', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openTool(
+      tester,
+      'Path MTU',
+      engine: FakeNetEngine()..mtuBlackHole = true,
+    );
+    await _run(tester, 'Path MTU');
+    await _checkGuidelines(tester);
+    expect(
+      find.bySemanticsLabel(RegExp(r'^2\n10\.20\.0\.1\n1429 bytes pass$')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'^3\nno reply\nnot answering$')),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  }, variant: both);
 
   testWidgets('Traceroute › All paths: the graph is read out', (tester) async {
     final semantics = tester.ensureSemantics();

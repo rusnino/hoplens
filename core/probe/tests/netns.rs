@@ -9,8 +9,9 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use hoplens_probe::{
-    path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath, sweep, traceroute,
-    traceroute_v4, MultipathOptions, Outcome, PathFlow, PmtuOptions, SweepOptions, TraceOptions,
+    locate_black_hole, path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath,
+    sweep, traceroute, traceroute_v4, MultipathOptions, Outcome, PathFlow, PmtuOptions,
+    SweepOptions, TraceOptions,
 };
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
@@ -334,6 +335,52 @@ fn a_path_flow_stays_on_one_path_v6() {
         IpAddr::V6(BALANCED_V6),
         IpAddr::V6(R2_V6),
         IpAddr::V6(R2B_V6),
+    );
+}
+
+/// A PMTU black hole: r2 drops forwarded packets over 1200 bytes to this
+/// address without any ICMP report (netns-topology.sh).
+const BLACK_HOLE: Ipv4Addr = Ipv4Addr::new(10, 99, 7, 1);
+const BLACK_HOLE_V6: Ipv6Addr = Ipv6Addr::new(0xfd99, 7, 0, 0, 0, 0, 0, 1);
+
+/// The search finds the limit by timeouts and calls it a black hole; the
+/// hop-by-hop probes then show large packets reaching r2 and vanishing
+/// after it.
+fn black_hole_is_located_after_r2(target: IpAddr, r1: IpAddr, r2: IpAddr) {
+    let opts = PmtuOptions::default();
+    let r = path_mtu(target, &opts).unwrap();
+    assert_eq!(r.mtu, Some(1200), "{r:?}");
+    assert!(r.black_hole && r.exact, "{r:?}");
+    // r1 does report its 1400-byte link; below that, r2 drops silently.
+    assert_eq!((r.reported_by, r.reported_mtu), (Some(r1), Some(1400)));
+
+    let t = locate_black_hole(target, 1200, 1201, 10, &opts)
+        .unwrap()
+        .expect("Don't Fragment is available on Linux");
+    assert_eq!(t.hops.len(), 3, "{:?}", t.hops);
+    assert_eq!(t.hops[0].responder(), Some(r1));
+    assert_eq!(t.hops[1].responder(), Some(r2));
+    assert_eq!(t.reached, Some((2, r2)), "{:?}", t.hops);
+    assert_eq!(t.lost_at, Some(3), "{:?}", t.hops);
+}
+
+#[test]
+fn a_black_hole_is_located_hop_by_hop() {
+    if !enabled() {
+        return;
+    }
+    black_hole_is_located_after_r2(IpAddr::V4(BLACK_HOLE), IpAddr::V4(R1), IpAddr::V4(R2));
+}
+
+#[test]
+fn a_black_hole_is_located_hop_by_hop_v6() {
+    if !enabled_v6() {
+        return;
+    }
+    black_hole_is_located_after_r2(
+        IpAddr::V6(BLACK_HOLE_V6),
+        IpAddr::V6(R1_V6),
+        IpAddr::V6(R2_V6),
     );
 }
 

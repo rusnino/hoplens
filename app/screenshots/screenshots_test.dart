@@ -24,6 +24,7 @@ import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/history/compare.dart';
+import 'package:hoplens/mtu/path_mtu_screen.dart';
 import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
@@ -219,6 +220,17 @@ void main() {
       (tester) async {
         await openTarget(tester);
         await tester.tap(find.text('MTU'));
+        await tester.pumpAndSettle();
+      },
+    ),
+    // A PMTU black hole, located hop by hop.
+    'mtu-black-hole': (
+      PathMtuScreen(
+        engine: FakeNetEngine()..mtuBlackHole = true,
+        autoStart: true,
+      ),
+      (tester) async {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
         await tester.pumpAndSettle();
       },
     ),

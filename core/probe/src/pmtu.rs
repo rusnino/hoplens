@@ -75,6 +75,10 @@ pub enum PmtuOutcome {
     Timeout,
     /// Another ICMP error (e.g. unreachable) — the search stops.
     Unreachable { from: IpAddr, code: u8 },
+    /// A router on the way answered: the probe's TTL ran out there (only
+    /// TTL-limited probes, see [`locate_black_hole`]), so this size got at
+    /// least that far.
+    TimeExceeded { from: IpAddr, rtt: Duration },
     /// Not sent: the system already knows a smaller path MTU (from an
     /// earlier report) and would fragment this size (iOS / macOS, IPv6).
     Known { mtu: u16 },
@@ -177,7 +181,9 @@ pub fn path_mtu_with(
             }
             PmtuOutcome::Timeout if s == smallest => return Ok(result),
             PmtuOutcome::Timeout => search.silent(s),
-            PmtuOutcome::Unreachable { .. } => return Ok(result),
+            PmtuOutcome::Unreachable { .. } | PmtuOutcome::TimeExceeded { .. } => {
+                return Ok(result)
+            }
         }
         if stop {
             break;
@@ -188,6 +194,137 @@ pub fn path_mtu_with(
     result.exact = search.exact();
     result.black_hole = search.black_hole && search.good.is_some();
     Ok(result)
+}
+
+/// One hop of [`locate_black_hole`]: what a small and a large probe with
+/// this TTL met.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HopSizes {
+    pub ttl: u8,
+    pub small: PmtuOutcome,
+    pub large: PmtuOutcome,
+}
+
+impl HopSizes {
+    /// The router at this hop, from its answer to the small probe (the
+    /// target answers with an Echo Reply instead: `None`).
+    pub fn responder(&self) -> Option<IpAddr> {
+        match &self.small {
+            PmtuOutcome::TimeExceeded { from, .. } => Some(*from),
+            _ => None,
+        }
+    }
+}
+
+/// Where large packets vanish on a path with a PMTU black hole.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BlackHoleTrace {
+    /// Sizes probed: one that passes and one that vanished.
+    pub small: u16,
+    pub large: u16,
+    /// TTL 1 up to the hop where the small probe reached the target.
+    pub hops: Vec<HopSizes>,
+    /// The last hop a large probe reached (its router answered), if any.
+    pub reached: Option<(u8, IpAddr)>,
+    /// The first hop after that where the small probe was answered and the
+    /// large one was not: large packets vanish between `reached` and here.
+    pub lost_at: Option<u8>,
+}
+
+/// After a black hole: find where large packets vanish. Every TTL up to
+/// `max_hops` gets a `small` and a `large` Echo Request with Don't
+/// Fragment, all TTLs in parallel. A router answers a probe whose TTL ran
+/// out at it — Time Exceeded — only if the probe got there; so the large
+/// probe's last answer and the small probe's first answer without a large
+/// one bracket the link that drops them. Hops whose routers never answer
+/// (filtered ICMP) widen the bracket. `None` when this system cannot set
+/// Don't Fragment (iOS over IPv6).
+pub fn locate_black_hole(
+    target: IpAddr,
+    small: u16,
+    large: u16,
+    max_hops: u8,
+    opts: &PmtuOptions,
+) -> io::Result<Option<BlackHoleTrace>> {
+    let v6 = target.is_ipv6();
+    let first = crate::random_u16();
+    let hops: Vec<Option<HopSizes>> = std::thread::scope(|s| {
+        let handles: Vec<_> = (1..=max_hops.max(1))
+            .map(|ttl| {
+                s.spawn(move || -> io::Result<Option<HopSizes>> {
+                    let sock = open(v6, Some(ttl.into()))?;
+                    if !set_dont_fragment(&sock, v6)? {
+                        return Ok(None);
+                    }
+                    // Distinct sequence numbers per hop and size: Darwin
+                    // delivers every ICMP message to every ICMP socket.
+                    let mut seq = first.wrapping_add(u16::from(ttl) * 8);
+                    let mut send = |size| -> io::Result<PmtuOutcome> {
+                        let mut outcome = PmtuOutcome::Timeout;
+                        for _ in 0..opts.tries.max(1) {
+                            seq = seq.wrapping_add(1);
+                            outcome = probe(&sock, target, v6, size, seq, opts.timeout)?;
+                            if outcome != PmtuOutcome::Timeout {
+                                break;
+                            }
+                        }
+                        Ok(outcome)
+                    };
+                    let small = send(small)?;
+                    let large = send(large)?;
+                    Ok(Some(HopSizes { ttl, small, large }))
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("probe thread panicked"))
+            .collect::<io::Result<Vec<_>>>()
+    })?;
+    let Some(hops) = hops.into_iter().collect::<Option<Vec<_>>>() else {
+        return Ok(None);
+    };
+    Ok(Some(bracket(small, large, hops)))
+}
+
+/// Cut the hops at the target and find where large probes stop.
+pub(crate) fn bracket(small: u16, large: u16, mut hops: Vec<HopSizes>) -> BlackHoleTrace {
+    let answered = |o: &PmtuOutcome| {
+        matches!(
+            o,
+            PmtuOutcome::TimeExceeded { .. } | PmtuOutcome::Reply { .. }
+        )
+    };
+    if let Some(end) = hops
+        .iter()
+        .position(|h| matches!(h.small, PmtuOutcome::Reply { .. }))
+    {
+        hops.truncate(end + 1);
+    }
+    let mut trace = BlackHoleTrace {
+        small,
+        large,
+        ..BlackHoleTrace::default()
+    };
+    for h in &hops {
+        match &h.large {
+            PmtuOutcome::TimeExceeded { from, .. } => {
+                trace.reached = Some((h.ttl, *from));
+                trace.lost_at = None;
+            }
+            PmtuOutcome::Reply { .. } => {
+                trace.lost_at = None;
+            }
+            // Reported, not silent: that is no black hole.
+            PmtuOutcome::TooBig { .. } | PmtuOutcome::Known { .. } => {}
+            _ if answered(&h.small) && trace.lost_at.is_none() => {
+                trace.lost_at = Some(h.ttl);
+            }
+            _ => {}
+        }
+    }
+    trace.hops = hops;
+    trace
 }
 
 /// The size search, without sockets: plateaus first, a reported MTU as soon
@@ -515,7 +652,13 @@ fn wait(
                     let mtu = u16::try_from(err.info).ok().filter(|&m| m > 0);
                     return Ok(PmtuOutcome::TooBig { from, mtu });
                 }
-                if err.icmp_type == unreachable || err.icmp_type == time_exceeded {
+                if err.icmp_type == time_exceeded {
+                    return Ok(PmtuOutcome::TimeExceeded {
+                        from,
+                        rtt: started.elapsed(),
+                    });
+                }
+                if err.icmp_type == unreachable {
                     return Ok(PmtuOutcome::Unreachable {
                         from,
                         code: err.icmp_code,
@@ -585,11 +728,20 @@ fn wait(
         } else {
             crate::parse_reply(data, seq)
         };
-        if let Some(crate::ReplyKind::Unreachable(code)) = other {
-            return Ok(PmtuOutcome::Unreachable {
-                from: from.ip(),
-                code,
-            });
+        match other {
+            Some(crate::ReplyKind::Unreachable(code)) => {
+                return Ok(PmtuOutcome::Unreachable {
+                    from: from.ip(),
+                    code,
+                })
+            }
+            Some(crate::ReplyKind::TimeExceeded) => {
+                return Ok(PmtuOutcome::TimeExceeded {
+                    from: from.ip(),
+                    rtt: started.elapsed(),
+                })
+            }
+            _ => {}
         }
     }
 }
@@ -630,6 +782,62 @@ mod tests {
             assert!(tried.len() < 30, "search does not converge: {tried:?}");
         }
         (tried, s)
+    }
+
+    fn hop(ttl: u8, small: Option<&str>, large: Option<&str>) -> HopSizes {
+        let te = |a: &str| PmtuOutcome::TimeExceeded {
+            from: a.parse().unwrap(),
+            rtt: Duration::from_millis(1),
+        };
+        HopSizes {
+            ttl,
+            small: small.map_or(PmtuOutcome::Timeout, te),
+            large: large.map_or(PmtuOutcome::Timeout, te),
+        }
+    }
+
+    fn reply() -> PmtuOutcome {
+        PmtuOutcome::Reply {
+            rtt: Duration::from_millis(2),
+        }
+    }
+
+    #[test]
+    fn large_packets_vanish_after_the_last_router_they_reach() {
+        let mut hops = vec![
+            hop(1, Some("10.0.0.1"), Some("10.0.0.1")),
+            hop(2, Some("10.0.0.2"), Some("10.0.0.2")),
+            hop(3, Some("10.0.0.3"), None),
+            hop(4, None, None),
+        ];
+        hops[3].small = reply(); // the target, small size only
+        hops.push(hop(5, None, None)); // past the target: cut
+        hops[4].small = reply();
+        let t = bracket(1200, 1201, hops);
+        assert_eq!(t.hops.len(), 4);
+        assert_eq!(t.reached, Some((2, "10.0.0.2".parse().unwrap())));
+        assert_eq!(t.lost_at, Some(3));
+        assert_eq!(t.hops[1].responder(), Some("10.0.0.2".parse().unwrap()));
+    }
+
+    #[test]
+    fn silent_routers_widen_the_bracket() {
+        // Hop 2 never answers; large probes reach hop 1, then nothing:
+        // the drop is between hop 1 and hop 3, where small ones get an answer.
+        let t = bracket(
+            1200,
+            1201,
+            vec![
+                hop(1, Some("10.0.0.1"), Some("10.0.0.1")),
+                hop(2, None, None),
+                hop(3, Some("10.0.0.3"), None),
+            ],
+        );
+        assert_eq!(t.reached.map(|r| r.0), Some(1));
+        assert_eq!(t.lost_at, Some(3));
+        // Large probes that reach every router: nothing to bracket.
+        let t = bracket(1200, 1201, vec![hop(1, Some("10.0.0.1"), Some("10.0.0.1"))]);
+        assert_eq!(t.lost_at, None);
     }
 
     #[test]

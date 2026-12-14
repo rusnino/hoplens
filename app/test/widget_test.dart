@@ -16,6 +16,7 @@ import 'package:hoplens/ping/ping_screen.dart';
 import 'package:hoplens/net/target_kind.dart';
 import 'package:hoplens/ui/chart_axis.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/mtu/path_mtu_screen.dart' show blackHoleWhere;
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/compare.dart';
@@ -36,10 +37,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:hoplens/net/net_engine.dart'
     show
+        BlackHoleHops,
         BwProtocol,
         BwServer,
         DnsRecord,
         IfAddress,
+        MtuHop,
         MultipathHop,
         NetInterface,
         PathRouter,
@@ -200,7 +203,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.29.0'), findsOneWidget);
+    expect(find.text('Version 0.30.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1035,7 +1038,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.29.0 · Ping · example.com'),
+      startsWith('HopLens 0.30.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1360,7 +1363,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.29.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.30.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1478,7 +1481,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.29.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.30.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1755,6 +1758,35 @@ void main() {
     expect(find.text('Ping this hop'), findsOneWidget);
   }, variant: both);
 
+  test('black hole: where large packets vanish, in words', () {
+    MtuHop h(int ttl, String? router, {bool target = false}) => MtuHop(
+      ttl: ttl,
+      router: router,
+      isTarget: target,
+      smallAnswered: true,
+      largeReached: false,
+    );
+    BlackHoleHops t({int? reached, String? by, int? lost}) => BlackHoleHops(
+      small: 1200,
+      large: 1201,
+      hops: [h(1, '10.0.0.1'), h(2, '10.0.0.2'), h(3, null, target: true)],
+      reachedTtl: reached,
+      reachedBy: by,
+      lostAt: lost,
+    );
+    expect(
+      blackHoleWhere(t(reached: 2, by: '10.0.0.2', lost: 3)),
+      'Packets of 1201 bytes reach 10.0.0.2 (hop 2) and vanish before the '
+      'target (hop 3).',
+    );
+    expect(
+      blackHoleWhere(t(lost: 1)),
+      'Packets of 1201 bytes do not reach even hop 1, 10.0.0.1: your own '
+      'router or its link drops them.',
+    );
+    expect(blackHoleWhere(t()), startsWith('Where they vanish could not'));
+  });
+
   testWidgets('path MTU: a black hole is found by timeouts', (tester) async {
     await openTool(
       tester,
@@ -1769,6 +1801,29 @@ void main() {
       find.text('Black hole: larger packets vanish silently'),
       findsOneWidget,
     );
+    // Hop by hop: where the large packets stop.
+    await scrollTo(tester, find.textContaining('Packets of 1429 bytes'));
+    expect(
+      find.text(
+        'Packets of 1429 bytes reach 10.20.0.1 (hop 2) and vanish before '
+        'hop 4 (198.51.100.17). The hops between do not answer, so the drop '
+        'is somewhere from hop 2 to hop 4.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('1429 bytes pass'), findsNWidgets(2));
+    expect(find.text('not answering'), findsOneWidget); // hop 3
+    expect(find.text('1429 bytes lost'), findsNWidgets(4)); // 4–6, target
+    // A router in it has the hop actions.
+    await tester.tap(find.text('10.20.0.1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ping this hop'), findsOneWidget);
+    if (apple) {
+      await tester.tap(find.text('Cancel'));
+    } else {
+      await tester.tapAt(const Offset(20, 20));
+    }
+    await tester.pumpAndSettle();
     // The log below shows the sizes that vanished.
     await tester.dragUntilVisible(
       find.text('1440 bytes'),
@@ -2108,7 +2163,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.29.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.30.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

@@ -1228,6 +1228,22 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BlackHoleHops dco_decode_black_hole_hops(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return BlackHoleHops(
+      small: dco_decode_u_16(arr[0]),
+      large: dco_decode_u_16(arr[1]),
+      hops: dco_decode_list_mtu_hop(arr[2]),
+      reachedTtl: dco_decode_opt_box_autoadd_u_8(arr[3]),
+      reachedBy: dco_decode_opt_String(arr[4]),
+      lostAt: dco_decode_opt_box_autoadd_u_8(arr[5]),
+    );
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
@@ -1237,6 +1253,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AsnResult dco_decode_box_autoadd_asn_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_asn_result(raw);
+  }
+
+  @protected
+  BlackHoleHops dco_decode_box_autoadd_black_hole_hops(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_black_hole_hops(raw);
   }
 
   @protected
@@ -1529,6 +1551,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MtuHop> dco_decode_list_mtu_hop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_mtu_hop).toList();
+  }
+
+  @protected
   List<MtuProbe> dco_decode_list_mtu_probe(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_mtu_probe).toList();
@@ -1657,6 +1685,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MtuHop dco_decode_mtu_hop(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return MtuHop(
+      ttl: dco_decode_u_8(arr[0]),
+      router: dco_decode_opt_String(arr[1]),
+      isTarget: dco_decode_bool(arr[2]),
+      smallAnswered: dco_decode_bool(arr[3]),
+      largeReached: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   MtuProbe dco_decode_mtu_probe(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1733,6 +1776,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BlackHoleHops? dco_decode_opt_box_autoadd_black_hole_hops(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_black_hole_hops(raw);
+  }
+
+  @protected
   BwProgress? dco_decode_opt_box_autoadd_bw_progress(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bw_progress(raw);
@@ -1802,8 +1851,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PathMtu dco_decode_path_mtu(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return PathMtu(
       mtu: dco_decode_opt_box_autoadd_u_16(arr[0]),
       exact: dco_decode_bool(arr[1]),
@@ -1813,6 +1862,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       blackHole: dco_decode_bool(arr[5]),
       localLimit: dco_decode_bool(arr[6]),
       probes: dco_decode_list_mtu_probe(arr[7]),
+      blackHoleTrace: dco_decode_opt_box_autoadd_black_hole_hops(arr[8]),
     );
   }
 
@@ -2113,6 +2163,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  BlackHoleHops sse_decode_black_hole_hops(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_small = sse_decode_u_16(deserializer);
+    var var_large = sse_decode_u_16(deserializer);
+    var var_hops = sse_decode_list_mtu_hop(deserializer);
+    var var_reachedTtl = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_reachedBy = sse_decode_opt_String(deserializer);
+    var var_lostAt = sse_decode_opt_box_autoadd_u_8(deserializer);
+    return BlackHoleHops(
+      small: var_small,
+      large: var_large,
+      hops: var_hops,
+      reachedTtl: var_reachedTtl,
+      reachedBy: var_reachedBy,
+      lostAt: var_lostAt,
+    );
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
@@ -2122,6 +2191,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AsnResult sse_decode_box_autoadd_asn_result(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_asn_result(deserializer));
+  }
+
+  @protected
+  BlackHoleHops sse_decode_box_autoadd_black_hole_hops(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_black_hole_hops(deserializer));
   }
 
   @protected
@@ -2471,6 +2548,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<MtuHop> sse_decode_list_mtu_hop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MtuHop>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_mtu_hop(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<MtuProbe> sse_decode_list_mtu_probe(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2653,6 +2742,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  MtuHop sse_decode_mtu_hop(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ttl = sse_decode_u_8(deserializer);
+    var var_router = sse_decode_opt_String(deserializer);
+    var var_isTarget = sse_decode_bool(deserializer);
+    var var_smallAnswered = sse_decode_bool(deserializer);
+    var var_largeReached = sse_decode_bool(deserializer);
+    return MtuHop(
+      ttl: var_ttl,
+      router: var_router,
+      isTarget: var_isTarget,
+      smallAnswered: var_smallAnswered,
+      largeReached: var_largeReached,
+    );
+  }
+
+  @protected
   MtuProbe sse_decode_mtu_probe(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_size = sse_decode_u_16(deserializer);
@@ -2742,6 +2848,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_asn_result(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BlackHoleHops? sse_decode_opt_box_autoadd_black_hole_hops(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_black_hole_hops(deserializer));
     } else {
       return null;
     }
@@ -2883,6 +3002,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_blackHole = sse_decode_bool(deserializer);
     var var_localLimit = sse_decode_bool(deserializer);
     var var_probes = sse_decode_list_mtu_probe(deserializer);
+    var var_blackHoleTrace = sse_decode_opt_box_autoadd_black_hole_hops(
+      deserializer,
+    );
     return PathMtu(
       mtu: var_mtu,
       exact: var_exact,
@@ -2892,6 +3014,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       blackHole: var_blackHole,
       localLimit: var_localLimit,
       probes: var_probes,
+      blackHoleTrace: var_blackHoleTrace,
     );
   }
 
@@ -3236,6 +3359,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_black_hole_hops(
+    BlackHoleHops self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self.small, serializer);
+    sse_encode_u_16(self.large, serializer);
+    sse_encode_list_mtu_hop(self.hops, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.reachedTtl, serializer);
+    sse_encode_opt_String(self.reachedBy, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.lostAt, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
@@ -3248,6 +3385,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_asn_result(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_black_hole_hops(
+    BlackHoleHops self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_black_hole_hops(self, serializer);
   }
 
   @protected
@@ -3535,6 +3681,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_mtu_hop(List<MtuHop> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_mtu_hop(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_mtu_probe(
     List<MtuProbe> self,
     SseSerializer serializer,
@@ -3706,6 +3861,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_mtu_hop(MtuHop self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self.ttl, serializer);
+    sse_encode_opt_String(self.router, serializer);
+    sse_encode_bool(self.isTarget, serializer);
+    sse_encode_bool(self.smallAnswered, serializer);
+    sse_encode_bool(self.largeReached, serializer);
+  }
+
+  @protected
   void sse_encode_mtu_probe(MtuProbe self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_16(self.size, serializer);
@@ -3769,6 +3934,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_asn_result(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_black_hole_hops(
+    BlackHoleHops? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_black_hole_hops(self, serializer);
     }
   }
 
@@ -3911,6 +4089,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.blackHole, serializer);
     sse_encode_bool(self.localLimit, serializer);
     sse_encode_list_mtu_probe(self.probes, serializer);
+    sse_encode_opt_box_autoadd_black_hole_hops(self.blackHoleTrace, serializer);
   }
 
   @protected

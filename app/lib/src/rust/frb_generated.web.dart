@@ -103,10 +103,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AsnResult dco_decode_asn_result(dynamic raw);
 
   @protected
+  BlackHoleHops dco_decode_black_hole_hops(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
   AsnResult dco_decode_box_autoadd_asn_result(dynamic raw);
+
+  @protected
+  BlackHoleHops dco_decode_box_autoadd_black_hole_hops(dynamic raw);
 
   @protected
   BwProgress dco_decode_box_autoadd_bw_progress(dynamic raw);
@@ -208,6 +214,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MonitorHop> dco_decode_list_monitor_hop(dynamic raw);
 
   @protected
+  List<MtuHop> dco_decode_list_mtu_hop(dynamic raw);
+
+  @protected
   List<MtuProbe> dco_decode_list_mtu_probe(dynamic raw);
 
   @protected
@@ -253,6 +262,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MtuEvent dco_decode_mtu_event(dynamic raw);
 
   @protected
+  MtuHop dco_decode_mtu_hop(dynamic raw);
+
+  @protected
   MtuProbe dco_decode_mtu_probe(dynamic raw);
 
   @protected
@@ -272,6 +284,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AsnResult? dco_decode_opt_box_autoadd_asn_result(dynamic raw);
+
+  @protected
+  BlackHoleHops? dco_decode_opt_box_autoadd_black_hole_hops(dynamic raw);
 
   @protected
   BwProgress? dco_decode_opt_box_autoadd_bw_progress(dynamic raw);
@@ -423,10 +438,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AsnResult sse_decode_asn_result(SseDeserializer deserializer);
 
   @protected
+  BlackHoleHops sse_decode_black_hole_hops(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
   AsnResult sse_decode_box_autoadd_asn_result(SseDeserializer deserializer);
+
+  @protected
+  BlackHoleHops sse_decode_box_autoadd_black_hole_hops(
+    SseDeserializer deserializer,
+  );
 
   @protected
   BwProgress sse_decode_box_autoadd_bw_progress(SseDeserializer deserializer);
@@ -530,6 +553,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<MonitorHop> sse_decode_list_monitor_hop(SseDeserializer deserializer);
 
   @protected
+  List<MtuHop> sse_decode_list_mtu_hop(SseDeserializer deserializer);
+
+  @protected
   List<MtuProbe> sse_decode_list_mtu_probe(SseDeserializer deserializer);
 
   @protected
@@ -579,6 +605,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   MtuEvent sse_decode_mtu_event(SseDeserializer deserializer);
 
   @protected
+  MtuHop sse_decode_mtu_hop(SseDeserializer deserializer);
+
+  @protected
   MtuProbe sse_decode_mtu_probe(SseDeserializer deserializer);
 
   @protected
@@ -598,6 +627,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AsnResult? sse_decode_opt_box_autoadd_asn_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BlackHoleHops? sse_decode_opt_box_autoadd_black_hole_hops(
     SseDeserializer deserializer,
   );
 
@@ -769,11 +803,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_asn_result(AsnResult self, SseSerializer serializer);
 
   @protected
+  void sse_encode_black_hole_hops(BlackHoleHops self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_asn_result(
     AsnResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_black_hole_hops(
+    BlackHoleHops self,
     SseSerializer serializer,
   );
 
@@ -904,6 +947,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_mtu_hop(List<MtuHop> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_mtu_probe(List<MtuProbe> self, SseSerializer serializer);
 
   @protected
@@ -979,6 +1025,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_mtu_event(MtuEvent self, SseSerializer serializer);
 
   @protected
+  void sse_encode_mtu_hop(MtuHop self, SseSerializer serializer);
+
+  @protected
   void sse_encode_mtu_probe(MtuProbe self, SseSerializer serializer);
 
   @protected
@@ -999,6 +1048,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_asn_result(
     AsnResult? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_black_hole_hops(
+    BlackHoleHops? self,
     SseSerializer serializer,
   );
 

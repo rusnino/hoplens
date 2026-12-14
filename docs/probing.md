@@ -135,6 +135,22 @@ that reaches the target unfragmented, without raw sockets:
   ICMP), the limit is still found by timeouts and flagged — TCP connections
   over such a path can hang after the handshake. The TCP MSS shown is the MTU
   minus 40 bytes (IPv4) or 60 (IPv6).
+- **Where the black hole is** (since v0.30, `locate_black_hole`): right after
+  the search, every TTL from 1 to 30 gets two Don't Fragment probes — the
+  largest size that passed and the smallest that vanished — all TTLs in
+  parallel, one socket each. A router answers a probe whose TTL runs out
+  at it (Time Exceeded) only if the probe got there, so the last hop that
+  answers the large probe and the next hop that answers only the small one
+  bracket the link that drops large packets: "Packets of 1429 bytes reach
+  10.20.0.1 (hop 2) and vanish before hop 4". Silent routers in between
+  widen the bracket, and the screen says so. Each hop is listed with its
+  router (tap for the hop actions) and whether the large size got there.
+  Not on iOS over IPv6, where apps cannot set Don't Fragment.
+  Tested in the netns topology: the server's 10.99.7.1 (fd99:7::1) sits
+  behind r2, whose forward filter drops packets over 1200 bytes silently;
+  r1 still reports its 1400-byte link, so the search sees both a reported
+  limit (1400, r1) and a silent one (1200), and the black hole is found
+  after r2.
 
 Limits: a target that does not answer pings gives no result; the result is
 for one flow's path (ECMP paths can differ); a router that rate-limits ICMP

@@ -37,6 +37,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.27 ✅ | Path monitor on one Paris flow: every probe of a session follows one path through load balancers, so each hop's graph shows one router and route changes are real — [docs/monitor.md](docs/monitor.md) |
 | v0.28 ✅ | All paths: the **Paths** graph — load-balanced "diamonds" drawn from the flows each router shared with the next hop; read out for screen readers; `links` in JSON — [docs/probing.md](docs/probing.md) |
 | v0.29 ✅ | All paths: tap a router in the Paths graph for its hop actions (ping, monitor, MTU, lookups) — [docs/probing.md](docs/probing.md) |
+| v0.30 ✅ | Path MTU: a black hole located hop by hop — TTL-limited Don't Fragment probes show after which router large packets vanish — [docs/probing.md](docs/probing.md) |
 
 ## Backlog
 
@@ -103,8 +104,7 @@ Play review if left undone. UX items come from the
       [docs/probing.md](docs/probing.md)
 - [ ] All paths: the Paths graph in the shared image and text (today they
       keep the router table) — [docs/probing.md](docs/probing.md)
-- [ ] Path MTU: locate a black hole hop by hop (TTL-limited probes with Don't
-      Fragment) and try jumbo sizes on the LAN —
+- [ ] Path MTU: try jumbo sizes (above 1500) on the LAN —
       [docs/probing.md](docs/probing.md)
 - [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
       of "Fragmentation Needed" / "Packet Too Big" to them —

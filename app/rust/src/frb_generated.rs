@@ -1243,6 +1243,26 @@ impl SseDecode for crate::api::lookup::AsnResult {
     }
 }
 
+impl SseDecode for crate::api::probe::BlackHoleHops {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_small = <u16>::sse_decode(deserializer);
+        let mut var_large = <u16>::sse_decode(deserializer);
+        let mut var_hops = <Vec<crate::api::probe::MtuHop>>::sse_decode(deserializer);
+        let mut var_reachedTtl = <Option<u8>>::sse_decode(deserializer);
+        let mut var_reachedBy = <Option<String>>::sse_decode(deserializer);
+        let mut var_lostAt = <Option<u8>>::sse_decode(deserializer);
+        return crate::api::probe::BlackHoleHops {
+            small: var_small,
+            large: var_large,
+            hops: var_hops,
+            reached_ttl: var_reachedTtl,
+            reached_by: var_reachedBy,
+            lost_at: var_lostAt,
+        };
+    }
+}
+
 impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1573,6 +1593,18 @@ impl SseDecode for Vec<crate::api::monitor::MonitorHop> {
     }
 }
 
+impl SseDecode for Vec<crate::api::probe::MtuHop> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::probe::MtuHop>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::probe::MtuProbe> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1771,6 +1803,24 @@ impl SseDecode for crate::api::probe::MtuEvent {
     }
 }
 
+impl SseDecode for crate::api::probe::MtuHop {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ttl = <u8>::sse_decode(deserializer);
+        let mut var_router = <Option<String>>::sse_decode(deserializer);
+        let mut var_isTarget = <bool>::sse_decode(deserializer);
+        let mut var_smallAnswered = <bool>::sse_decode(deserializer);
+        let mut var_largeReached = <bool>::sse_decode(deserializer);
+        return crate::api::probe::MtuHop {
+            ttl: var_ttl,
+            router: var_router,
+            is_target: var_isTarget,
+            small_answered: var_smallAnswered,
+            large_reached: var_largeReached,
+        };
+    }
+}
+
 impl SseDecode for crate::api::probe::MtuProbe {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1871,6 +1921,17 @@ impl SseDecode for Option<crate::api::lookup::AsnResult> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::lookup::AsnResult>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::probe::BlackHoleHops> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::probe::BlackHoleHops>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -2011,6 +2072,8 @@ impl SseDecode for crate::api::probe::PathMtu {
         let mut var_blackHole = <bool>::sse_decode(deserializer);
         let mut var_localLimit = <bool>::sse_decode(deserializer);
         let mut var_probes = <Vec<crate::api::probe::MtuProbe>>::sse_decode(deserializer);
+        let mut var_blackHoleTrace =
+            <Option<crate::api::probe::BlackHoleHops>>::sse_decode(deserializer);
         return crate::api::probe::PathMtu {
             mtu: var_mtu,
             exact: var_exact,
@@ -2020,6 +2083,7 @@ impl SseDecode for crate::api::probe::PathMtu {
             black_hole: var_blackHole,
             local_limit: var_localLimit,
             probes: var_probes,
+            black_hole_trace: var_blackHoleTrace,
         };
     }
 }
@@ -2312,6 +2376,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::lookup::AsnResult>
     for crate::api::lookup::AsnResult
 {
     fn into_into_dart(self) -> crate::api::lookup::AsnResult {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::probe::BlackHoleHops {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.small.into_into_dart().into_dart(),
+            self.large.into_into_dart().into_dart(),
+            self.hops.into_into_dart().into_dart(),
+            self.reached_ttl.into_into_dart().into_dart(),
+            self.reached_by.into_into_dart().into_dart(),
+            self.lost_at.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::probe::BlackHoleHops
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::BlackHoleHops>
+    for crate::api::probe::BlackHoleHops
+{
+    fn into_into_dart(self) -> crate::api::probe::BlackHoleHops {
         self
     }
 }
@@ -2713,6 +2802,25 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::MtuEvent>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::probe::MtuHop {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ttl.into_into_dart().into_dart(),
+            self.router.into_into_dart().into_dart(),
+            self.is_target.into_into_dart().into_dart(),
+            self.small_answered.into_into_dart().into_dart(),
+            self.large_reached.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::probe::MtuHop {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::MtuHop> for crate::api::probe::MtuHop {
+    fn into_into_dart(self) -> crate::api::probe::MtuHop {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::probe::MtuProbe {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2835,6 +2943,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::probe::PathMtu {
             self.black_hole.into_into_dart().into_dart(),
             self.local_limit.into_into_dart().into_dart(),
             self.probes.into_into_dart().into_dart(),
+            self.black_hole_trace.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3120,6 +3229,18 @@ impl SseEncode for crate::api::lookup::AsnResult {
     }
 }
 
+impl SseEncode for crate::api::probe::BlackHoleHops {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u16>::sse_encode(self.small, serializer);
+        <u16>::sse_encode(self.large, serializer);
+        <Vec<crate::api::probe::MtuHop>>::sse_encode(self.hops, serializer);
+        <Option<u8>>::sse_encode(self.reached_ttl, serializer);
+        <Option<String>>::sse_encode(self.reached_by, serializer);
+        <Option<u8>>::sse_encode(self.lost_at, serializer);
+    }
+}
+
 impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3380,6 +3501,16 @@ impl SseEncode for Vec<crate::api::monitor::MonitorHop> {
     }
 }
 
+impl SseEncode for Vec<crate::api::probe::MtuHop> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::probe::MtuHop>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::probe::MtuProbe> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3526,6 +3657,17 @@ impl SseEncode for crate::api::probe::MtuEvent {
     }
 }
 
+impl SseEncode for crate::api::probe::MtuHop {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u8>::sse_encode(self.ttl, serializer);
+        <Option<String>>::sse_encode(self.router, serializer);
+        <bool>::sse_encode(self.is_target, serializer);
+        <bool>::sse_encode(self.small_answered, serializer);
+        <bool>::sse_encode(self.large_reached, serializer);
+    }
+}
+
 impl SseEncode for crate::api::probe::MtuProbe {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3604,6 +3746,16 @@ impl SseEncode for Option<crate::api::lookup::AsnResult> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::lookup::AsnResult>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::probe::BlackHoleHops> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::probe::BlackHoleHops>::sse_encode(value, serializer);
         }
     }
 }
@@ -3729,6 +3881,7 @@ impl SseEncode for crate::api::probe::PathMtu {
         <bool>::sse_encode(self.black_hole, serializer);
         <bool>::sse_encode(self.local_limit, serializer);
         <Vec<crate::api::probe::MtuProbe>>::sse_encode(self.probes, serializer);
+        <Option<crate::api::probe::BlackHoleHops>>::sse_encode(self.black_hole_trace, serializer);
     }
 }
 

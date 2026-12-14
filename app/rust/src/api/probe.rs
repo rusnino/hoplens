@@ -277,6 +277,35 @@ pub struct PathMtu {
     /// The device's own link set the limit.
     pub local_limit: bool,
     pub probes: Vec<MtuProbe>,
+    /// With a black hole: where large packets vanish, hop by hop.
+    pub black_hole_trace: Option<BlackHoleHops>,
+}
+
+/// One hop of the black hole search: a small and a large packet with this
+/// TTL, both with Don't Fragment.
+pub struct MtuHop {
+    pub ttl: u8,
+    /// The router that answered the small packet (`None`: no answer, or
+    /// the target, see `is_target`).
+    pub router: Option<String>,
+    pub is_target: bool,
+    /// The small packet got an answer: the hop can be judged.
+    pub small_answered: bool,
+    /// The large packet got this far (its router or the target answered).
+    pub large_reached: bool,
+}
+
+/// Where large packets vanish (`locate_black_hole`).
+pub struct BlackHoleHops {
+    /// Sizes probed at every hop: one that passes, one that vanished.
+    pub small: u16,
+    pub large: u16,
+    pub hops: Vec<MtuHop>,
+    /// The last hop the large packet reached, and its router.
+    pub reached_ttl: Option<u8>,
+    pub reached_by: Option<String>,
+    /// The first hop after it that answers small packets but not large ones.
+    pub lost_at: Option<u8>,
 }
 
 /// A path MTU search in progress: one event per probe, the last one with
@@ -320,6 +349,23 @@ fn path_mtu_to(
         }
     })
     .map_err(|e| probe_error(ip, e))?;
+    // A black hole: find where large packets vanish, hop by hop, with the
+    // largest size that passed and the smallest that vanished.
+    let black_hole_trace = match (r.black_hole, r.mtu) {
+        (true, Some(mtu)) => {
+            let large = r
+                .probes
+                .iter()
+                .filter(|p| p.size > mtu && p.outcome == PmtuOutcome::Timeout)
+                .map(|p| p.size)
+                .min()
+                .unwrap_or(mtu.saturating_add(1));
+            hoplens_probe::locate_black_hole(ip, mtu, large, 30, &opts)
+                .map_err(|e| probe_error(ip, e))?
+                .map(to_black_hole_hops)
+        }
+        _ => None,
+    };
     let result = PathMtu {
         mtu: r.mtu,
         exact: r.exact,
@@ -329,12 +375,40 @@ fn path_mtu_to(
         black_hole: r.black_hole,
         local_limit: r.local_limit,
         probes: r.probes.iter().map(to_mtu_probe).collect(),
+        black_hole_trace,
     };
     let _ = events.add(MtuEvent {
         probe: None,
         result: Some(result),
     });
     Ok(())
+}
+
+fn to_black_hole_hops(t: hoplens_probe::BlackHoleTrace) -> BlackHoleHops {
+    let answered = |o: &PmtuOutcome| {
+        matches!(
+            o,
+            PmtuOutcome::TimeExceeded { .. } | PmtuOutcome::Reply { .. }
+        )
+    };
+    BlackHoleHops {
+        small: t.small,
+        large: t.large,
+        hops: t
+            .hops
+            .iter()
+            .map(|h| MtuHop {
+                ttl: h.ttl,
+                router: h.responder().map(|a| a.to_string()),
+                is_target: matches!(h.small, PmtuOutcome::Reply { .. }),
+                small_answered: answered(&h.small),
+                large_reached: answered(&h.large),
+            })
+            .collect(),
+        reached_ttl: t.reached.map(|r| r.0),
+        reached_by: t.reached.map(|r| r.1.to_string()),
+        lost_at: t.lost_at,
+    }
 }
 
 fn to_mtu_probe(p: &PmtuProbe) -> MtuProbe {
@@ -351,7 +425,9 @@ fn to_mtu_probe(p: &PmtuProbe) -> MtuProbe {
         PmtuOutcome::LocalTooBig => (MtuProbeKind::LocalTooBig, None, None, None),
         PmtuOutcome::Timeout => (MtuProbeKind::Timeout, None, None, None),
         PmtuOutcome::Known { mtu } => (MtuProbeKind::Known, None, Some(*mtu), None),
-        PmtuOutcome::Unreachable { from, .. } => (
+        // Only TTL-limited probes meet it; for the size search it ends the
+        // search like any other ICMP error.
+        PmtuOutcome::Unreachable { from, .. } | PmtuOutcome::TimeExceeded { from, .. } => (
             MtuProbeKind::Unreachable,
             Some(from.to_string()),
             None,

@@ -35,8 +35,8 @@ pub use flow::{
     FlowId, FlowProbe, MultipathHop, MultipathOptions, PathFlow, PathRouter,
 };
 pub use pmtu::{
-    build_sized_echo_request, parse_too_big, path_mtu, path_mtu_with, tcp_mss, PmtuOptions,
-    PmtuOutcome, PmtuProbe, PmtuResult,
+    build_sized_echo_request, locate_black_hole, parse_too_big, path_mtu, path_mtu_with, tcp_mss,
+    BlackHoleTrace, HopSizes, PmtuOptions, PmtuOutcome, PmtuProbe, PmtuResult,
 };
 pub use sweep::{sweep, SweepOptions};
 pub use target::{is_local_network, nat64_prefix_from, resolve, synthesize_nat64};

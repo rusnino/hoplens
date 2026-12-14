@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
@@ -182,7 +183,13 @@ class _PathMtuScreenState extends State<PathMtuScreen> {
             onRouter: (ip) =>
                 showHopActions(context, engine: widget.engine, ip: ip),
           ),
-          if (result.blackHole) _BlackHoleNotice(mtu: mtu),
+          if (result.blackHole)
+            _BlackHoleNotice(
+              mtu: mtu,
+              trace: result.blackHoleTrace,
+              onRouter: (ip) =>
+                  showHopActions(context, engine: widget.engine, ip: ip),
+            ),
         ],
         if (_probes.isNotEmpty)
           AdaptiveSection(
@@ -294,10 +301,46 @@ class _ResultCard extends StatelessWidget {
   }
 }
 
+/// Where large packets vanish, in one sentence, from the hop-by-hop probes.
+String blackHoleWhere(BlackHoleHops t) {
+  final lost = t.lostAt;
+  if (lost == null) {
+    return 'Where they vanish could not be told: the routers on the way '
+        'do not answer.';
+  }
+  final at = t.hops.where((h) => h.ttl == lost).firstOrNull;
+  final next = at == null
+      ? 'hop $lost'
+      : at.isTarget
+      ? 'the target (hop $lost)'
+      : 'hop $lost${at.router == null ? '' : ' (${at.router})'}';
+  final size = 'Packets of ${t.large} bytes';
+  final reached = t.reachedTtl;
+  if (reached == null) {
+    return '$size do not reach even hop 1, ${at?.router ?? 'your router'}: '
+        'your own router or its link drops them.';
+  }
+  final between = lost - reached > 1
+      ? ' The hops between do not answer, so the drop is somewhere from '
+            'hop $reached to hop $lost.'
+      : '';
+  return '$size reach ${t.reachedBy} (hop $reached) and vanish before '
+      '$next.$between';
+}
+
 class _BlackHoleNotice extends StatelessWidget {
-  const _BlackHoleNotice({required this.mtu});
+  const _BlackHoleNotice({
+    required this.mtu,
+    required this.trace,
+    required this.onRouter,
+  });
 
   final int mtu;
+
+  /// Hop by hop: how far large packets get (null on iOS over IPv6, where
+  /// apps cannot set Don't Fragment).
+  final BlackHoleHops? trace;
+  final ValueChanged<String> onRouter;
 
   @override
   Widget build(BuildContext context) {
@@ -333,10 +376,110 @@ class _BlackHoleNotice extends StatelessWidget {
                     'on your router works around it.',
                     style: theme.textTheme.bodyMedium,
                   ),
+                  if (trace case final t?) ...[
+                    const SizedBox(height: 8),
+                    Text(blackHoleWhere(t), style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: 4),
+                    for (final h in t.hops)
+                      _BlackHoleHop(hop: h, large: t.large, onRouter: onRouter),
+                  ],
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One hop: its router, and whether the large packet got there.
+class _BlackHoleHop extends StatelessWidget {
+  const _BlackHoleHop({
+    required this.hop,
+    required this.large,
+    required this.onRouter,
+  });
+
+  final MtuHop hop;
+  final int large;
+  final ValueChanged<String> onRouter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final apple = isApple(context);
+    final h = hop;
+    final who = h.isTarget ? 'target' : h.router ?? 'no reply';
+    final (icon, word, color) = !h.smallAnswered
+        ? (
+            apple ? CupertinoIcons.minus : Icons.remove,
+            'not answering',
+            scheme.onSurfaceVariant,
+          )
+        : h.largeReached
+        ? (
+            apple ? CupertinoIcons.checkmark_alt : Icons.check,
+            '$large bytes pass',
+            apple
+                ? CupertinoColors.systemGreen.resolveFrom(context)
+                : Colors.green.shade700,
+          )
+        : (
+            apple ? CupertinoIcons.xmark : Icons.close,
+            '$large bytes lost',
+            scheme.error,
+          );
+    final router = h.router;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: router == null ? null : () => onRouter(router),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 28,
+                child: Text(
+                  '${h.ttl}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Wrap(
+                  // At large text the status goes under the router.
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    Text(
+                      who,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: router == null ? scheme.onSurfaceVariant : null,
+                        fontStyle: router == null && !h.isTarget
+                            ? FontStyle.italic
+                            : null,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 16, color: color),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(word, style: theme.textTheme.bodySmall),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

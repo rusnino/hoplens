@@ -22,7 +22,9 @@ export '../src/rust/api/scan.dart'
     show LanEvent, LanHost, LanNetwork, LanPhase, OpenPort, PortScanEvent;
 export '../src/rust/api/probe.dart'
     show
+        BlackHoleHops,
         MtuEvent,
+        MtuHop,
         MtuProbe,
         MtuProbeKind,
         MultipathHop,

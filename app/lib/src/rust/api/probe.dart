@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `path_mtu_to`, `probe_error`, `to_mtu_probe`, `to_result`
+// These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `path_mtu_to`, `probe_error`, `to_black_hole_hops`, `to_mtu_probe`, `to_result`
 
 /// Resolve a host name or IP literal to the address to probe: the system
 /// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
@@ -87,6 +87,51 @@ Stream<MtuEvent> pathMtu({
 PingSummary summarize({required List<double?> rttsMs}) =>
     RustLib.instance.api.crateApiProbeSummarize(rttsMs: rttsMs);
 
+/// Where large packets vanish (`locate_black_hole`).
+class BlackHoleHops {
+  /// Sizes probed at every hop: one that passes, one that vanished.
+  final int small;
+  final int large;
+  final List<MtuHop> hops;
+
+  /// The last hop the large packet reached, and its router.
+  final int? reachedTtl;
+  final String? reachedBy;
+
+  /// The first hop after it that answers small packets but not large ones.
+  final int? lostAt;
+
+  const BlackHoleHops({
+    required this.small,
+    required this.large,
+    required this.hops,
+    this.reachedTtl,
+    this.reachedBy,
+    this.lostAt,
+  });
+
+  @override
+  int get hashCode =>
+      small.hashCode ^
+      large.hashCode ^
+      hops.hashCode ^
+      reachedTtl.hashCode ^
+      reachedBy.hashCode ^
+      lostAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BlackHoleHops &&
+          runtimeType == other.runtimeType &&
+          small == other.small &&
+          large == other.large &&
+          hops == other.hops &&
+          reachedTtl == other.reachedTtl &&
+          reachedBy == other.reachedBy &&
+          lostAt == other.lostAt;
+}
+
 /// A path MTU search in progress: one event per probe, the last one with
 /// the result.
 class MtuEvent {
@@ -105,6 +150,50 @@ class MtuEvent {
           runtimeType == other.runtimeType &&
           probe == other.probe &&
           result == other.result;
+}
+
+/// One hop of the black hole search: a small and a large packet with this
+/// TTL, both with Don't Fragment.
+class MtuHop {
+  final int ttl;
+
+  /// The router that answered the small packet (`None`: no answer, or
+  /// the target, see `is_target`).
+  final String? router;
+  final bool isTarget;
+
+  /// The small packet got an answer: the hop can be judged.
+  final bool smallAnswered;
+
+  /// The large packet got this far (its router or the target answered).
+  final bool largeReached;
+
+  const MtuHop({
+    required this.ttl,
+    this.router,
+    required this.isTarget,
+    required this.smallAnswered,
+    required this.largeReached,
+  });
+
+  @override
+  int get hashCode =>
+      ttl.hashCode ^
+      router.hashCode ^
+      isTarget.hashCode ^
+      smallAnswered.hashCode ^
+      largeReached.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MtuHop &&
+          runtimeType == other.runtimeType &&
+          ttl == other.ttl &&
+          router == other.router &&
+          isTarget == other.isTarget &&
+          smallAnswered == other.smallAnswered &&
+          largeReached == other.largeReached;
 }
 
 class MtuProbe {
@@ -235,6 +324,9 @@ class PathMtu {
   final bool localLimit;
   final List<MtuProbe> probes;
 
+  /// With a black hole: where large packets vanish, hop by hop.
+  final BlackHoleHops? blackHoleTrace;
+
   const PathMtu({
     this.mtu,
     required this.exact,
@@ -244,6 +336,7 @@ class PathMtu {
     required this.blackHole,
     required this.localLimit,
     required this.probes,
+    this.blackHoleTrace,
   });
 
   @override
@@ -255,7 +348,8 @@ class PathMtu {
       reportedMtu.hashCode ^
       blackHole.hashCode ^
       localLimit.hashCode ^
-      probes.hashCode;
+      probes.hashCode ^
+      blackHoleTrace.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -269,7 +363,8 @@ class PathMtu {
           reportedMtu == other.reportedMtu &&
           blackHole == other.blackHole &&
           localLimit == other.localLimit &&
-          probes == other.probes;
+          probes == other.probes &&
+          blackHoleTrace == other.blackHoleTrace;
 }
 
 /// A router (or the target) seen at one TTL of a multipath trace.

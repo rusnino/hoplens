@@ -24,6 +24,11 @@
 # ignores ping but resets TCP connections, like a device that filters ICMP;
 # the server drops TCP port 81 (a filtered port).
 #
+# PMTU black hole: the server also has 10.99.7.1 (fd99:7::1), reached through
+# r2, whose forward filter drops packets over 1200 bytes to it without any
+# ICMP report. r2 checks the TTL before that filter, so a TTL-limited probe
+# still gets Time Exceeded from r2: large packets reach r2 and vanish after.
+#
 # Usage (root):  netns-topology.sh up | down
 # Then run tests inside the client namespace, e.g.:
 #   ip netns exec hl-client env HOPLENS_NETNS=1 cargo test -p hoplens-probe --test netns
@@ -68,6 +73,7 @@ up() {
   ns hl-r2b ip addr add 10.99.5.1/24 dev r3b
   ns hl-server ip addr add 10.99.5.2/24 dev s1
   ns hl-server ip addr add 10.99.6.1/32 dev lo
+  ns hl-server ip addr add 10.99.7.1/32 dev lo
   # Probes arrive through r2b but the server answers through r2: no reverse
   # path filter (Ubuntu's loose mode would pass too, strict mode would not).
   ns hl-server sysctl -qw net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.s1.rp_filter=0
@@ -92,9 +98,11 @@ up() {
   ns hl-server ip route add default via 10.99.3.1
   # 10.99.6.1: via r2 by default, via r2b for flows that nftables marks.
   ns hl-r1 ip route add 10.99.6.0/24 via 10.99.2.2
+  ns hl-r1 ip route add 10.99.7.0/24 via 10.99.2.2
   ns hl-r1 ip route add 10.99.6.0/24 via 10.99.4.2 table 100
   ns hl-r1 ip rule add fwmark 1 table 100
   ns hl-r2 ip route add 10.99.6.0/24 via 10.99.3.2
+  ns hl-r2 ip route add 10.99.7.0/24 via 10.99.3.2
   ns hl-r2b ip route add default via 10.99.4.1
   ns hl-r2b ip route add 10.99.6.0/24 via 10.99.5.2
 
@@ -120,14 +128,17 @@ up() {
     a6 hl-r2b fd99:5::1/64 r3b
     a6 hl-server fd99:5::2/64 s1
     ns hl-server ip -6 addr add fd99:6::1/128 dev lo
+    ns hl-server ip -6 addr add fd99:7::1/128 dev lo
     ns hl-client ip -6 route add default via fd99:1::1
     ns hl-r1 ip -6 route add fd99:3::/64 via fd99:2::2
     ns hl-r2 ip -6 route add default via fd99:2::1
     ns hl-server ip -6 route add default via fd99:3::1
     ns hl-r1 ip -6 route add fd99:6::/64 via fd99:2::2
+    ns hl-r1 ip -6 route add fd99:7::/64 via fd99:2::2
     ns hl-r1 ip -6 route add fd99:6::/64 via fd99:4::2 table 100
     ns hl-r1 ip -6 rule add fwmark 1 table 100
     ns hl-r2 ip -6 route add fd99:6::/64 via fd99:3::2
+    ns hl-r2 ip -6 route add fd99:7::/64 via fd99:3::2
     ns hl-r2b ip -6 route add default via fd99:4::1
     ns hl-r2b ip -6 route add fd99:6::/64 via fd99:5::2
     for r in hl-r1 hl-r2 hl-r2b; do
@@ -162,6 +173,18 @@ up() {
     | ns hl-r1 nft -f -
   printf 'table %s hl_fw {\n  chain in {\n    type filter hook input priority 0; policy accept;\n    tcp dport 81 drop\n  }\n}\n' \
     "$family" | ns hl-server nft -f -
+
+  # PMTU black hole on r2 toward 10.99.7.1 (see the top): forwarded packets
+  # over 1200 bytes are dropped silently; r2's own TTL check comes first.
+  rules='ip daddr 10.99.7.1 meta length > 1200 drop'
+  family=ip
+  if [ -d /proc/sys/net/ipv6 ]; then
+    family=inet
+    rules="$rules
+    ip6 daddr fd99:7::1 meta length > 1200 drop"
+  fi
+  printf 'table %s hl_bh {\n  chain big {\n    type filter hook forward priority 0; policy accept;\n    %s\n  }\n}\n' \
+    "$family" "$rules" | ns hl-r2 nft -f -
 
   # Unprivileged ping sockets for every group, like Android allows apps
   # (the same range also covers ICMPv6 ping sockets).
