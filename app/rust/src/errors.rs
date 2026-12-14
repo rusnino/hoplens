@@ -13,15 +13,29 @@ pub(crate) fn keep_backtraces_out_of_errors() {
     }
 }
 
+/// The app's start for tests: `RUST_BACKTRACE=1` as flutter_rust_bridge
+/// sets it, then [`keep_backtraces_out_of_errors`], once per test process.
+/// std decides whether errors capture backtraces when the first one is
+/// made, and keeps that, so every test that makes an `anyhow::Error` calls
+/// this first; otherwise a test making one in another thread between the
+/// two settings would fix "capture" for the whole process.
+#[cfg(test)]
+pub(crate) fn test_init() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        std::env::set_var("RUST_BACKTRACE", "1");
+        std::env::remove_var("RUST_LIB_BACKTRACE");
+        keep_backtraces_out_of_errors();
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn errors_carry_no_backtrace() {
-        std::env::set_var("RUST_BACKTRACE", "1");
-        std::env::remove_var("RUST_LIB_BACKTRACE");
-        keep_backtraces_out_of_errors();
+        test_init();
         let e = anyhow::anyhow!("no route to host").context("ping 192.0.2.1");
         let text = format!("{e:?}");
         assert!(!text.contains("Stack backtrace"), "{text}");

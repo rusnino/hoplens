@@ -10,6 +10,10 @@ cd app/rust && cargo clippy -- -D warnings
 cd app && flutter analyze && flutter test
 ```
 
+Run the Rust checks with the toolchain CI pins (`RUST_VERSION` in
+`.github/workflows/core.yml`), e.g. `rustup override set 1.100.1` in the
+repo: a newer or older clippy has other lints, and CI fails on them.
+
 After changing `app/rust/src/api/*.rs`, regenerate bindings and commit them:
 `cd app && flutter_rust_bridge_codegen generate` (CI fails on drift).
 Screenshots: `cd app && flutter test screenshots --update-goldens`.

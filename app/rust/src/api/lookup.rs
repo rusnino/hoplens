@@ -181,6 +181,7 @@ mod tests {
 
     #[test]
     fn server_lists() {
+        crate::errors::test_init(); // it makes errors (crate::errors)
         let addrs = |s: &str| {
             config(Some(s.into()))
                 .unwrap()

@@ -88,7 +88,8 @@ pub fn parse_node_status(buf: &[u8], id: u16) -> Option<NetbiosNames> {
     let mut unique = None;
     let mut server = None;
     let mut group = None;
-    for e in rdata.get(1..1 + count * 18)?.chunks_exact(18) {
+    let (entries, _) = rdata.get(1..1 + count * 18)?.as_chunks::<18>();
+    for e in entries {
         let text = String::from_utf8_lossy(&e[..15]).trim_end().to_string();
         if text.is_empty() || text.chars().any(char::is_control) {
             continue;
