@@ -448,6 +448,8 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
             'Bars: the last $shown rounds, '
             '${_scale == _Scale.shared ? 'one scale for all hops' : 'each hop on its own scale'}'
             '; × = lost, a dashed line = paused or in the background. '
+            'Every probe follows one path through load balancers (flow '
+            '${snap.flow}); a new session may take another. '
             'Runs while this screen is open.',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -899,6 +901,7 @@ Report monitorReport({
     facts: [
       if (address != null) ('Address', address),
       ('Rounds', '${snap.rounds}, every $intervalSec s'),
+      ('Path', 'one flow (Paris), ICMP id ${snap.flow}'),
       if (judged) ('Verdict', verdict.headline),
       (
         'Target',
@@ -973,6 +976,7 @@ Report monitorReport({
       'address': address,
       'interval_s': intervalSec,
       'rounds': snap.rounds,
+      'flow': snap.flow,
       if (judged) 'verdict': verdict.toJson(),
       'hops': [
         for (final h in hops)

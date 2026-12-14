@@ -1633,13 +1633,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MonitorSnapshot dco_decode_monitor_snapshot(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return MonitorSnapshot(
       rounds: dco_decode_u_32(arr[0]),
-      targetTtl: dco_decode_opt_box_autoadd_u_8(arr[1]),
-      hops: dco_decode_list_monitor_hop(arr[2]),
-      events: dco_decode_list_monitor_event(arr[3]),
+      flow: dco_decode_u_16(arr[1]),
+      targetTtl: dco_decode_opt_box_autoadd_u_8(arr[2]),
+      hops: dco_decode_list_monitor_hop(arr[3]),
+      events: dco_decode_list_monitor_event(arr[4]),
     );
   }
 
@@ -2630,11 +2631,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MonitorSnapshot sse_decode_monitor_snapshot(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_rounds = sse_decode_u_32(deserializer);
+    var var_flow = sse_decode_u_16(deserializer);
     var var_targetTtl = sse_decode_opt_box_autoadd_u_8(deserializer);
     var var_hops = sse_decode_list_monitor_hop(deserializer);
     var var_events = sse_decode_list_monitor_event(deserializer);
     return MonitorSnapshot(
       rounds: var_rounds,
+      flow: var_flow,
       targetTtl: var_targetTtl,
       hops: var_hops,
       events: var_events,
@@ -3689,6 +3692,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self.rounds, serializer);
+    sse_encode_u_16(self.flow, serializer);
     sse_encode_opt_box_autoadd_u_8(self.targetTtl, serializer);
     sse_encode_list_monitor_hop(self.hops, serializer);
     sse_encode_list_monitor_event(self.events, serializer);

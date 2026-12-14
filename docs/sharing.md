@@ -24,7 +24,8 @@ JSON fields per tool:
   `probes` (n, seq, result, from, rtt_ms), `background`.
 - `traceroute`: `address`, `mode` (`single_path` / `all_paths`), `hops` with
   responders or routers, their names and AS, probes or flows.
-- `monitor`: `address`, `interval_s`, `rounds`, `hops` (mtr's columns plus
+- `monitor`: `address`, `interval_s`, `rounds`, `flow` (the session's
+  one ICMP identifier), `hops` (mtr's columns plus
   p95), `background`, and `session` — the Rust core's full export
   (`hoplens-monitor/1`, the former "Copy session as JSON").
 - `ports`: `address`, counts, `open` (port, service, banner, rtt_ms).

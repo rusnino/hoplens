@@ -264,17 +264,9 @@ fn distinct_responders(probes: &[FlowProbe]) -> usize {
     seen.len()
 }
 
-/// Send the probes of one flow from one socket and collect their outcomes,
-/// in the order of `seqs`.
-fn probe_flow(
-    target: IpAddr,
-    ttl: u8,
-    flow: FlowId,
-    seqs: &[u16],
-    timeout: Duration,
-) -> io::Result<Vec<Outcome>> {
-    let v6 = target.is_ipv6();
-    let socket = open_socket(v6, Some(ttl.into()))?;
+/// A socket whose probes all carry `flow`'s identifier.
+fn open_flow_socket(v6: bool, ttl: Option<u8>, flow: FlowId) -> io::Result<UdpSocket> {
+    let socket = open_socket(v6, ttl.map(u32::from))?;
     #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         // The kernel uses the bound "port" as ICMP identifier. If another
@@ -288,7 +280,94 @@ fn probe_flow(
         };
         let _ = socket.bind(&SocketAddr::new(any, flow).into());
     }
-    let sock: UdpSocket = socket.into();
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    let _ = flow; // written into each probe's header instead
+    Ok(socket.into())
+}
+
+/// A random flow id in the usual ephemeral range (32768..=60999), where
+/// binding a ping socket is never checked against a security policy.
+pub fn random_flow() -> FlowId {
+    use std::hash::{BuildHasher, Hasher};
+    // Every RandomState has fresh keys, so this hash differs per call.
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    h.write_u128(now.as_nanos());
+    32768 + (h.finish() % (60999 - 32768 + 1)) as FlowId
+}
+
+/// One flow along a whole path, kept for a session: a single socket sends
+/// every probe, at every TTL, with the same identifier and checksum, so
+/// per-flow load balancers keep them all on one path (Paris traceroute,
+/// applied to monitoring). Because the socket stays open, the identifier
+/// cannot change between rounds even when [`FlowId`]'s bind failed and the
+/// kernel picked one.
+pub struct PathFlow {
+    sock: UdpSocket,
+    target: IpAddr,
+    flow: FlowId,
+}
+
+impl PathFlow {
+    pub fn open(target: IpAddr, flow: FlowId) -> io::Result<Self> {
+        let sock = open_flow_socket(target.is_ipv6(), None, flow)?;
+        Ok(Self { sock, target, flow })
+    }
+
+    /// The ICMP identifier the probes carry: the flow id, or on Linux and
+    /// Android the one the kernel chose when the bind failed (known once a
+    /// probe was sent).
+    pub fn identifier(&self) -> FlowId {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        if let Ok(a) = self.sock.local_addr() {
+            if a.port() != 0 {
+                return a.port();
+            }
+        }
+        self.flow
+    }
+
+    /// Probe each TTL of `ttls` once, in parallel; probe `i` has sequence
+    /// number `first_seq + i`. Outcomes in the order of `ttls`.
+    pub fn probe(
+        &self,
+        ttls: &[u8],
+        first_seq: u16,
+        timeout: Duration,
+    ) -> io::Result<Vec<Outcome>> {
+        let v6 = self.target.is_ipv6();
+        let to = SocketAddr::new(self.target, 0);
+        let sock = socket2::SockRef::from(&self.sock);
+        let seqs: Vec<u16> = (0..ttls.len())
+            .map(|i| first_seq.wrapping_add(i as u16))
+            .collect();
+        let started = Instant::now();
+        for (&ttl, &seq) in ttls.iter().zip(&seqs) {
+            // The TTL is read at send time, so one socket serves every hop.
+            if v6 {
+                sock.set_unicast_hops_v6(ttl.into())?;
+            } else {
+                sock.set_ttl_v4(ttl.into())?;
+            }
+            send(&self.sock, &build_flow_echo_request(v6, self.flow, seq), to)?;
+        }
+        wait_all(&self.sock, v6, &seqs, started, timeout)
+    }
+}
+
+/// Send the probes of one flow from one socket and collect their outcomes,
+/// in the order of `seqs`.
+fn probe_flow(
+    target: IpAddr,
+    ttl: u8,
+    flow: FlowId,
+    seqs: &[u16],
+    timeout: Duration,
+) -> io::Result<Vec<Outcome>> {
+    let v6 = target.is_ipv6();
+    let sock = open_flow_socket(v6, Some(ttl), flow)?;
     let started = Instant::now();
     let to = SocketAddr::new(target, 0);
     for &seq in seqs {

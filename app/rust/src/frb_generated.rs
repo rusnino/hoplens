@@ -1745,11 +1745,13 @@ impl SseDecode for crate::api::monitor::MonitorSnapshot {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_rounds = <u32>::sse_decode(deserializer);
+        let mut var_flow = <u16>::sse_decode(deserializer);
         let mut var_targetTtl = <Option<u8>>::sse_decode(deserializer);
         let mut var_hops = <Vec<crate::api::monitor::MonitorHop>>::sse_decode(deserializer);
         let mut var_events = <Vec<crate::api::monitor::MonitorEvent>>::sse_decode(deserializer);
         return crate::api::monitor::MonitorSnapshot {
             rounds: var_rounds,
+            flow: var_flow,
             target_ttl: var_targetTtl,
             hops: var_hops,
             events: var_events,
@@ -2673,6 +2675,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::monitor::MonitorSnapshot {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.rounds.into_into_dart().into_dart(),
+            self.flow.into_into_dart().into_dart(),
             self.target_ttl.into_into_dart().into_dart(),
             self.hops.into_into_dart().into_dart(),
             self.events.into_into_dart().into_dart(),
@@ -3508,6 +3511,7 @@ impl SseEncode for crate::api::monitor::MonitorSnapshot {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.rounds, serializer);
+        <u16>::sse_encode(self.flow, serializer);
         <Option<u8>>::sse_encode(self.target_ttl, serializer);
         <Vec<crate::api::monitor::MonitorHop>>::sse_encode(self.hops, serializer);
         <Vec<crate::api::monitor::MonitorEvent>>::sse_encode(self.events, serializer);

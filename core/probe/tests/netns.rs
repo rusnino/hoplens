@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use hoplens_probe::{
     path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath, sweep, traceroute,
-    traceroute_v4, MultipathOptions, Outcome, PmtuOptions, SweepOptions, TraceOptions,
+    traceroute_v4, MultipathOptions, Outcome, PathFlow, PmtuOptions, SweepOptions, TraceOptions,
 };
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
@@ -279,6 +279,58 @@ fn paris_flows_stay_on_one_path_v6() {
         return;
     }
     paris_keeps_each_flow_on_one_path(
+        IpAddr::V6(BALANCED_V6),
+        IpAddr::V6(R2_V6),
+        IpAddr::V6(R2B_V6),
+    );
+}
+
+/// The path monitor's flow: one socket probes every TTL of the balanced
+/// path, round after round, and all of it stays on one path; other flows
+/// take the other path.
+fn one_path_flow_keeps_every_ttl_on_one_path(target: IpAddr, r2: IpAddr, r2b: IpAddr) {
+    let mut seen = Vec::new();
+    for (i, flow) in (FLOWS + 200..FLOWS + 208).enumerate() {
+        let path = PathFlow::open(target, flow).unwrap();
+        let mut at_hop_2 = Vec::new();
+        for round in 0..5u16 {
+            let seq = 500 + 100 * i as u16 + 3 * round;
+            let out = path.probe(&[1, 2, 3], seq, T).unwrap();
+            assert_eq!(out[2].from(), Some(target), "round {round}: {out:?}");
+            at_hop_2.extend(out[1].from());
+        }
+        at_hop_2.dedup();
+        assert_eq!(at_hop_2.len(), 1, "flow {flow}: hop 2 was {at_hop_2:?}");
+        // The bind worked: the probes carried the flow id itself.
+        assert_eq!(path.identifier(), flow);
+        if !seen.contains(&at_hop_2[0]) {
+            seen.push(at_hop_2[0]);
+        }
+    }
+    seen.sort();
+    let mut both = vec![r2, r2b];
+    both.sort();
+    assert_eq!(seen, both, "8 flows should use both paths");
+}
+
+#[test]
+fn a_path_flow_stays_on_one_path() {
+    if !enabled() {
+        return;
+    }
+    one_path_flow_keeps_every_ttl_on_one_path(
+        IpAddr::V4(BALANCED),
+        IpAddr::V4(R2),
+        IpAddr::V4(R2B),
+    );
+}
+
+#[test]
+fn a_path_flow_stays_on_one_path_v6() {
+    if !enabled_v6() {
+        return;
+    }
+    one_path_flow_keeps_every_ttl_on_one_path(
         IpAddr::V6(BALANCED_V6),
         IpAddr::V6(R2_V6),
         IpAddr::V6(R2B_V6),

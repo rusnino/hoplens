@@ -42,6 +42,9 @@ pub struct MonitorEvent {
 
 pub struct MonitorSnapshot {
     pub rounds: u32,
+    /// ICMP identifier of the session's one flow: every probe follows one
+    /// path through per-flow load balancers (Paris).
+    pub flow: u16,
     /// TTL at which the target answered in the last round.
     pub target_ttl: Option<u8>,
     pub hops: Vec<MonitorHop>,
@@ -79,6 +82,7 @@ impl PathMonitor {
         let m = &self.inner;
         MonitorSnapshot {
             rounds: m.rounds() as u32,
+            flow: m.flow(),
             target_ttl: m.target_ttl(),
             hops: m
                 .hops()

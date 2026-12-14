@@ -31,8 +31,8 @@ mod sweep;
 mod target;
 
 pub use flow::{
-    build_flow_echo_request, mda_probes_needed, probe_hop_flows, probe_hop_multipath, FlowId,
-    FlowProbe, MultipathHop, MultipathOptions, PathRouter,
+    build_flow_echo_request, mda_probes_needed, probe_hop_flows, probe_hop_multipath, random_flow,
+    FlowId, FlowProbe, MultipathHop, MultipathOptions, PathFlow, PathRouter,
 };
 pub use pmtu::{
     build_sized_echo_request, parse_too_big, path_mtu, path_mtu_with, tcp_mss, PmtuOptions,

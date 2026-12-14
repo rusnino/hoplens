@@ -34,6 +34,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.24 ✅ | History: compare two runs of the same target side by side — path hop by hop, loss, latency, throughput; changes marked only past ordinary jitter — [docs/sharing.md](docs/sharing.md) |
 | v0.25 ✅ | Favourites: name them, drag to reorder, remove — in Edit favourites (also for screen readers: Move up / Move down) — [docs/sharing.md](docs/sharing.md) |
 | v0.26 ✅ | Share a comparison of two runs — text, image and JSON (`hoplens-compare/1`) with both runs in full — [docs/sharing.md](docs/sharing.md) |
+| v0.27 ✅ | Path monitor on one Paris flow: every probe of a session follows one path through load balancers, so each hop's graph shows one router and route changes are real — [docs/monitor.md](docs/monitor.md) |
 
 ## Backlog
 
@@ -101,9 +102,6 @@ Play review if left undone. UX items come from the
 - [ ] All paths: draw the load-balanced "diamonds" as a graph, linking the
       routers of consecutive hops through shared flows —
       [docs/probing.md](docs/probing.md)
-- [ ] Path monitor on one Paris flow, so each hop's graph follows one router
-      instead of mixing the routers of an ECMP hop —
-      [docs/monitor.md](docs/monitor.md)
 - [ ] Path MTU: locate a black hole hop by hop (TTL-limited probes with Don't
       Fragment) and try jumbo sizes on the LAN —
       [docs/probing.md](docs/probing.md)
@@ -155,9 +153,10 @@ Play review if left undone. UX items come from the
 - [x] Netns CI flake: IPv6 multipath test sometimes lost one path's
       probes at hop 2 — neighbour caches now warmed when the topology comes
       up — [docs/testing.md](docs/testing.md)
-- [ ] Check whether a failed ping-socket `bind` (flow id held by another
-      socket, IPv4 and IPv6 share one id table on Linux) changes a flow's
-      path in the app — [docs/probing.md](docs/probing.md)
+- [ ] Traceroute: check whether a failed ping-socket `bind` (flow id held
+      by another socket, IPv4 and IPv6 share one id table on Linux) changes
+      a flow's path between hops; the path monitor keeps one socket per
+      session, so its identifier cannot change — [docs/probing.md](docs/probing.md)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 - [x] CI check that 64-bit native libraries stay 16 KB-aligned (Play

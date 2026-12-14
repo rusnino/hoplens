@@ -62,6 +62,12 @@ HopLens fixes both fields per flow (`core/probe/src/flow.rs`):
   same in ones'-complement arithmetic for every `seq`). Replies are still
   matched by sequence number.
 
+The **Path monitor** keeps one flow for a whole session (`PathFlow`): one
+socket, bound once to a random flow id, probes every TTL of every round,
+setting the TTL before each send. Because the socket stays open, even a
+failed bind cannot change the identifier between rounds. See
+docs/monitor.md.
+
 Two modes in the Traceroute tool:
 
 - **Single path** (Paris traceroute): one random flow for the whole trace, so

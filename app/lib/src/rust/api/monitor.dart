@@ -125,6 +125,10 @@ class MonitorHop {
 class MonitorSnapshot {
   final int rounds;
 
+  /// ICMP identifier of the session's one flow: every probe follows one
+  /// path through per-flow load balancers (Paris).
+  final int flow;
+
   /// TTL at which the target answered in the last round.
   final int? targetTtl;
   final List<MonitorHop> hops;
@@ -132,6 +136,7 @@ class MonitorSnapshot {
 
   const MonitorSnapshot({
     required this.rounds,
+    required this.flow,
     this.targetTtl,
     required this.hops,
     required this.events,
@@ -139,7 +144,11 @@ class MonitorSnapshot {
 
   @override
   int get hashCode =>
-      rounds.hashCode ^ targetTtl.hashCode ^ hops.hashCode ^ events.hashCode;
+      rounds.hashCode ^
+      flow.hashCode ^
+      targetTtl.hashCode ^
+      hops.hashCode ^
+      events.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -147,6 +156,7 @@ class MonitorSnapshot {
       other is MonitorSnapshot &&
           runtimeType == other.runtimeType &&
           rounds == other.rounds &&
+          flow == other.flow &&
           targetTtl == other.targetTtl &&
           hops == other.hops &&
           events == other.events;

@@ -7,6 +7,19 @@ Continuous, PingPlotter-style monitoring of every hop toward a target
 
 - Every round sends **one Echo Request per TTL, all in parallel**, so a round
   takes at most one timeout (1 s) however long the path is.
+- **One path through load balancers.** All probes of a session belong to
+  one Paris flow: one ICMP socket, opened at the first round and kept until
+  the session ends, sends every probe with the same identifier and the same
+  checksum, setting the TTL before each send (`PathFlow` in
+  `core/probe/src/flow.rs`, docs/probing.md). Routers that balance per flow
+  (ECMP) then send every probe, at every hop and in every round, the same
+  way, so each hop's graph follows one router. Before v0.27 each probe had
+  its own checksum: through a load balancer the rounds alternated between
+  its paths, and a hop's graph mixed two routers with false route changes
+  (reproduced in the netns topology: hop 2 seen as both r2 and r2b, 2
+  false route changes in 12 rounds). The flow id is random per session (32768–60999),
+  so **New session** may take another of the balanced paths; the screen and
+  the shared report name it ("flow 41231").
 - Round 1 probes TTL 1…30. From then on only TTL 1…*n* is probed, where *n* is
   the hop at which the target answered. If the target stops answering, the
   next round looks up to 30 hops again, in case the path got longer.
@@ -49,7 +62,8 @@ judge the path by the target's loss.
 ## Route events
 
 - `route_change`: a different address answered at a TTL than in the previous
-  round (load balancing shows up here too).
+  round. With one flow per session this is a real route change, or a
+  router that balances per packet rather than per flow.
 - `path_length`: the target is now reached at a different hop count.
 
 ## Verdict
@@ -86,7 +100,7 @@ Shared reports carry the verdict in their facts, notes and JSON
 - Runs while the screen is open. iOS suspends apps in the background; an
   Android foreground service for background monitoring is a possible
   follow-up.
-- Up to 30 sockets are open during a round (one per TTL).
+- One ICMP socket per session (before v0.27, up to 30 per round).
 
 ## JSON export (`hoplens-monitor/1`)
 
@@ -98,6 +112,7 @@ core exports it:
 {
   "format": "hoplens-monitor/1",
   "target": "1.1.1.1",
+  "flow": 41231,
   "rounds": 48,
   "target_ttl": 7,
   "hops": [
@@ -118,7 +133,10 @@ core exports it:
 }
 ```
 
-`addresses` lists every responder seen at that TTL, most recent first;
+`flow` (since v0.27) is the ICMP identifier every probe carried: the
+session's random flow id, or on Linux and Android the one the kernel chose
+if binding that id failed (the socket is kept, so it never changes within a
+session). `addresses` lists every responder seen at that TTL, most recent first;
 `history_ms` is oldest first, `null` = no answer in that round. Statistics
 follow the same definitions as `ttl` (loss, Welford standard deviation,
 percentiles over the last 256 samples), but the file layout is HopLens' own.

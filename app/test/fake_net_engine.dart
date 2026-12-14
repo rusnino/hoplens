@@ -515,7 +515,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.26.0';
+  String get appVersion => '0.27.0';
 
   @override
   List<String> get dnsRecordTypes => const [
@@ -845,6 +845,7 @@ class FakeMonitorSession implements MonitorSession {
 
     return MonitorSnapshot(
       rounds: _rounds,
+      flow: 41231,
       targetTtl: _rounds == 0 ? null : 7,
       hops: [for (var i = 0; i < (_rounds == 0 ? 0 : 7); i++) hop(i)],
       events: const [],

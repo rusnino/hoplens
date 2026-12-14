@@ -6,6 +6,13 @@
 //! first round probes up to `max_hops`, later rounds stop at the TTL where the
 //! target answers, and grow back if the target stops answering.
 //!
+//! All probes of a session belong to one Paris flow ([`PathFlow`]): the same
+//! ICMP identifier and checksum at every hop and in every round, so per-flow
+//! load balancers (ECMP) keep them on one path and each hop's graph follows
+//! one router. Several routers at a hop then mean a route change or
+//! per-packet balancing. A new session picks a new random flow, and may land
+//! on another of the balanced paths.
+//!
 //! The probing function is injectable ([`Monitor::round_with`]) so the logic
 //! is unit-tested without sockets.
 
@@ -14,7 +21,7 @@ use std::io;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use hoplens_probe::{ping, Outcome};
+use hoplens_probe::{random_flow, FlowId, Outcome, PathFlow};
 use hoplens_stats::HopStats;
 use serde::Serialize;
 
@@ -91,6 +98,9 @@ pub struct Monitor {
     rounds: u64,
     seq: u16,
     events: Vec<PathEvent>,
+    /// The session's flow id, and its socket once the first round opened it.
+    flow: FlowId,
+    path_flow: Option<PathFlow>,
 }
 
 impl Monitor {
@@ -108,7 +118,17 @@ impl Monitor {
             rounds: 0,
             seq: 1,
             events: Vec::new(),
+            flow: random_flow(),
+            path_flow: None,
         }
+    }
+
+    /// The ICMP identifier of this session's flow (on Linux and Android the
+    /// kernel's choice if binding the random flow id failed).
+    pub fn flow(&self) -> FlowId {
+        self.path_flow
+            .as_ref()
+            .map_or(self.flow, PathFlow::identifier)
     }
 
     pub fn target(&self) -> IpAddr {
@@ -132,35 +152,55 @@ impl Monitor {
         &self.events
     }
 
-    /// Probe every hop once, in parallel, over real ICMP sockets.
+    /// Probe every hop once, in parallel, over the session's flow (one ICMP
+    /// socket for the whole session).
     pub fn round(&mut self) -> io::Result<()> {
-        let target = self.target;
+        if self.path_flow.is_none() {
+            self.path_flow = Some(PathFlow::open(self.target, self.flow)?);
+        }
         let timeout = self.opts.timeout;
-        self.round_with(|ttl, seq| ping(target, seq, Some(ttl.into()), timeout))
+        let flow = self.path_flow.take().expect("opened above");
+        let result = self.round_batch(|ttls, first_seq| flow.probe(ttls, first_seq, timeout));
+        self.path_flow = Some(flow);
+        result
     }
 
-    /// Like [`round`](Self::round) with a custom prober `(ttl, seq) -> Outcome`.
+    /// Like [`round`](Self::round) with a custom prober `(ttl, seq) -> Outcome`,
+    /// one call per hop, in parallel.
     pub fn round_with<F>(&mut self, probe: F) -> io::Result<()>
     where
         F: Fn(u8, u16) -> io::Result<Outcome> + Sync,
     {
+        self.round_batch(|ttls, first_seq| {
+            std::thread::scope(|s| {
+                let probe = &probe;
+                let handles: Vec<_> = ttls
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &ttl)| {
+                        let seq = first_seq.wrapping_add(i as u16);
+                        s.spawn(move || probe(ttl, seq))
+                    })
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| h.join().expect("probe thread panicked"))
+                    .collect::<io::Result<Vec<_>>>()
+            })
+        })
+    }
+
+    /// One round with a prober for the whole path: `(ttls, first_seq)` →
+    /// one outcome per TTL, probe `i` with sequence number `first_seq + i`.
+    pub fn round_batch<F>(&mut self, probe: F) -> io::Result<()>
+    where
+        F: FnOnce(&[u8], u16) -> io::Result<Vec<Outcome>>,
+    {
         let n = self.probe_len;
         let first_seq = self.seq;
         self.seq = self.seq.wrapping_add(n.into());
-
-        let outcomes: Vec<Outcome> = std::thread::scope(|s| {
-            let probe = &probe;
-            let handles: Vec<_> = (1..=n)
-                .map(|ttl| {
-                    let seq = first_seq.wrapping_add(u16::from(ttl - 1));
-                    s.spawn(move || probe(ttl, seq))
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("probe thread panicked"))
-                .collect::<io::Result<Vec<_>>>()
-        })?;
+        let ttls: Vec<u8> = (1..=n).collect();
+        let outcomes = probe(&ttls, first_seq)?;
         self.rounds += 1;
         self.apply(outcomes);
         Ok(())
@@ -254,6 +294,7 @@ impl Monitor {
         serde_json::to_string_pretty(&SessionJson {
             format: "hoplens-monitor/1",
             target: self.target,
+            flow: self.flow(),
             rounds: self.rounds,
             target_ttl: self.target_ttl,
             hops,
@@ -267,6 +308,9 @@ impl Monitor {
 struct SessionJson<'a> {
     format: &'static str,
     target: IpAddr,
+    /// ICMP identifier of the session's one flow (Paris): every probe
+    /// carried it, with the same checksum.
+    flow: FlowId,
     rounds: u64,
     target_ttl: Option<u8>,
     hops: Vec<HopJson>,
@@ -463,5 +507,42 @@ mod tests {
         assert_eq!(v["hops"][0]["address"], "10.0.0.1");
         assert_eq!(v["hops"][2]["avg_ms"], 10.0);
         assert_eq!(v["hops"][0]["history_ms"][0], 1.0);
+        // The session's one flow, in the ephemeral range.
+        let flow = v["flow"].as_u64().unwrap();
+        assert!((32768..=60999).contains(&flow), "{flow}");
+        assert_eq!(flow, u64::from(m.flow()));
+    }
+
+    #[test]
+    fn a_round_hands_the_whole_path_to_one_prober() {
+        let round = AtomicUsize::new(0);
+        let mut m = Monitor::new(ip("192.0.2.9"), opts());
+        let mut calls = Vec::new();
+        for _ in 0..2 {
+            m.round_batch(|ttls, first_seq| {
+                calls.push((ttls.to_vec(), first_seq));
+                ttls.iter()
+                    .enumerate()
+                    .map(|(i, &ttl)| path(&round)(ttl, first_seq + i as u16))
+                    .collect()
+            })
+            .unwrap();
+            round.fetch_add(1, Ordering::SeqCst);
+        }
+        // Round 1 probes every TTL up to max_hops; round 2 stops at the
+        // target, and its sequence numbers follow on.
+        let max = opts().max_hops;
+        assert_eq!(calls[0], ((1..=max).collect::<Vec<u8>>(), 1));
+        assert_eq!(calls[1], (vec![1, 2, 3], 1 + u16::from(max)));
+        assert_eq!(m.target_ttl(), Some(3));
+    }
+
+    #[test]
+    fn sessions_pick_random_flows_in_the_ephemeral_range() {
+        let flows: std::collections::BTreeSet<_> = (0..64)
+            .map(|_| Monitor::new(ip("192.0.2.9"), opts()).flow())
+            .collect();
+        assert!(flows.iter().all(|f| (32768..=60999).contains(f)));
+        assert!(flows.len() > 32, "{} distinct of 64", flows.len());
     }
 }
