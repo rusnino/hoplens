@@ -213,6 +213,16 @@ void main() {
       }, variant: both);
     }
 
+    testWidgets('Traceroute › All paths with its graph', (tester) async {
+      await openTool(tester, 'Traceroute');
+      _narrow(tester);
+      await tester.tap(find.text('All paths'));
+      await tester.pumpAndSettle();
+      await _run(tester, 'Traceroute');
+      expect(find.text('Paths'), findsOneWidget);
+      await _scrollAll(tester);
+    }, variant: both);
+
     testWidgets('Compare two runs', (tester) async {
       await _openCompare(tester);
       _narrow(tester);
@@ -274,6 +284,22 @@ void main() {
       semantics.dispose();
     }, variant: both);
   });
+
+  testWidgets('Traceroute › All paths: the graph is read out', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openTool(tester, 'Traceroute');
+    await tester.tap(find.text('All paths'));
+    await tester.pumpAndSettle();
+    await _run(tester, 'Traceroute');
+    await _checkGuidelines(tester);
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Path graph, \d+ hops\. Hop 4: 2 routers, '),
+      ),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  }, variant: both);
 
   testWidgets('Edit favourites: labels and contrast', (tester) async {
     final semantics = tester.ensureSemantics();

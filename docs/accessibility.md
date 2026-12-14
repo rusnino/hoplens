@@ -18,8 +18,9 @@ Design 3 and Android's accessibility guidance on Android
 ## Screen readers (VoiceOver, TalkBack)
 
 - **Charts are described**: latency chart (Ping), each hop's history (Path
-  monitor), throughput (Bandwidth) — "Latency chart: 42 probes, from 11 to
-  24 ms, latest 12, 2 lost" (`describeSeries`, `ChartSemantics` in
+  monitor), throughput (Bandwidth), the Paths graph of an all-paths
+  trace ("Hop 4: 2 routers, … The paths meet again at hop 5, …") — "Latency
+  chart: 42 probes, from 11 to 24 ms, latest 12, 2 lost" (`describeSeries`, `ChartSemantics` in
   `lib/ui/chart_semantics.dart`).
 - **Verdicts are read as one** and start with their severity: "Warning. Loss
   starts at hop 5 …" (`VerdictCard`).

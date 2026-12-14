@@ -23,7 +23,9 @@ JSON fields per tool:
 - `ping`: `address`, `summary` (sent, received, loss and RTT statistics),
   `probes` (n, seq, result, from, rtt_ms), `background`.
 - `traceroute`: `address`, `mode` (`single_path` / `all_paths`), `hops` with
-  responders or routers, their names and AS, probes or flows.
+  responders or routers, their names and AS, probes or flows; all paths
+  also `links` — `from` and `to` (`ttl`, `address`, null for no reply) and
+  the number of `flows` between them, as the Paths graph draws them.
 - `monitor`: `address`, `interval_s`, `rounds`, `flow` (the session's
   one ICMP identifier), `hops` (mtr's columns plus
   p95), `background`, and `session` — the Rust core's full export

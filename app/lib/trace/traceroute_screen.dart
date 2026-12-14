@@ -12,6 +12,8 @@ import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
+import 'path_graph.dart';
+import 'path_graph_view.dart';
 import '../ui/verdict_card.dart';
 
 /// What a trace follows through load balancers.
@@ -329,6 +331,15 @@ class _TracerouteScreenState extends State<TracerouteScreen>
         json: {
           'address': _target,
           'mode': 'all_paths',
+          // Routers linked by the flows that went through both (the graph).
+          'links': [
+            for (final l in buildPathGraph(_paths).links)
+              {
+                'from': {'ttl': l.from.ttl, 'address': l.from.address},
+                'to': {'ttl': l.to.ttl, 'address': l.to.address},
+                'flows': l.flows,
+              },
+          ],
           'hops': [
             for (final h in _paths)
               {
@@ -460,6 +471,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     final running = _phase == _Phase.running;
     final verdict = _verdict();
     final embedded = EmbeddedPage.of(context);
+    final graph = _mode == TraceMode.all ? buildPathGraph(_paths) : null;
 
     return AdaptivePage(
       title: 'Traceroute',
@@ -513,7 +525,8 @@ class _TracerouteScreenState extends State<TracerouteScreen>
                       paths: hop.responders.length,
                     ),
             )
-        else
+        else ...[
+          if (graph != null && graph.branches) _PathGraphCard(graph: graph),
           for (final hop in _paths)
             _PathHopTile(
               hop: hop,
@@ -521,7 +534,41 @@ class _TracerouteScreenState extends State<TracerouteScreen>
               onRouter: (ip) =>
                   _actions(hop.ttl, ip, paths: hop.routers.length),
             ),
+        ],
       ],
+    );
+  }
+}
+
+/// The diamonds of an all-paths trace, above its hop list.
+class _PathGraphCard extends StatelessWidget {
+  const _PathGraphCard({required this.graph});
+
+  final PathGraph graph;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AdaptiveCard(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Paths', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            PathGraphView(graph: graph),
+            const SizedBox(height: 4),
+            Text(
+              'Lines join routers that the same flows went through, one hop '
+              'after the other; thicker = more flows. * = no reply.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -711,11 +758,48 @@ class _PathHopTile extends StatelessWidget {
   final Map<String, HopInfo> info;
   final ValueChanged<String> onRouter;
 
+  /// A router: address on the left, time and share of flows on the right;
+  /// at large text the figures go under the address (no room beside it).
+  Widget _routerRow(
+    BuildContext context,
+    PathRouter r, {
+    required bool balanced,
+  }) {
+    final theme = Theme.of(context);
+    final address = _Address(ip: r.address, info: info[r.address]);
+    final time = Figure(msText(r.avgMs), style: theme.textTheme.titleSmall);
+    final share = balanced
+        ? Text(
+            '${r.flows.length} of ${hop.sent} flows',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          )
+        : null;
+    if (largeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [address, time, ?share],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: address),
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [time, ?share],
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final figures = const [FontFeature.tabularFigures()];
     final balanced = hop.routers.length > 1;
 
     return AdaptiveCard(
@@ -738,35 +822,7 @@ class _PathHopTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: _Address(
-                                ip: r.address,
-                                info: info[r.address],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Figure(
-                                  msText(r.avgMs),
-                                  style: theme.textTheme.titleSmall,
-                                ),
-                                if (balanced)
-                                  Text(
-                                    '${r.flows.length} of ${hop.sent} flows',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                      fontFeatures: figures,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
+                        child: _routerRow(context, r, balanced: balanced),
                       ),
                     ),
                   if (balanced)

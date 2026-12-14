@@ -35,6 +35,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.25 ✅ | Favourites: name them, drag to reorder, remove — in Edit favourites (also for screen readers: Move up / Move down) — [docs/sharing.md](docs/sharing.md) |
 | v0.26 ✅ | Share a comparison of two runs — text, image and JSON (`hoplens-compare/1`) with both runs in full — [docs/sharing.md](docs/sharing.md) |
 | v0.27 ✅ | Path monitor on one Paris flow: every probe of a session follows one path through load balancers, so each hop's graph shows one router and route changes are real — [docs/monitor.md](docs/monitor.md) |
+| v0.28 ✅ | All paths: the **Paths** graph — load-balanced "diamonds" drawn from the flows each router shared with the next hop; read out for screen readers; `links` in JSON — [docs/probing.md](docs/probing.md) |
 
 ## Backlog
 
@@ -98,9 +99,6 @@ Play review if left undone. UX items come from the
       Console) — [docs/monitor.md](docs/monitor.md)
 - [ ] UDP flows for Paris traceroute on Android (iOS gives UDP sockets no
       Time Exceeded; Dublin traceroute's NAT detection needs raw sockets) —
-      [docs/probing.md](docs/probing.md)
-- [ ] All paths: draw the load-balanced "diamonds" as a graph, linking the
-      routers of consecutive hops through shared flows —
       [docs/probing.md](docs/probing.md)
 - [ ] Path MTU: locate a black hole hop by hop (TTL-limited probes with Don't
       Fragment) and try jumbo sizes on the LAN —

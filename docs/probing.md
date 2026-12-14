@@ -78,8 +78,16 @@ Two modes in the Traceroute tool:
   routers seen so far: 6 probes while one router answers, 11 for two, 16 for
   three, … (95 % confidence of having found every next hop; Veitch et al.,
   2009), at most 32. Each router is shown with the share of flows that went
-  through it. A flow seen at two consecutive hops links their routers, which
-  a diamond graph can use later.
+  through it. A flow seen at two consecutive hops links their routers: the
+  **Paths** graph above the hop list draws them (since v0.28), each hop's
+  routers side by side, lines between routers that flows went through one
+  after the other, thicker for more flows — a load-balanced hop shows as a
+  "diamond" (`app/lib/trace/path_graph.dart`). MDA probes 6 flows at a
+  single-router hop and more only at wider ones, so a flow not probed at a
+  hop with one node (one router, or "*") is drawn through that node: it is
+  the only way. A flow lost at a hop with several routers links across it.
+  The graph appears only when some hop has more than one router; screen
+  readers hear where the path splits and meets again.
 
 **Dublin traceroute** is not possible in an app: it sends UDP probes with
 chosen ports and reads the IP ID of the packets quoted in ICMP errors to find

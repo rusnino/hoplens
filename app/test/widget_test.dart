@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +19,7 @@ import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/about/licenses_screen.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/compare.dart';
+import 'package:hoplens/trace/path_graph.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/home/saved_targets.dart';
@@ -37,7 +39,9 @@ import 'package:hoplens/net/net_engine.dart'
         BwServer,
         DnsRecord,
         IfAddress,
+        MultipathHop,
         NetInterface,
+        PathRouter,
         ProbeKind,
         ProbeResult,
         PublicIp,
@@ -195,7 +199,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.27.0'), findsOneWidget);
+    expect(find.text('Version 0.28.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1030,7 +1034,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.27.0 · Ping · example.com'),
+      startsWith('HopLens 0.28.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1355,7 +1359,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.27.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.28.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1473,7 +1477,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.27.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.28.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1522,10 +1526,116 @@ void main() {
     expect(lines[header + 3], startsWith('3  *'));
   }, variant: both);
 
+  group('path graph', () {
+    MultipathHop hop(int ttl, Map<String, List<int>> routers, {int? sent}) =>
+        MultipathHop(
+          ttl: ttl,
+          routers: [
+            for (final MapEntry(key: a, value: flows) in routers.entries)
+              PathRouter(
+                address: a,
+                flows: Uint16List.fromList(flows),
+                avgMs: 1,
+                isTarget: a == 'T',
+              ),
+          ],
+          sent: sent ?? routers.values.fold(0, (n, f) => n + f.length),
+          lost: 0,
+          isFinal: routers.containsKey('T'),
+        );
+    Map<String, int> links(PathGraph g) => {
+      for (final l in g.links)
+        '${l.from.address ?? '*'}@${l.from.ttl}→${l.to.address ?? '*'}@${l.to.ttl}':
+            l.flows,
+    };
+
+    test('a diamond: the extra flows pass the single routers around it', () {
+      // MDA: 6 flows at the single-router hops, 11 at the wide one.
+      final g = buildPathGraph([
+        hop(1, {
+          'R': [0, 1, 2, 3, 4, 5],
+        }),
+        hop(2, {
+          'A': [0, 2, 4, 6, 8, 10],
+          'B': [1, 3, 5, 7, 9],
+        }),
+        hop(3, {
+          'T': [0, 1, 2, 3, 4, 5],
+        }),
+      ]);
+      expect(g.branches, isTrue);
+      expect(g.width, 2);
+      expect(links(g), {
+        'R@1→A@2': 6,
+        'R@1→B@2': 5,
+        'A@2→T@3': 6,
+        'B@2→T@3': 5,
+      });
+      expect(
+        describePathGraph(g),
+        'Path graph, 3 hops. Hop 2: 2 routers, A, 6 flows; B, 5 flows. '
+        'The paths meet again at hop 3, T.',
+      );
+    });
+
+    test('a silent hop is one "*" every flow passes', () {
+      final g = buildPathGraph([
+        hop(1, {
+          'R': [0, 1, 2],
+        }),
+        hop(2, {}, sent: 6),
+        hop(3, {
+          'C': [0, 2],
+          'D': [1],
+        }),
+      ]);
+      expect(g.levels[1].single.address, isNull);
+      expect(links(g), {'R@1→*@2': 3, '*@2→C@3': 2, '*@2→D@3': 1});
+    });
+
+    test('a flow lost at a wide hop links across it', () {
+      final g = buildPathGraph([
+        hop(1, {
+          'R': [0, 1, 2, 3, 4],
+        }),
+        hop(2, {
+          'A': [0, 2],
+          'B': [1, 3],
+        }, sent: 5), // flow 4 lost
+        hop(3, {
+          'C': [0, 1, 4],
+          'D': [2, 3],
+        }),
+      ]);
+      final l = links(g);
+      expect(l['R@1→C@3'], 1); // flow 4 skips hop 2
+      expect(l['A@2→C@3'], 1);
+      expect(l['A@2→D@3'], 1);
+      expect(l['B@2→C@3'], 1);
+      expect(l['B@2→D@3'], 1);
+      expect(
+        describePathGraph(
+          buildPathGraph([
+            hop(1, {
+              'R': [0],
+            }),
+            hop(2, {
+              'T': [0],
+            }),
+          ]),
+        ),
+        'Path graph, 2 hops. One router at every hop: no load balancing.',
+      );
+    });
+  });
+
   testWidgets('traceroute: all paths finds every router of a hop', (
     tester,
   ) async {
     await openTool(tester, 'Traceroute');
+    // A tall phone: the graph and every hop are on screen.
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
     await tester.enterText(field, 'example.com');
 
     // Nothing ran yet, so switching mode does not start a trace.
@@ -1549,6 +1659,15 @@ void main() {
     expect(find.text('load-balanced: 2 routers'), findsOneWidget);
     expect(find.text('6 flows, none answered'), findsOneWidget);
     expect(find.text('6 flows, 2 lost'), findsOneWidget);
+    // The diamond at hop 4, drawn above the list and read out.
+    expect(find.text('Paths'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(
+        'Path graph, 7 hops. Hop 4: 2 routers, 198.51.100.17, 6 flows; '
+        '198.51.100.21, 5 flows. The paths meet again at hop 5, 203.0.113.9.',
+      ),
+      findsOneWidget,
+    );
 
     // A router of the load-balanced hop has the usual hop actions.
     await tester.tap(find.text('198.51.100.21'));
@@ -1947,7 +2066,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.27.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.28.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
