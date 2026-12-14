@@ -33,6 +33,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.23 ✅ | Shared reports name the network of the run (text, image, JSON, History detail), noted when the run starts — [docs/sharing.md](docs/sharing.md) |
 | v0.24 ✅ | History: compare two runs of the same target side by side — path hop by hop, loss, latency, throughput; changes marked only past ordinary jitter — [docs/sharing.md](docs/sharing.md) |
 | v0.25 ✅ | Favourites: name them, drag to reorder, remove — in Edit favourites (also for screen readers: Move up / Move down) — [docs/sharing.md](docs/sharing.md) |
+| v0.26 ✅ | Share a comparison of two runs — text, image and JSON (`hoplens-compare/1`) with both runs in full — [docs/sharing.md](docs/sharing.md) |
 
 ## Backlog
 
@@ -79,11 +80,6 @@ Play review if left undone. UX items come from the
 - [x] CI check that fails when the set of crypto crates in the app changes,
       so the encryption inventory and the ANSSI declaration stay accurate —
       [docs/store/encryption.md](docs/store/encryption.md)
-
-**UX (from the review)**
-
-- [ ] Share a comparison of two runs (text and image, like a report) —
-      [docs/sharing.md](docs/sharing.md)
 
 **Features**
 

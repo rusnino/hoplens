@@ -241,6 +241,7 @@ class HistoryDetail extends StatelessWidget {
         builder: (_) => CompareScreen(
           earlier: otherFirst ? r : report,
           later: otherFirst ? report : r,
+          appVersion: engine.appVersion,
         ),
       );
     }

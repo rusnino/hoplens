@@ -2,8 +2,8 @@
 
 ## Share
 
-Ping, Traceroute, Path monitor, Port scan, LAN scan and Bandwidth have a
-**Share** button (top right; in the target screen above the tool). It asks for a
+Ping, Traceroute, Path monitor, Port scan, LAN scan, Bandwidth and Compare
+have a **Share** button (top right; in the target screen above the tool). It asks for a
 format, then opens the system share sheet:
 
 | Format | What it is | Built by |
@@ -31,6 +31,11 @@ JSON fields per tool:
 - `lan`: `network`, `interface`, `router`, `hosts`.
 - `bandwidth`: `server` (iperf3 / xfr), `protocol`, `direction`, `streams`,
   `duration_s`, `public_server`, `result`, `intervals`.
+- `compare` (format `hoplens-compare/1`): `compared_tool`, `headline`,
+  `earlier` and `later` (`time`, `network`, `version`, and `result` — that
+  run's own JSON fields as above), `sections` (`title`, `note`, `rows` with
+  `label`, `earlier`, `later`, `change`: same / better / worse / differs /
+  added / gone).
 
 The image and JSON file are written to the app's temporary folder for the
 share sheet (share_plus does this). On iPad the sheet is a popover pointing
@@ -109,7 +114,17 @@ a wide table scrolling sideways), with Share and Run again.
     that really changed: "The path changed at hop 3; to the target:
     slower." — or "No real change: within ordinary jitter."
   - At 150 % text and above each row stacks: label, then "earlier → later".
-  - A comparison is not shared yet; share either run on its own.
+  - **Share** (top right) sends the comparison like any result
+    (`comparisonReport` in `compare.dart`). Text: the heading "HopLens
+    0.26.0 · Traceroute comparison · example.com", then Earlier and Later
+    (each run's time with UTC offset and its network) and Result (the
+    headline) as facts; one table with each section's name on its own line
+    and its rows indented under it — label, earlier, later, and the change
+    as a word (better, worse, changed, new, gone), since text has no
+    colour; section notes last. Image: the same table, section names in the
+    accent colour, up to 60 rows. JSON: `tool` `compare`, both runs in full
+    (see the fields above). The share time is the report's time; each run
+    keeps its own.
 
 - Storage: one JSON file per result (`Report.toStored()`: facts, tables,
   notes, the JSON fields, a summary line) in the app's support folder under

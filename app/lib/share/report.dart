@@ -19,10 +19,19 @@ class ReportColumn {
 }
 
 class ReportTable {
-  const ReportTable({required this.columns, required this.rows});
+  const ReportTable({
+    required this.columns,
+    required this.rows,
+    this.headings = const {},
+  });
 
   final List<ReportColumn> columns;
   final List<List<String>> rows;
+
+  /// Rows that head a group (a comparison's "Target", "Route"): only their
+  /// first cell counts. The text indents the rows under them; the image
+  /// sets them apart.
+  final Set<int> headings;
 }
 
 /// A result to share: as plain text (aligned like mtr's report), a JSON
@@ -62,6 +71,9 @@ class Report {
         rows: [
           for (final r in t['rows'] as List) [for (final c in r as List) '$c'],
         ],
+        headings: {
+          for (final i in t['headings'] as List? ?? const []) i as int,
+        },
       );
     }
 
@@ -185,11 +197,18 @@ class Report {
     final t = table;
     if (t != null && t.rows.isNotEmpty) {
       out.writeln();
+      // Rows under a heading are indented by two spaces.
+      final indent = t.headings.isEmpty ? '' : '  ';
+      final body = [
+        for (var i = 0; i < t.rows.length; i++)
+          if (!t.headings.contains(i))
+            [indent + t.rows[i][0], ...t.rows[i].skip(1)],
+      ];
       final widths = [
         for (var c = 0; c < t.columns.length; c++)
           [
             t.columns[c].label.length,
-            for (final r in t.rows) r[c].length,
+            for (final r in body) r[c].length,
           ].fold(0, _max),
       ];
       String line(List<String> cells) => [
@@ -199,8 +218,11 @@ class Report {
               : cells[c].padRight(widths[c]),
       ].join('  ').trimRight();
       out.writeln(line([for (final c in t.columns) c.label]));
-      for (final r in t.rows) {
-        out.writeln(line(r));
+      for (var i = 0; i < t.rows.length; i++) {
+        final r = t.rows[i];
+        out.writeln(
+          t.headings.contains(i) ? r[0] : line([indent + r[0], ...r.skip(1)]),
+        );
       }
     }
     if (notes.isNotEmpty) {
@@ -220,6 +242,8 @@ class Report {
                 {'label': c.label, 'numeric': c.numeric, 'wide': c.wide},
             ],
             'rows': t.rows,
+            if (t.headings.isNotEmpty)
+              'headings': (t.headings.toList()..sort()),
           };
     return {
       'tool': tool,

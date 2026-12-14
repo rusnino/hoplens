@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 14 December 2026 (updated for v0.25)_
+_Effective: 14 December 2026 (updated for v0.26)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -63,13 +63,14 @@ and handles it under its own privacy policy:
 These requests are made only when you open a tool or press Start / Scan /
 Search; a scan never starts by itself.
 
-**Sharing results.** Share (in Ping, Traceroute, Path monitor and the scans)
-hands the result — as text, an image or a JSON file — to the app or person
+**Sharing results.** Share (in Ping, Traceroute, Path monitor, the scans,
+Bandwidth and Compare) hands the result — as text, an image or a JSON file — to the app or person
 you pick in your phone's share sheet, and to no one else. A shared result
 contains what the screen shows: addresses, names and timings, including
 your public and local IP addresses where the tool shows them, and the
 network it ran on (Wi-Fi or mobile data, and your provider's AS number and
-name).
+name). A shared comparison holds both runs it compares, each with its time
+and network.
 
 ## Permissions
 

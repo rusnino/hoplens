@@ -113,19 +113,36 @@ class ReportView extends StatelessWidget {
                           ),
                       ],
                     ),
-                    for (final r in rows)
-                      TableRow(
-                        children: [
-                          for (var c = 0; c < r.length; c++)
+                    for (var i = 0; i < rows.length; i++)
+                      if (table.headings.contains(i))
+                        // A group heading: its name in the label style,
+                        // the other cells left empty.
+                        TableRow(
+                          children: [
                             _Cell(
-                              r[c],
-                              numeric: table.columns[c].numeric,
-                              style: text.bodySmall?.copyWith(
-                                fontFeatures: tabular,
+                              rows[i][0],
+                              numeric: false,
+                              style: text.labelLarge?.copyWith(
+                                color: scheme.primary,
                               ),
                             ),
-                        ],
-                      ),
+                            for (var c = 1; c < table.columns.length; c++)
+                              const SizedBox.shrink(),
+                          ],
+                        )
+                      else
+                        TableRow(
+                          children: [
+                            for (var c = 0; c < rows[i].length; c++)
+                              _Cell(
+                                rows[i][c],
+                                numeric: table.columns[c].numeric,
+                                style: text.bodySmall?.copyWith(
+                                  fontFeatures: tabular,
+                                ),
+                              ),
+                          ],
+                        ),
                   ],
                 ),
               ),

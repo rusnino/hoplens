@@ -195,7 +195,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.25.0'), findsOneWidget);
+    expect(find.text('Version 0.26.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1030,7 +1030,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.25.0 · Ping · example.com'),
+      startsWith('HopLens 0.26.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1199,6 +1199,67 @@ void main() {
       expect(route['Hop 4'], Change.same);
     });
 
+    test('a comparison shares as text and JSON, grouped by section', () {
+      final earlier = run(
+        'traceroute',
+        trace(['192.168.1.1', null, '198.51.100.17', '1.1.1.1'], 20),
+      );
+      final later = run(
+        'traceroute',
+        trace(['192.168.1.1', '10.20.0.1', '198.51.100.99', '1.1.1.1'], 31),
+        minute: 30,
+      );
+      final c = compareRuns(earlier, later)!;
+      final r = comparisonReport(earlier, later, c, appVersion: '2.0.0');
+      expect(r.heading, 'HopLens 2.0.0 · traceroute comparison · example.com');
+      expect(r.fileName('json'), startsWith('hoplens-compare-example.com-'));
+
+      final lines = r.text().split('\n');
+      // Both runs and the headline lead, like a report's facts.
+      expect(
+        lines,
+        contains(matches(RegExp(r'^Earlier +2026-12-14 10:00:00 '))),
+      );
+      expect(lines, contains(matches(RegExp(r'^Later +2026-12-14 10:30:00 '))));
+      expect(
+        lines,
+        contains(matches(RegExp(r'^Result +The path changed at hop 3; '))),
+      );
+      // A section name on its own line, its rows indented under it; the
+      // change is a word, as text has no colour.
+      expect(lines, contains('Route'));
+      expect(
+        lines,
+        contains(
+          matches(
+            RegExp(r'^  Hop 3 +198\.51\.100\.17 +198\.51\.100\.99 +changed$'),
+          ),
+        ),
+      );
+      expect(lines, contains(matches(RegExp(r'^  Hop 2 +\* +10\.20\.0\.1$'))));
+      expect(lines, contains(matches(RegExp(r'^  Avg +20 ms +31 ms +worse$'))));
+
+      final json = jsonDecode(r.jsonText()) as Map<String, Object?>;
+      expect(json['tool'], 'compare');
+      expect(json['format'], 'hoplens-compare/1');
+      expect(json['compared_tool'], 'traceroute');
+      expect((json['earlier'] as Map)['result'], earlier.json);
+      final route = (json['sections'] as List).cast<Map>().firstWhere(
+        (s) => s['title'] == 'Route',
+      );
+      expect(
+        (route['rows'] as List).cast<Map>().firstWhere(
+          (row) => row['label'] == 'Hop 3',
+        )['change'],
+        'differs',
+      );
+
+      // Headings survive storage, like any report table.
+      final back = Report.fromStored(r.toStored());
+      expect(back.table!.headings, r.table!.headings);
+      expect(back.text(), r.text());
+    });
+
     test('bandwidth, LAN and port scans', () {
       final bw = compareRuns(
         run('bandwidth', {
@@ -1288,6 +1349,21 @@ void main() {
       find.bySemanticsLabel(RegExp(r'^Avg\n12 ms\n40 ms\nworse$')),
       findsOneWidget,
     );
+
+    // Shared as text, image or JSON, like any result.
+    await shareAs(tester, 'Text');
+    final text = shared.texts.single;
+    expect(
+      text,
+      startsWith('HopLens 0.26.0 · Ping comparison · example.com\n'),
+    );
+    expect(text, contains('Result   Later run: Slower.'));
+    expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
+    await shareAs(tester, 'JSON file');
+    expect(shared.files.last.name, startsWith('hoplens-compare-example.com-'));
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['format'], 'hoplens-compare/1');
+    expect(json['headline'], 'Later run: Slower.');
     semantics.dispose();
   }, variant: both);
 
@@ -1397,7 +1473,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.25.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.26.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1869,7 +1945,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.25.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.26.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
 
@@ -2217,6 +2293,53 @@ void main() {
     ]);
     final width = ByteData.sublistView(png, 16, 20).getUint32(0);
     expect(width, 1200);
+  });
+
+  testWidgets('a comparison renders as a PNG, its sections set apart', (
+    tester,
+  ) async {
+    Report trace(String hop3, double avg, int day) => Report(
+      tool: 'traceroute',
+      title: 'Traceroute',
+      target: '1.1.1.1',
+      appVersion: '1.2.3',
+      time: DateTime(2026, 12, day, 9),
+      json: {
+        'mode': 'single_path',
+        'hops': [
+          for (final (i, a) in ['192.168.1.1', hop3, '1.1.1.1'].indexed)
+            {
+              'ttl': i + 1,
+              'loss_pct': 0.0,
+              'avg_ms': i == 2 ? avg : 3.0,
+              'responders': [
+                {'address': a},
+              ],
+            },
+        ],
+      },
+    );
+    final a = trace('10.0.0.1', 12, 7);
+    final b = trace('10.0.0.9', 30, 8);
+    final r = comparisonReport(a, b, compareRuns(a, b)!, appVersion: '1.2.3');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SingleChildScrollView(child: ReportView(report: r)),
+      ),
+    );
+    // Section names stand alone, in the label style.
+    for (final title in ['Target', 'Route']) {
+      final t = tester.widget<Text>(find.text(title));
+      expect(
+        t.style?.color,
+        Theme.of(tester.element(find.text(title))).colorScheme.primary,
+      );
+    }
+    expect(find.text('changed'), findsOneWidget);
+    final png = await tester.runAsync(
+      () => renderReportPng(tester.element(find.byType(ReportView)), r),
+    );
+    expect(png!.sublist(1, 4), [0x50, 0x4E, 0x47]); // "PNG"
   });
 
   test('errors are explained in plain words', () {

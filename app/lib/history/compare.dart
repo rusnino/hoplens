@@ -404,3 +404,94 @@ int _natural(String x, String y) {
   }
   return px.length - py.length;
 }
+
+/// The word for [c] in a shared comparison (and for screen readers on the
+/// Compare screen): empty when nothing changed.
+String changeWord(Change c) => switch (c) {
+  Change.same => '',
+  Change.better => 'better',
+  Change.worse => 'worse',
+  Change.differs => 'changed',
+  Change.added => 'new',
+  Change.gone => 'gone',
+};
+
+/// [c] as a report to share: the headline and both runs (time, network) as
+/// facts, every section as a group of rows with a change word (text and
+/// image carry no colour), the section notes at the end. JSON: format
+/// `hoplens-compare/1`, with each run's own JSON as it was shared.
+Report comparisonReport(
+  Report earlier,
+  Report later,
+  Comparison c, {
+  required String appVersion,
+  DateTime? time,
+}) {
+  String run(Report r) => [timeText(r.time), ?r.network?.long].join(' · ');
+  final rows = <List<String>>[];
+  final headings = <int>{};
+  for (final s in c.sections) {
+    headings.add(rows.length);
+    rows.add([s.title, '', '', '']);
+    for (final r in s.rows) {
+      rows.add([r.label, r.earlier, r.later, changeWord(r.change)]);
+    }
+  }
+  Map<String, Object?> side(Report r) => {
+    'time': isoTime(r.time),
+    'network': ?r.network?.toJson(),
+    'version': r.appVersion,
+    'result': r.json,
+  };
+  return Report(
+    tool: 'compare',
+    title: '${earlier.title} comparison',
+    target: earlier.target,
+    appVersion: appVersion,
+    time: time,
+    facts: [
+      ('Earlier', run(earlier)),
+      ('Later', run(later)),
+      ('Result', c.headline),
+    ],
+    table: ReportTable(
+      columns: const [
+        ReportColumn(''),
+        ReportColumn('Earlier', wide: true),
+        ReportColumn('Later', wide: true),
+        ReportColumn(''),
+      ],
+      rows: rows,
+      headings: headings,
+    ),
+    // A route compare can be long; the image keeps more rows than a list.
+    imageRows: 60,
+    notes: [
+      for (final s in c.sections)
+        if (s.note != null) '${s.title}: ${s.note}',
+    ],
+    json: {
+      'format': 'hoplens-compare/1',
+      'compared_tool': earlier.tool,
+      'headline': c.headline,
+      'earlier': side(earlier),
+      'later': side(later),
+      'sections': [
+        for (final s in c.sections)
+          {
+            'title': s.title,
+            'note': ?s.note,
+            'rows': [
+              for (final r in s.rows)
+                {
+                  'label': r.label,
+                  'earlier': r.earlier,
+                  'later': r.later,
+                  'change': r.change.name,
+                },
+            ],
+          },
+      ],
+    },
+  );
+}

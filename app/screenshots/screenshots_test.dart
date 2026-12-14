@@ -23,6 +23,7 @@ import 'package:hoplens/bandwidth/public_server_picker.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
+import 'package:hoplens/history/compare.dart';
 import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
@@ -292,6 +293,7 @@ void main() {
     // The image Share makes, here from a simulated monitor session.
     'report-image': (_ReportShot(engine), null),
     'compare': (_compareShot(), null),
+    'compare-image': (_compareImageShot(engine.appVersion), null),
     'history': (
       null,
       (tester) async {
@@ -374,6 +376,34 @@ void main() {
 }
 
 /// A path monitor report as Share renders it: light, whatever the theme.
+/// A report as its shared image, scaled to the screen (600 points wide).
+class _ImageShot extends StatelessWidget {
+  const _ImageShot(this.report);
+
+  final Report report;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeData(
+      colorSchemeSeed: Colors.teal,
+      platform: Theme.of(context).platform,
+    );
+    return Theme(
+      data: theme,
+      child: ColoredBox(
+        color: theme.colorScheme.surface,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: FittedBox(
+              child: SizedBox(width: 600, child: ReportView(report: report)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ReportShot extends StatefulWidget {
   const _ReportShot(this.engine);
 
@@ -545,6 +575,26 @@ Future<void> _savedTargets(WidgetTester tester) async {
 }
 
 CompareScreen _compareShot() {
+  final (earlier, later) = _compareRuns();
+  return CompareScreen(earlier: earlier, later: later);
+}
+
+/// The comparison as the image Share makes.
+Widget _compareImageShot(String appVersion) {
+  final (earlier, later) = _compareRuns();
+  return _ImageShot(
+    comparisonReport(
+      earlier,
+      later,
+      compareRuns(earlier, later)!,
+      appVersion: appVersion,
+      time: DateTime(2026, 12, 8, 21, 15),
+    ),
+  );
+}
+
+/// Two traceroutes to example.com a day apart: the path changed at hop 3.
+(Report, Report) _compareRuns() {
   Report trace(
     DateTime time,
     RunNetwork network,
@@ -572,8 +622,8 @@ CompareScreen _compareShot() {
     },
   );
   const home = RunNetwork(kind: 'Wi-Fi', asn: 64511, asName: 'EXAMPLE-ISP');
-  return CompareScreen(
-    earlier: trace(DateTime(2026, 12, 7, 19, 30), home, [
+  return (
+    trace(DateTime(2026, 12, 7, 19, 30), home, [
       '192.168.1.1',
       '10.20.0.1',
       '198.51.100.17',
@@ -581,7 +631,7 @@ CompareScreen _compareShot() {
       '203.0.113.130',
       '93.184.215.14',
     ], 23.4),
-    later: trace(DateTime(2026, 12, 8, 21, 2), home, [
+    trace(DateTime(2026, 12, 8, 21, 2), home, [
       '192.168.1.1',
       '10.20.0.1',
       '198.51.100.41',

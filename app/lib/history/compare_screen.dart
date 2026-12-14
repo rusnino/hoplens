@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../share/report.dart';
+import '../share/share_report.dart';
 import '../ui/adaptive.dart';
 import 'compare.dart';
 import 'history_store.dart';
@@ -16,10 +17,15 @@ class CompareScreen extends StatelessWidget {
     required this.later,
     this.earlierEntry,
     this.laterEntry,
+    this.appVersion,
   });
 
   final Report earlier;
   final Report later;
+
+  /// The app's version for the shared comparison; tests leave it out and
+  /// get the later run's.
+  final String? appVersion;
   final HistoryEntry? earlierEntry;
   final HistoryEntry? laterEntry;
 
@@ -28,6 +34,18 @@ class CompareScreen extends StatelessWidget {
     final c = compareRuns(earlier, later);
     return AdaptivePage(
       title: 'Compare',
+      actions: [
+        shareAction(
+          context,
+          enabled: c != null,
+          report: () => comparisonReport(
+            earlier,
+            later,
+            c!,
+            appVersion: appVersion ?? later.appVersion,
+          ),
+        ),
+      ],
       children: [
         Text(
           '${earlier.title} · ${earlier.target}',
@@ -143,27 +161,27 @@ class _Section extends StatelessWidget {
     Change.same => null,
     Change.better => (
       apple ? CupertinoIcons.arrow_down_circle_fill : Icons.trending_down,
-      'better',
+      changeWord(c),
       green,
     ),
     Change.worse => (
       apple ? CupertinoIcons.arrow_up_circle_fill : Icons.trending_up,
-      'worse',
+      changeWord(c),
       red,
     ),
     Change.differs => (
       apple ? CupertinoIcons.arrow_right_arrow_left : Icons.swap_horiz,
-      'changed',
+      changeWord(c),
       amber,
     ),
     Change.added => (
       apple ? CupertinoIcons.plus_circle_fill : Icons.add_circle,
-      'new',
+      changeWord(c),
       amber,
     ),
     Change.gone => (
       apple ? CupertinoIcons.minus_circle_fill : Icons.remove_circle,
-      'gone',
+      changeWord(c),
       amber,
     ),
   };
