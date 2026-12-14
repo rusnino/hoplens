@@ -7,7 +7,7 @@
 | Rust unit tests | Packet building and parsing, statistics, DNS / WHOIS / ASN parsing, NAT64 synthesis | `cd core && cargo test` (offline) |
 | Network namespaces | Real Linux routers (client → r1 → r2 → server, IPv4 and IPv6): TTL, Time Exceeded, Unreachable, traceroute, path monitor | `HOPLENS_NETNS=1`, CI job `core / netns` |
 | Live internet | Public DNS, WHOIS referrals, public IP | `HOPLENS_LIVE=1`, CI |
-| xfr server | Bandwidth tests (TCP / UDP / QUIC, PSK, cancel) against an in-process xfr server | `cargo test -p hoplens-bandwidth` |
+| xfr server | Bandwidth tests (TCP / UDP / QUIC, PSK, cancel) against an in-process xfr server; a server that cannot bind its port (xfr also takes UDP on it, which another test may hold) is retried on a fresh one | `cargo test -p hoplens-bandwidth` |
 | Widget tests | Every screen on both UIs (Android Material 3, iOS Cupertino) with `FakeNetEngine` | `cd app && flutter test` |
 | Screenshots | Golden images of both UIs, light and dark | `flutter test screenshots` |
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
@@ -41,7 +41,10 @@ In CI they run on Android emulators (API 29 and 35) and an iPhone simulator;
 `tag-release` waits for those jobs like for the builds. CI runs them through
 `.github/scripts/device-tests.sh`, which runs them once more when the Dart
 Development Service fails to start (the API 35 emulator does that often,
-before any test runs) and never for a failing test. `--no-dds` is no way
+before any test runs) and never for a failing test. Before that second run
+it waits up to 5 minutes for the emulator to be back on adb and booted: on
+v0.25.0 the emulator dropped off adb with the DDS failure, and the retry
+found no device. `--no-dds` is no way
 out: without DDS flutter_tools cannot listen for the integration_test golden
 comparator and reports the file as failed even when every test passed. Each
 device job stops after 40 minutes: a run where the emulator or simulator

@@ -9,16 +9,33 @@ use std::time::{Duration, Instant};
 use hoplens_bandwidth::{BandwidthTest, Direction, Protocol, TestOptions};
 
 /// Start an xfr server (TCP, UDP and QUIC on one port) on a free port.
+///
+/// The port is free for TCP when picked, but xfr also binds UDP on it, and
+/// another test's UDP socket may hold that number (macOS hands out TCP and
+/// UDP from one ephemeral range). A server that exits before it accepts
+/// connections is therefore retried on a fresh port, up to five times.
 fn spawn_server(psk: Option<&str>) -> u16 {
+    let mut last = String::new();
+    for _ in 0..5 {
+        match try_spawn_server(psk) {
+            Ok(port) => return port,
+            Err(e) => last = e,
+        }
+    }
+    panic!("xfr server did not start: {last}");
+}
+
+fn try_spawn_server(psk: Option<&str>) -> Result<u16, String> {
     let port = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
         .unwrap()
         .port();
     let psk = psk.map(str::to_string);
+    let (ended, server_ended) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async move {
+        let result = rt.block_on(async move {
             let config = xfr::ServerConfig {
                 port,
                 one_off: false,
@@ -29,16 +46,22 @@ fn spawn_server(psk: Option<&str>) -> u16 {
                 address_family: xfr::net::AddressFamily::V4Only,
                 ..Default::default()
             };
-            let _ = xfr::Server::new(config).run().await;
+            xfr::Server::new(config).run().await
         });
+        let _ = ended.send(format!("port {port}: {result:?}"));
     });
     // Wait until the control port accepts connections.
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(10);
     while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
-        assert!(Instant::now() < deadline, "xfr server did not start");
+        if let Ok(why) = server_ended.try_recv() {
+            return Err(why);
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("port {port}: no answer in 10 s"));
+        }
         std::thread::sleep(Duration::from_millis(50));
     }
-    port
+    Ok(port)
 }
 
 fn opts(port: u16) -> TestOptions {

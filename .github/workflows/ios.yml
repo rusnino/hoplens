@@ -3,9 +3,9 @@ name: ios
 on:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py", ".github/scripts/device-tests.sh"]
   pull_request:
-    paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py"]
+    paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py", ".github/scripts/device-tests.sh"]
   workflow_dispatch:
 
 permissions:
