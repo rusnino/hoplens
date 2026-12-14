@@ -53,10 +53,19 @@ HopLens fixes both fields per flow (`core/probe/src/flow.rs`):
 
 - the **identifier** is the flow id. Linux and Android rewrite it with the
   ping socket's bound "port", so each flow's socket is bound to the flow id;
-  Darwin sends it as written. A bind that fails (id in use, or refused by the
-  security policy) leaves an ephemeral id that the flow's probes still share.
-  Flow ids come from the usual ephemeral range (32768–60999): binding outside
-  it is checked against Android's SELinux policy;
+  Darwin sends it as written. Binding an id another ping socket already
+  holds does **not** fail on Linux (checked on 6.18 in the netns tests):
+  both sockets send it, so the flow keeps its path — but the kernel
+  delivers the replies to the newest socket only, and the older one loses
+  them. So the app keeps a list of the ids its open sockets hold
+  (`flows_in_use`), and new flows avoid them: the path monitor's session id
+  (`random_flow`) and a traceroute's flow or block of 32
+  (`random_flow_block`, taken through the bridge's `random_flow_base`).
+  Other apps' sockets are out of reach; with 28 232 ids a clash is rare.
+  A bind the security policy refuses leaves an ephemeral id that the
+  flow's probes still share. Flow ids come from the usual ephemeral range
+  (32768–60999): binding outside it is checked against Android's SELinux
+  policy;
 - a **compensation word** after the payload marker, `!seq`, keeps the
   checksum constant while the sequence number changes (`seq + !seq` is the
   same in ones'-complement arithmetic for every `seq`). Replies are still

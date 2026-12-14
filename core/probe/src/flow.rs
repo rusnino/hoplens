@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::{
@@ -285,9 +286,76 @@ fn open_flow_socket(v6: bool, ttl: Option<u8>, flow: FlowId) -> io::Result<UdpSo
     Ok(socket.into())
 }
 
+/// Flow ids held by this app's open flow sockets, with how many hold each.
+///
+/// Linux lets a second ping socket bind an id another one holds (both then
+/// send it, so the path does not change), but delivers the replies to the
+/// newest socket only: the older one loses them. A path monitor (one socket
+/// for its whole session) would see false loss while a traceroute probed
+/// with its id. New flows avoid the ids held here; other apps' sockets are
+/// out of reach, and with 28 232 ids a clash with one is rare.
+static HELD: Mutex<BTreeMap<FlowId, usize>> = Mutex::new(BTreeMap::new());
+
+/// An id held while a socket that carries it is open.
+struct Hold(FlowId);
+
+impl Hold {
+    fn new(flow: FlowId) -> Self {
+        *held().entry(flow).or_default() += 1;
+        Self(flow)
+    }
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut h = held();
+        if let Some(n) = h.get_mut(&self.0) {
+            *n -= 1;
+            if *n == 0 {
+                h.remove(&self.0);
+            }
+        }
+    }
+}
+
+fn held() -> std::sync::MutexGuard<'static, BTreeMap<FlowId, usize>> {
+    HELD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Flow ids this app's open sockets carry right now.
+pub fn flows_in_use() -> Vec<FlowId> {
+    held().keys().copied().collect()
+}
+
 /// A random flow id in the usual ephemeral range (32768..=60999), where
-/// binding a ping socket is never checked against a security policy.
+/// binding a ping socket is never checked against a security policy, and
+/// one no open socket of this app holds.
 pub fn random_flow() -> FlowId {
+    random_flow_block(1)
+}
+
+/// The first of `width` consecutive flow ids (all-paths traces use a block)
+/// in the ephemeral range, none of them held by an open socket of this app.
+pub fn random_flow_block(width: u16) -> FlowId {
+    const FIRST: u32 = 32768;
+    const LAST: u32 = 60999;
+    let width = u32::from(width.clamp(1, 1024));
+    let starts = LAST - FIRST + 2 - width; // bases whose block fits
+    let mut base = FIRST;
+    for _ in 0..64 {
+        base = FIRST + (random_u64() % u64::from(starts)) as u32;
+        let h = held();
+        if h.range(base as FlowId..(base + width) as FlowId)
+            .next()
+            .is_none()
+        {
+            break;
+        }
+    }
+    base as FlowId
+}
+
+fn random_u64() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     // Every RandomState has fresh keys, so this hash differs per call.
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -295,7 +363,7 @@ pub fn random_flow() -> FlowId {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     h.write_u128(now.as_nanos());
-    32768 + (h.finish() % (60999 - 32768 + 1)) as FlowId
+    h.finish()
 }
 
 /// One flow along a whole path, kept for a session: a single socket sends
@@ -308,12 +376,18 @@ pub struct PathFlow {
     sock: UdpSocket,
     target: IpAddr,
     flow: FlowId,
+    _hold: Hold,
 }
 
 impl PathFlow {
     pub fn open(target: IpAddr, flow: FlowId) -> io::Result<Self> {
         let sock = open_flow_socket(target.is_ipv6(), None, flow)?;
-        Ok(Self { sock, target, flow })
+        Ok(Self {
+            sock,
+            target,
+            flow,
+            _hold: Hold::new(flow),
+        })
     }
 
     /// The ICMP identifier the probes carry: the flow id, or on Linux and
@@ -368,6 +442,7 @@ fn probe_flow(
 ) -> io::Result<Vec<Outcome>> {
     let v6 = target.is_ipv6();
     let sock = open_flow_socket(v6, Some(ttl), flow)?;
+    let _hold = Hold::new(flow);
     let started = Instant::now();
     let to = SocketAddr::new(target, 0);
     for &seq in seqs {
@@ -515,6 +590,31 @@ fn record(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_flows_avoid_the_ids_open_sockets_hold() {
+        // A block held like an all-paths trace's sockets hold it.
+        let holds: Vec<Hold> = (40_000..40_032).map(Hold::new).collect();
+        let second = Hold::new(40_005); // two sockets on one id
+        assert!(flows_in_use().contains(&40_031));
+        for _ in 0..300 {
+            let f = random_flow();
+            assert!((32768..=60999).contains(&f));
+            assert!(!(40_000..40_032).contains(&f), "{f}");
+            let b = random_flow_block(32);
+            assert!(u32::from(b) + 31 <= 60999, "{b}");
+            assert!(
+                !(u32::from(b)..u32::from(b) + 32).any(|x| (40_000..40_032).contains(&x)),
+                "{b}"
+            );
+        }
+        drop(holds);
+        // One socket still holds 40005; the rest are free again.
+        assert!(flows_in_use().contains(&40_005));
+        assert!(!flows_in_use().contains(&40_006));
+        drop(second);
+        assert!(!flows_in_use().contains(&40_005));
+    }
 
     #[test]
     fn a_flow_keeps_identifier_and_checksum() {

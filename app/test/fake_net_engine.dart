@@ -7,6 +7,9 @@ import 'package:hoplens/net/local_network.dart';
 
 /// Deterministic stand-in for the Rust core: no sockets, no native library.
 class FakeNetEngine implements NetEngine {
+  @override
+  int flowBase({int count = 32}) => randomFlowBase(count: count);
+
   FakeNetEngine({this.lossEvery = 0});
 
   /// Every n-th probe times out (0 = never).
@@ -553,7 +556,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.33.0';
+  String get appVersion => '0.33.1';
 
   @override
   List<String> get dnsRecordTypes => const [

@@ -42,6 +42,11 @@ abstract class NetEngine {
   /// system's preference order; NAT64-translated IPv4 on IPv6-only networks).
   Future<String> resolve(String host);
 
+  /// The first of [count] consecutive Paris flow ids for a trace, none of
+  /// them held by an open socket of the app (a path monitor's): sharing an
+  /// id would take the other socket's replies.
+  int flowBase({int count = 32});
+
   Future<probe.ProbeResult> ping(
     String ip, {
     required int seq,
@@ -205,6 +210,9 @@ class _RustMonitorSession implements MonitorSession {
 
 class RustNetEngine implements NetEngine {
   const RustNetEngine();
+
+  @override
+  int flowBase({int count = 32}) => probe.randomFlowBase(width: count);
 
   @override
   Future<String> resolve(String host) => probe.resolveHost(host: host);

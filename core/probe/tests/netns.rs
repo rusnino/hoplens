@@ -4,7 +4,7 @@
 
 #![cfg(any(target_os = "linux", target_os = "android"))]
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::ops::ControlFlow;
 use std::time::Duration;
 
@@ -381,6 +381,47 @@ fn a_black_hole_is_located_hop_by_hop_v6() {
         IpAddr::V6(BLACK_HOLE_V6),
         IpAddr::V6(R1_V6),
         IpAddr::V6(R2_V6),
+    );
+}
+
+/// Why the app keeps a list of the flow ids its sockets hold: Linux lets a
+/// second ping socket bind an id another holds (so a flow's path does not
+/// change), but delivers the replies to the newest socket only. If this
+/// test fails, the kernel changed and docs/probing.md needs a look.
+#[test]
+fn a_shared_flow_id_sends_replies_to_the_newest_socket() {
+    if !enabled() {
+        return;
+    }
+    let any = SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), FLOWS + 900);
+    let open = || {
+        let s = socket2::Socket::new(
+            socket2::Domain::IPV4,
+            socket2::Type::DGRAM,
+            Some(socket2::Protocol::ICMPV4),
+        )
+        .unwrap();
+        s.bind(&any.into())
+            .expect("a second bind to the id succeeds");
+        let s: std::net::UdpSocket = s.into();
+        s.set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        s
+    };
+    let older = open();
+    let newer = open();
+    let echo = [8u8, 0, 0, 0, 0, 0, 0, 9, 1, 2, 3, 4];
+    older
+        .send_to(&echo, SocketAddr::new(IpAddr::V4(R1), 0))
+        .unwrap();
+    let mut buf = [0u8; 64];
+    assert!(
+        older.recv_from(&mut buf).is_err(),
+        "the sender lost its reply"
+    );
+    assert!(
+        newer.recv_from(&mut buf).is_ok(),
+        "the newest socket got it"
     );
 }
 

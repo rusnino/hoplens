@@ -9,6 +9,12 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `path_mtu_to`, `probe_error`, `to_black_hole_hops`, `to_mtu_probe`, `to_result`
 
+/// The first of `width` consecutive Paris flow ids (32768-60999) that no
+/// open socket of this app holds: a socket sharing an id would take its
+/// replies (Linux delivers them to the newest one). See docs/probing.md.
+int randomFlowBase({required int width}) =>
+    RustLib.instance.api.crateApiProbeRandomFlowBase(width: width);
+
 /// Resolve a host name or IP literal to the address to probe: the system
 /// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
 /// IPv6-only network goes through the network's NAT64 prefix.

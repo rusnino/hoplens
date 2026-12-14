@@ -137,7 +137,9 @@ class _TracerouteScreenState extends State<TracerouteScreen>
 
       // One flow (single path) or a block of flows (all paths), the same at
       // every TTL, so each flow keeps to one path through load balancers.
-      final flow = randomFlowBase();
+      final flow = widget.engine.flowBase(
+        count: mode == TraceMode.all ? 32 : 1,
+      );
       var seq = 1;
       for (var ttl = 1; ttl <= widget.maxHops; ttl++) {
         final bool last;

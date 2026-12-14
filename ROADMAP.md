@@ -157,10 +157,10 @@ Play review if left undone. UX items come from the
 - [x] Netns CI flake: IPv6 multipath test sometimes lost one path's
       probes at hop 2 — neighbour caches now warmed when the topology comes
       up — [docs/testing.md](docs/testing.md)
-- [ ] Traceroute: check whether a failed ping-socket `bind` (flow id held
-      by another socket, IPv4 and IPv6 share one id table on Linux) changes
-      a flow's path between hops; the path monitor keeps one socket per
-      session, so its identifier cannot change — [docs/probing.md](docs/probing.md)
+- [x] Traceroute: checked what a flow id held by another socket does — the
+      bind succeeds and the path holds, but the newest socket takes the
+      replies; new flows now avoid the ids the app's open sockets hold
+      (v0.33.1) — [docs/probing.md](docs/probing.md)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 - [x] CI check that 64-bit native libraries stay 16 KB-aligned (Play

@@ -22,6 +22,14 @@ pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
 
+/// The first of `width` consecutive Paris flow ids (32768-60999) that no
+/// open socket of this app holds: a socket sharing an id would take its
+/// replies (Linux delivers them to the newest one). See docs/probing.md.
+#[flutter_rust_bridge::frb(sync)]
+pub fn random_flow_base(width: u16) -> u16 {
+    hoplens_probe::random_flow_block(width)
+}
+
 /// What happened to one probe.
 pub enum ProbeKind {
     EchoReply,
