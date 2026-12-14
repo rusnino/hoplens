@@ -26,11 +26,14 @@ flutter test integration_test -d <device id> --dart-define=HOPLENS_LIVE=true
 
 Without `HOPLENS_LIVE` the DNS check is skipped and nothing leaves the device.
 In CI they run on Android emulators (API 29 and 35) and an iPhone simulator;
-`tag-release` waits for those jobs like for the builds. Each device job
-stops after 40 minutes: a run where the emulator or simulator never starts
-the app would otherwise hang for six hours. (`--no-dds` does not help: with
-it, flutter_tools cannot listen for the integration_test golden comparator
-and reports the test file as failed even when every test passed.) Known infrastructure
+`tag-release` waits for those jobs like for the builds. CI runs them through
+`.github/scripts/device-tests.sh`, which runs them once more when the Dart
+Development Service fails to start (the API 35 emulator does that often,
+before any test runs) and never for a failing test. `--no-dds` is no way
+out: without DDS flutter_tools cannot listen for the integration_test golden
+comparator and reports the file as failed even when every test passed. Each
+device job stops after 40 minutes: a run where the emulator or simulator
+never starts the app would otherwise hang for six hours. Known infrastructure
 failures — Maven Central answering 429 while Gradle resolves plugins, a
 simulator that builds the app but never starts it — clear on a re-run of
 the failed job.

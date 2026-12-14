@@ -118,4 +118,4 @@ jobs:
           echo "::error::bandwidth servers did not start"
           cat "$RUNNER_TEMP/xfr.log"
           exit 1
-      - run: flutter test integration_test -d "$SIMULATOR" --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=127.0.0.1
+      - run: bash ../.github/scripts/device-tests.sh "$SIMULATOR" 127.0.0.1

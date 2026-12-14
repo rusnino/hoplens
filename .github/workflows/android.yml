@@ -119,6 +119,6 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: app
-          # Keep DDS: with --no-dds flutter_tools cannot listen for the
-          # integration_test golden comparator and reports the file as failed.
-          script: flutter test integration_test -d emulator-5554 --dart-define=HOPLENS_LIVE=true --dart-define=HOPLENS_BW_HOST=10.0.2.2
+          # Retries once if DDS fails to start (the API 35 emulator does that
+          # often); --no-dds is no way out: the golden comparator needs DDS.
+          script: bash ../.github/scripts/device-tests.sh emulator-5554 10.0.2.2
