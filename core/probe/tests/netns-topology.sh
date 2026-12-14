@@ -166,6 +166,28 @@ up() {
   # Unprivileged ping sockets for every group, like Android allows apps
   # (the same range also covers ICMPv6 ping sockets).
   ns hl-client sysctl -qw net.ipv4.ping_group_range="0 2147483647"
+
+  # Warm the neighbour caches (ARP, IPv6 ND) on every router link, as on a
+  # network that is in use. Otherwise the first probes of a test are the
+  # first packets on a link: if that first neighbour solicitation is lost,
+  # the kernel asks again only after 1 s, the probe timeout, and one
+  # router's whole batch times out (the IPv6 multipath flake,
+  # docs/testing.md). One ping per link resolves both ends.
+  command -v ping >/dev/null ||
+    echo "netns-topology: no ping (iputils-ping); neighbour caches stay cold" >&2
+  warm() { ns "$1" ping "${@:2}" -c 1 -W 2 -q >/dev/null 2>&1 || true; }
+  warm hl-client 10.99.1.1
+  warm hl-r1 10.99.2.2
+  warm hl-r1 10.99.4.2
+  warm hl-r2 10.99.3.2
+  warm hl-r2b 10.99.5.2
+  if [ -d /proc/sys/net/ipv6 ]; then
+    warm hl-client -6 fd99:1::1
+    warm hl-r1 -6 fd99:2::2
+    warm hl-r1 -6 fd99:4::2
+    warm hl-r2 -6 fd99:3::2
+    warm hl-r2b -6 fd99:5::2
+  fi
 }
 
 "${1:?usage: $0 up|down}"

@@ -147,8 +147,11 @@ jobs:
           cat "$RUNNER_TEMP/netns-bins"
       - name: Build topology client → r1 → r2 / r2b → server
         run: |
-          command -v nft >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq nftables; }
+          command -v nft >/dev/null && command -v ping >/dev/null ||
+            { sudo apt-get update -q && sudo apt-get install -yq nftables iputils-ping; }
           sudo ./probe/tests/netns-topology.sh up
+          # The warm-up should leave every router link resolved (docs/testing.md).
+          for r in hl-r1 hl-r2 hl-r2b; do echo "$r:"; sudo ip netns exec "$r" ip neigh show; done
       - name: Run traceroute, monitor and scan tests inside the client namespace
         run: |
           while read -r bin; do
