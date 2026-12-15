@@ -10,6 +10,7 @@ import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/chart_axis.dart';
 import '../ui/numbers.dart';
@@ -46,6 +47,9 @@ class PingScreen extends StatefulWidget {
 
 class _PingScreenState extends State<PingScreen>
     with KeepsScreenOn, RecordsNetwork, LiveTool {
+  /// IP version for the host typed here (the target screen passes its own).
+  late IpFamily _family = widget.family;
+
   static const _interval = Duration(seconds: 1);
   static const _maxKept = 300;
 
@@ -136,7 +140,7 @@ class _PingScreenState extends State<PingScreen>
       _seq = 0;
     });
     try {
-      final ip = await widget.engine.resolve(_host.text, family: widget.family);
+      final ip = await widget.engine.resolve(_host.text, family: _family);
       if (!mounted) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted) return;
@@ -367,6 +371,12 @@ class _PingScreenState extends State<PingScreen>
     return AdaptivePage(
       title: 'Ping',
       actions: [
+        if (!embedded)
+          ipVersionAction(
+            context,
+            family: _family,
+            onChanged: _running ? null : (f) => setState(() => _family = f),
+          ),
         shareAction(context, enabled: _results.isNotEmpty, report: _report),
       ],
       primary: _running
@@ -387,6 +397,7 @@ class _PingScreenState extends State<PingScreen>
         if (!embedded) ...[
           AdaptiveTextField(
             controller: _host,
+            helper: ipVersionHelper(_family),
             enabled: !_running,
             label: 'Host or IP address',
             onSubmitted: (_) => _running ? null : _start(),

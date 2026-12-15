@@ -278,7 +278,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.45.0'), findsOneWidget);
+    expect(find.text('Version 0.46.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -352,7 +352,7 @@ void main() {
     expect(about.path, '/rusnino/hoplens/issues/new');
     expect(about.queryParameters, {
       'template': 'bug.yml',
-      'version': '0.45.0',
+      'version': '0.46.0',
       'system': 'Android 15 (API 35)',
       'device': 'Google Pixel 7',
     });
@@ -379,11 +379,11 @@ void main() {
     );
     await tester.tap(find.text('Open GitHub'));
     await tester.pumpAndSettle();
-    expect(copied, startsWith('HopLens 0.45.0 · Ping · example.com'));
+    expect(copied, startsWith('HopLens 0.46.0 · Ping · example.com'));
     final uri = opened.single;
     expect(uri.queryParameters['tool'], 'Ping');
     expect(uri.queryParameters['title'], 'Ping: ');
-    expect(uri.queryParameters['version'], '0.45.0');
+    expect(uri.queryParameters['version'], '0.46.0');
   }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
@@ -862,6 +862,60 @@ void main() {
       ),
       findsOneWidget,
     );
+  }, variant: both);
+
+  testWidgets('Tools: an IP version for the host typed there', (tester) async {
+    final engine = FakeNetEngine();
+    Future<void> choose(String now, String version) async {
+      await tapAction(tester, 'IP version: $now');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(version).last);
+      await tester.pumpAndSettle();
+    }
+
+    // Ping: IPv6 for an IPv4-only name goes through NAT64.
+    await openTool(tester, 'Ping', engine: engine);
+    await tester.enterText(field, 'example.com');
+    await choose('Automatic', 'IPv6');
+    expect(find.text('Over IPv6 only'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    expect(engine.resolved.last, ('example.com', IpFamily.v6));
+    // Not while it runs.
+    final action = find.byKey(const ValueKey('action:IP version: IPv6'));
+    expect(action, findsOneWidget);
+    await tester.tap(action, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 500)); // it pings on
+    expect(find.text('Automatic'), findsNothing); // no sheet
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    await goBack(tester);
+
+    // Traceroute: IPv4 for an IPv6 address says what to do.
+    await tester.tap(find.text('Traceroute'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '2001:db8::1');
+    await choose('Automatic', 'IPv4');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(engine.resolved.last, ('2001:db8::1', IpFamily.v4));
+    expect(find.textContaining('Choose another IP version'), findsOneWidget);
+    await goBack(tester);
+
+    // Bandwidth: the address of the version chosen, also for xfr.
+    await scrollToolsTo(tester, 'Bandwidth');
+    await tester.tap(find.text('Bandwidth'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field.first, '192.168.1.10');
+    await choose('Automatic', 'IPv6');
+    expect(find.text('Over IPv6 only'), findsOneWidget);
+    await tester.tap(find.text('5 s'));
+    await tester.tap(find.text('Start test'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(engine.resolved.last, ('192.168.1.10', IpFamily.v6));
+    expect(engine.lastBandwidth!.server, '[64:ff9b::c0a8:10a]:5201');
   }, variant: both);
 
   testWidgets('target: an address has no IP version to choose', (tester) async {
@@ -1585,7 +1639,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.45.0 · Ping · example.com'),
+      startsWith('HopLens 0.46.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1910,7 +1964,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.45.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.46.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -2028,7 +2082,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.45.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.46.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2787,7 +2841,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.45.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.46.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

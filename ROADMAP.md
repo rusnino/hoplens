@@ -53,6 +53,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.43 ✅ | When a measurement ends: a notice in the app (snackbar with Open / iOS banner) for one left with Back, a local notification with its result when the app is in the background (asked once, optional; no push service), and on iOS about 30 seconds of background time while one runs — [docs/running.md](docs/running.md) |
 | v0.44 ✅ | Report a problem into GitHub Issues: a bug form, opened from About and from Share on any result, prefilled with app version, system and phone model; the result copied to paste. No server — [docs/feedback.md](docs/feedback.md) |
 | v0.45 ✅ | LAN scan: names and kinds devices announce over Bonjour (AirPlay, Google Cast, printers, HomeKit, Home Assistant, file sharing, SSH, Apple devices); devices that only announce themselves are listed too — [docs/scanning.md](docs/scanning.md) |
+| v0.46 ✅ | IP version (Automatic, IPv4, IPv6) on the Tools tab's screens and for Bandwidth servers, as on the target screen — [docs/probing.md](docs/probing.md) |
 
 ## Backlog
 
@@ -80,9 +81,6 @@ Play review if left undone. UX items come from the
       [docs/probing.md](docs/probing.md)
 - [ ] Touch and hold for the AS preview also on All paths routers (list and
       Paths graph) and Path MTU hops — [docs/accessibility.md](docs/accessibility.md)
-- [ ] IP version for Bandwidth servers and the Tools-tab screens (today
-      Automatic there; the target screen has the choice, or type an address)
-      — [docs/probing.md](docs/probing.md)
 - [ ] On a real iPhone and an iPad: the share sheet with all three formats,
       Save Image (the Add to Photos question) and where the iPad popover
       points (the page's top right, not the Share button itself) —

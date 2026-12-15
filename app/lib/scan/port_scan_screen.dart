@@ -9,6 +9,7 @@ import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
@@ -53,6 +54,9 @@ enum _Phase { idle, running, done, stopped, failed }
 
 class _PortScanScreenState extends State<PortScanScreen>
     with RecordsNetwork, LiveTool {
+  /// IP version for the host typed here (the target screen passes its own).
+  late IpFamily _family = widget.family;
+
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -112,7 +116,7 @@ class _PortScanScreenState extends State<PortScanScreen>
         PortSet.wellKnown => [for (var p = 1; p <= 1024; p++) p],
         PortSet.custom => await widget.engine.parsePorts(_spec.text),
       };
-      final ip = await widget.engine.resolve(_host.text, family: widget.family);
+      final ip = await widget.engine.resolve(_host.text, family: _family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;
@@ -251,6 +255,12 @@ class _PortScanScreenState extends State<PortScanScreen>
     return AdaptivePage(
       title: 'Port scan',
       actions: [
+        if (!embedded)
+          ipVersionAction(
+            context,
+            family: _family,
+            onChanged: running ? null : (f) => setState(() => _family = f),
+          ),
         shareAction(
           context,
           enabled: _last != null && !running,
@@ -277,6 +287,7 @@ class _PortScanScreenState extends State<PortScanScreen>
         if (!embedded) ...[
           AdaptiveTextField(
             controller: _host,
+            helper: ipVersionHelper(_family),
             enabled: !running,
             label: 'Host or IP address',
             onSubmitted: (_) => running ? null : _start(),

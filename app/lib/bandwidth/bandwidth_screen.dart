@@ -11,6 +11,7 @@ import '../net/net_engine.dart';
 import '../history/history_store.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/chart_axis.dart';
 import '../ui/numbers.dart';
@@ -53,6 +54,9 @@ class BandwidthScreen extends StatefulWidget {
 class _BandwidthScreenState extends State<BandwidthScreen>
     with KeepsScreenOn, RecordsNetwork, LiveTool {
   late final _server = TextEditingController(text: widget.initialServer);
+
+  /// IP version to reach the server over (docs/probing.md).
+  IpFamily _family = IpFamily.auto;
   final _bitrate = TextEditingController(text: '100');
   final _psk = TextEditingController();
 
@@ -329,18 +333,27 @@ class _BandwidthScreenState extends State<BandwidthScreen>
     final kind = _kind;
     var server = _server.text;
     // A server on the local network: explain iOS's Local Network alert first.
+    final family = _family;
     try {
-      final ip = await widget.engine.resolve(_serverHost(_server.text));
+      final ip = await widget.engine.resolve(
+        _serverHost(_server.text),
+        family: family,
+      );
       if (!mounted) return;
       await explainLocalNetworkOnce(context, ip);
-      // iperf3: connect to the address found, which on an IPv6-only network
-      // is the NAT64 form of an IPv4 server.
-      if (kind == BwServer.iperf3) {
+      // iperf3, or an IP version chosen: connect to the address found, which
+      // on an IPv6-only network is the NAT64 form of an IPv4 server.
+      if (kind == BwServer.iperf3 || family != IpFamily.auto) {
         final port = _serverPort(_server.text);
         server = ip.contains(':') ? '[$ip]:$port' : '$ip:$port';
       }
-    } catch (_) {
-      // The test itself reports an unknown host.
+    } catch (e) {
+      // With Automatic the test itself reports an unknown host; with a
+      // version chosen, a name without such an address is said here.
+      if (family != IpFamily.auto) {
+        if (mounted) setState(() => _error = errorText(e));
+        return;
+      }
     }
     if (!mounted) return;
     final BandwidthRun run;
@@ -549,6 +562,11 @@ class _BandwidthScreenState extends State<BandwidthScreen>
     return AdaptivePage(
       title: 'Bandwidth',
       actions: [
+        ipVersionAction(
+          context,
+          family: _family,
+          onChanged: _running ? null : (f) => setState(() => _family = f),
+        ),
         _saveAction(),
         shareAction(
           context,
@@ -579,6 +597,7 @@ class _BandwidthScreenState extends State<BandwidthScreen>
         const SizedBox(height: 12),
         AdaptiveTextField(
           controller: _server,
+          helper: ipVersionHelper(_family),
           enabled: !_running,
           label: iperf3 ? 'iperf3 server' : 'xfr server',
           hint: iperf3

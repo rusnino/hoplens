@@ -10,6 +10,7 @@ import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
@@ -73,6 +74,9 @@ enum _Phase { idle, running, done, stopped, failed }
 
 class _TracerouteScreenState extends State<TracerouteScreen>
     with RecordsNetwork, LiveTool {
+  /// IP version for the host typed here (the target screen passes its own).
+  late IpFamily _family = widget.family;
+
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -154,7 +158,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
       _phase = _Phase.running;
     });
     try {
-      final ip = await widget.engine.resolve(_host.text, family: widget.family);
+      final ip = await widget.engine.resolve(_host.text, family: _family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;
@@ -527,7 +531,15 @@ class _TracerouteScreenState extends State<TracerouteScreen>
 
     return AdaptivePage(
       title: 'Traceroute',
-      actions: [shareAction(context, enabled: _length > 0, report: _report)],
+      actions: [
+        if (!embedded)
+          ipVersionAction(
+            context,
+            family: _family,
+            onChanged: running ? null : (f) => setState(() => _family = f),
+          ),
+        shareAction(context, enabled: _length > 0, report: _report),
+      ],
       primary: running
           ? PrimaryAction(
               label: 'Stop',
@@ -548,6 +560,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
         if (!embedded) ...[
           AdaptiveTextField(
             controller: _host,
+            helper: ipVersionHelper(_family),
             enabled: !running,
             label: 'Host or IP address',
             onSubmitted: (_) => running ? null : _start(),

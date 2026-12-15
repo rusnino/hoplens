@@ -16,6 +16,7 @@ import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/chart_axis.dart';
 import '../ui/chart_semantics.dart';
@@ -58,6 +59,9 @@ class PathMonitorScreen extends StatefulWidget {
 
 class _PathMonitorScreenState extends State<PathMonitorScreen>
     with KeepsScreenOn, RecordsNetwork, LiveTool {
+  /// IP version for the host typed here (the target screen passes its own).
+  late IpFamily _family = widget.family;
+
   static const _intervals = [1, 2, 5];
 
   late final TextEditingController _host = TextEditingController(
@@ -215,7 +219,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
       _startedAt = clock.now();
     });
     try {
-      final ip = await widget.engine.resolve(_host.text, family: widget.family);
+      final ip = await widget.engine.resolve(_host.text, family: _family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;
@@ -362,7 +366,15 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
     final embedded = EmbeddedPage.of(context);
     return AdaptivePage(
       title: 'Path monitor',
-      actions: [shareAction(context, enabled: snap != null, report: _report)],
+      actions: [
+        if (!embedded)
+          ipVersionAction(
+            context,
+            family: _family,
+            onChanged: _running ? null : (f) => setState(() => _family = f),
+          ),
+        shareAction(context, enabled: snap != null, report: _report),
+      ],
       primary: _running
           ? PrimaryAction(
               label: 'Pause',
@@ -388,6 +400,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
         if (!embedded) ...[
           AdaptiveTextField(
             controller: _host,
+            helper: ipVersionHelper(_family),
             enabled: !_running,
             label: 'Host or IP address',
             onSubmitted: (_) => _running ? null : _start(),

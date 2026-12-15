@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
+import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
@@ -43,6 +44,9 @@ class PathMtuScreen extends StatefulWidget {
 enum _Phase { idle, running, done, stopped, failed }
 
 class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
+  /// IP version for the host typed here (the target screen passes its own).
+  late IpFamily _family = widget.family;
+
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -96,7 +100,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
       _phase = _Phase.running;
     });
     try {
-      final ip = await widget.engine.resolve(_host.text, family: widget.family);
+      final ip = await widget.engine.resolve(_host.text, family: _family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;
@@ -163,6 +167,14 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
 
     return AdaptivePage(
       title: 'Path MTU',
+      actions: [
+        if (!embedded)
+          ipVersionAction(
+            context,
+            family: _family,
+            onChanged: running ? null : (f) => setState(() => _family = f),
+          ),
+      ],
       primary: running
           ? PrimaryAction(
               label: 'Stop',
@@ -183,6 +195,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
         if (!embedded) ...[
           AdaptiveTextField(
             controller: _host,
+            helper: ipVersionHelper(_family),
             enabled: !running,
             label: 'Host or IP address',
             onSubmitted: (_) => running ? null : _start(),

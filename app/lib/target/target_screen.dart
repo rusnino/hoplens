@@ -12,6 +12,9 @@ import '../ping/ping_screen.dart';
 import '../scan/port_scan_screen.dart';
 import '../trace/traceroute_screen.dart';
 import '../ui/adaptive.dart';
+import 'ip_version.dart';
+
+export 'ip_version.dart' show ipFamilyLabel;
 
 /// Tools available for one target, in segment order.
 enum TargetTool {
@@ -69,13 +72,6 @@ Future<void> openTarget(
     ),
   );
 }
-
-/// How the IP version reads in the target's subtitle and its sheet.
-String ipFamilyLabel(IpFamily f) => switch (f) {
-  IpFamily.auto => 'Automatic',
-  IpFamily.v4 => 'IPv4',
-  IpFamily.v6 => 'IPv6',
-};
 
 /// What can be done with a hop: ping it, monitor or measure the path to it,
 /// look it up, copy it.
@@ -367,27 +363,6 @@ class _TargetScreenState extends State<TargetScreen> {
     }
   }
 
-  Future<void> _chooseFamily() => showActionSheet(
-    context,
-    title: 'IP version',
-    message:
-        '${_family == IpFamily.auto ? 'Now: Automatic, the' : 'Now: ${ipFamilyLabel(_family)}. Automatic is the'}'
-        ' system\'s order (IPv6 first when both work). IPv6 also reaches '
-        'IPv4-only hosts through the network\'s NAT64.',
-    actions: [
-      for (final (f, icon) in const [
-        (IpFamily.auto, Icons.auto_mode),
-        (IpFamily.v4, Icons.looks_4_outlined),
-        (IpFamily.v6, Icons.looks_6_outlined),
-      ])
-        SheetAction(
-          label: ipFamilyLabel(f),
-          icon: f == _family ? Icons.check : icon,
-          onPressed: () => _setFamily(f),
-        ),
-    ],
-  );
-
   /// Every tool starts over on the new version (a running monitor stops:
   /// mixing versions in one graph would compare different paths).
   void _setFamily(IpFamily f) {
@@ -474,11 +449,10 @@ class _TargetScreenState extends State<TargetScreen> {
         host: widget.host.trim(),
       ),
     );
-    final version = AdaptiveAction(
-      label: 'IP version: ${ipFamilyLabel(_family)}',
-      icon: Icons.tune,
-      cupertinoIcon: CupertinoIcons.slider_horizontal_3,
-      onPressed: _chooseFamily,
+    final version = ipVersionAction(
+      context,
+      family: _family,
+      onChanged: _setFamily,
     );
     final actions = [if (_isName) version, info, copy];
     final title = _Title(host: widget.host.trim(), subtitle: _subtitle);

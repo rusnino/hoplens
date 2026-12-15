@@ -29,6 +29,15 @@ choice applies to every tool on that screen, restarts them, and is kept for
 the host while it is a recent target or a favourite (app settings, see
 [privacy.md](privacy.md)).
 
+Since v0.46 the Tools tab's Ping, Traceroute, Path monitor, Path MTU and
+Port scan, and Bandwidth, have the same action for the host or server typed
+there (`app/lib/target/ip_version.dart`), for that screen only: the field
+says "Over IPv6 only" under it, and the action waits while a measurement
+runs. On a target's screen the tools take the target's choice instead.
+Bandwidth then connects to the address of that version (NAT64 for an IPv4
+server over IPv6), for xfr as for iperf3, and a server without one is an
+error before the test starts.
+
 - **Automatic** (`resolve`): names go through the system resolver
   (`getaddrinfo`). Its order follows RFC 6724 for the networks the device
   actually has, so a dual-stack phone may trace over IPv6; on iOS and DNS64
