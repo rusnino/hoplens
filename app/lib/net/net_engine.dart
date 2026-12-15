@@ -25,6 +25,7 @@ export '../src/rust/api/probe.dart'
         BlackHoleHops,
         IpFamily,
         MtuEvent,
+        TraceProtocol,
         MtuHop,
         MtuProbe,
         MtuProbeKind,
@@ -63,9 +64,10 @@ abstract class NetEngine {
 
   probe.PingSummary summarize(List<double?> rttsMs);
 
-  /// Probe one TTL of a traceroute with [probes] parallel Echo Requests.
-  /// With [flow] (Paris traceroute) they all belong to that load-balancing
-  /// flow, so the same flow at every TTL keeps the trace on one path.
+  /// Probe one TTL of a traceroute with [probes] parallel Echo Requests
+  /// (or UDP datagrams, [protocol]). With [flow] (Paris traceroute) they all
+  /// belong to that load-balancing flow, so the same flow at every TTL keeps
+  /// the trace on one path.
   Future<probe.TraceHop> traceHop(
     String ip, {
     required int ttl,
@@ -73,6 +75,7 @@ abstract class NetEngine {
     int probes = 3,
     Duration timeout = const Duration(seconds: 1),
     int? flow,
+    probe.TraceProtocol protocol = probe.TraceProtocol.icmp,
   });
 
   /// One TTL of an "all paths" trace: one probe per flow from [flowBase]
@@ -84,7 +87,12 @@ abstract class NetEngine {
     required int firstSeq,
     required int flowBase,
     Duration timeout = const Duration(seconds: 1),
+    probe.TraceProtocol protocol = probe.TraceProtocol.icmp,
   });
+
+  /// Traces can go over UDP (Android; iOS gives UDP sockets no Time
+  /// Exceeded).
+  bool get udpTraceSupported;
 
   /// Path MTU discovery: one event per probe, the last one with the result.
   /// Cancelling the subscription stops the search.
@@ -252,6 +260,7 @@ class RustNetEngine implements NetEngine {
     int probes = 3,
     Duration timeout = const Duration(seconds: 1),
     int? flow,
+    probe.TraceProtocol protocol = probe.TraceProtocol.icmp,
   }) => probe.traceHop(
     target: ip,
     ttl: ttl,
@@ -259,6 +268,7 @@ class RustNetEngine implements NetEngine {
     probes: probes,
     timeoutMs: timeout.inMilliseconds,
     flow: flow,
+    protocol: protocol,
   );
 
   @override
@@ -268,13 +278,18 @@ class RustNetEngine implements NetEngine {
     required int firstSeq,
     required int flowBase,
     Duration timeout = const Duration(seconds: 1),
+    probe.TraceProtocol protocol = probe.TraceProtocol.icmp,
   }) => probe.traceHopMultipath(
     target: ip,
     ttl: ttl,
     firstSeq: firstSeq & 0xffff,
     flowBase: flowBase & 0xffff,
     timeoutMs: timeout.inMilliseconds,
+    protocol: protocol,
   );
+
+  @override
+  bool get udpTraceSupported => probe.udpTraceSupported();
 
   @override
   Stream<probe.MtuEvent> pathMtu(

@@ -190,7 +190,30 @@ void main() {
       expect(hop.probes.map((p) => p.kind), everyElement(ProbeKind.echoReply));
     });
 
+    test('UDP traces: Android only', () {
+      // iOS gives UDP sockets no Time Exceeded.
+      expect(_engine.udpTraceSupported, Platform.isAndroid);
+    });
+
     for (final ip in ['127.0.0.1', '::1']) {
+      if (Platform.isAndroid) {
+        test('UDP Paris trace to $ip: Port Unreachable is the reply', () async {
+          final hop = await _engine.traceHop(
+            ip,
+            ttl: 1,
+            firstSeq: 30,
+            flow: randomFlowBase(),
+            protocol: TraceProtocol.udp,
+          );
+          expect(hop.isFinal, isTrue);
+          expect(
+            hop.probes.map((p) => p.kind),
+            everyElement(ProbeKind.echoReply),
+          );
+          expect(hop.responders, [ip]);
+        });
+      }
+
       test('all-paths trace to $ip: one router, six flows', () async {
         final hop = await _engine.traceHopMultipath(
           ip,

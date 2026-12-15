@@ -18,7 +18,8 @@
 #
 # r1 picks the path per flow with nftables, by the ICMP checksum, like routers
 # that hash the first 4 bytes of the transport header (Linux's own multipath
-# hash ignores ICMP fields, so plain ECMP routes would not spread the probes).
+# hash ignores ICMP fields, so plain ECMP routes would not spread the probes);
+# UDP probes by their source port.
 #
 # Scans (hoplens-scan): r1 also holds 10.99.1.20 on the client's subnet, which
 # ignores ping but resets TCP connections, like a device that filters ICMP;
@@ -144,6 +145,10 @@ HOSTS
 
   for r in hl-r1 hl-r2 hl-r2b; do
     ns "$r" sysctl -qw net.ipv4.ip_forward=1
+  done
+  # Routers answer every probe, and the server every UDP probe (Port
+  # Unreachable is rate-limited like Time Exceeded).
+  for r in hl-r1 hl-r2 hl-r2b hl-server; do
     ns "$r" sysctl -qw net.ipv4.icmp_ratelimit=0
     # Global ICMP budget (randomised initial credit on newer kernels): raise it
     # so bursts of parallel probes are not dropped. Ignore older kernels where
@@ -179,6 +184,8 @@ HOSTS
     ns hl-r2b ip -6 route add fd99:6::/64 via fd99:5::2
     for r in hl-r1 hl-r2 hl-r2b; do
       ns "$r" sysctl -qw net.ipv6.conf.all.forwarding=1
+    done
+    for r in hl-r1 hl-r2 hl-r2b hl-server; do
       ns "$r" sysctl -qw net.ipv6.icmp.ratelimit=0
     done
     # Wait until every IPv6 address (link-local included) is usable.
@@ -193,12 +200,15 @@ HOSTS
   fi
 
   # Per-flow load balancer on r1 (see the top of this file).
-  rules='ip daddr 10.99.6.0/24 ip protocol icmp @th,16,16 & 1 == 1 meta mark set 1'
+  # UDP flows go by source port (routers hash the five-tuple).
+  rules='ip daddr 10.99.6.0/24 ip protocol icmp @th,16,16 & 1 == 1 meta mark set 1
+    ip daddr 10.99.6.0/24 udp sport & 1 == 1 meta mark set 1'
   family=ip
   if [ -d /proc/sys/net/ipv6 ]; then
     family=inet
     rules="$rules
-    ip6 daddr fd99:6::/64 meta l4proto ipv6-icmp @th,16,16 & 1 == 1 meta mark set 1"
+    ip6 daddr fd99:6::/64 meta l4proto ipv6-icmp @th,16,16 & 1 == 1 meta mark set 1
+    ip6 daddr fd99:6::/64 udp sport & 1 == 1 meta mark set 1"
   fi
   printf 'table %s hl_lb {\n  chain pre {\n    type filter hook prerouting priority mangle; policy accept;\n    %s\n  }\n}\n' \
     "$family" "$rules" | ns hl-r1 nft -f -

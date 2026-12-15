@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Context};
 use hoplens_probe::{
-    probe_hop, probe_hop_flows, probe_hop_multipath, MultipathOptions, Outcome, PmtuOptions,
+    probe_hop, probe_hop_flows_with, probe_hop_multipath, MultipathOptions, Outcome, PmtuOptions,
     PmtuOutcome, PmtuProbe, TraceOptions,
 };
 use hoplens_stats::HopStats;
@@ -28,6 +28,32 @@ pub fn init_app() {
 #[flutter_rust_bridge::frb(sync)]
 pub fn random_flow_base(width: u16) -> u16 {
     hoplens_probe::random_flow_block(width)
+}
+
+/// What a traceroute sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TraceProtocol {
+    /// ICMP Echo Requests (every platform).
+    Icmp,
+    /// UDP datagrams to port 33434, a flow per source port (Android only:
+    /// [`udp_trace_supported`]).
+    Udp,
+}
+
+impl From<TraceProtocol> for hoplens_probe::TraceProtocol {
+    fn from(p: TraceProtocol) -> Self {
+        match p {
+            TraceProtocol::Icmp => Self::Icmp,
+            TraceProtocol::Udp => Self::Udp,
+        }
+    }
+}
+
+/// Whether traces can go over UDP here: Android (and Linux) report ICMP
+/// errors to UDP sockets, iOS does not deliver Time Exceeded to them.
+#[flutter_rust_bridge::frb(sync)]
+pub fn udp_trace_supported() -> bool {
+    hoplens_probe::udp_trace_supported()
 }
 
 /// What happened to one probe.
@@ -165,7 +191,7 @@ pub struct TraceHop {
 /// With `flow` (Paris traceroute) every probe belongs to that flow, so
 /// per-flow load balancers send them all one way, and the same flow at every
 /// TTL keeps the whole trace on one path. Without it each probe is its own
-/// flow.
+/// flow. UDP probes ([`TraceProtocol::Udp`]) use the flow as source port.
 pub fn trace_hop(
     target: String,
     ttl: u8,
@@ -173,12 +199,23 @@ pub fn trace_hop(
     probes: u8,
     timeout_ms: u32,
     flow: Option<u16>,
+    protocol: TraceProtocol,
 ) -> anyhow::Result<TraceHop> {
     let ip = parse_target(&target)?;
     let timeout = Duration::from_millis(timeout_ms.into());
-    let hop = match flow {
-        Some(f) => probe_hop_flows(ip, ttl, first_seq, &vec![f; probes.into()], timeout),
-        None => probe_hop(
+    let proto = protocol.into();
+    let hop = match (flow, protocol) {
+        (Some(f), _) => {
+            probe_hop_flows_with(proto, ip, ttl, first_seq, &vec![f; probes.into()], timeout)
+        }
+        (None, TraceProtocol::Udp) => {
+            let base = hoplens_probe::random_flow_block(probes.into());
+            let flows: Vec<u16> = (0..u16::from(probes))
+                .map(|i| base.wrapping_add(i))
+                .collect();
+            probe_hop_flows_with(proto, ip, ttl, first_seq, &flows, timeout)
+        }
+        (None, TraceProtocol::Icmp) => probe_hop(
             ip,
             ttl,
             first_seq,
@@ -238,10 +275,12 @@ pub fn trace_hop_multipath(
     first_seq: u16,
     flow_base: u16,
     timeout_ms: u32,
+    protocol: TraceProtocol,
 ) -> anyhow::Result<MultipathHop> {
     let ip = parse_target(&target)?;
     let opts = MultipathOptions {
         timeout: Duration::from_millis(timeout_ms.into()),
+        protocol: protocol.into(),
         ..MultipathOptions::default()
     };
     let hop = probe_hop_multipath(ip, ttl, first_seq, flow_base, &opts)

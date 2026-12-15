@@ -29,11 +29,12 @@ mod flow;
 mod pmtu;
 mod sweep;
 mod target;
+mod udp;
 
 pub use flow::{
-    build_flow_echo_request, flows_in_use, mda_probes_needed, probe_hop_flows, probe_hop_multipath,
-    random_flow, random_flow_block, FlowId, FlowProbe, MultipathHop, MultipathOptions, PathFlow,
-    PathRouter,
+    build_flow_echo_request, flows_in_use, mda_probes_needed, probe_hop_flows,
+    probe_hop_flows_with, probe_hop_multipath, random_flow, random_flow_block, FlowId, FlowProbe,
+    MultipathHop, MultipathOptions, PathFlow, PathRouter, TraceProtocol,
 };
 pub use pmtu::{
     build_sized_echo_request, link_mtu, locate_black_hole, parse_too_big, path_mtu, path_mtu_with,
@@ -41,6 +42,7 @@ pub use pmtu::{
 };
 pub use sweep::{sweep, SweepOptions};
 pub use target::{is_local_network, nat64_prefix, resolve, resolve_with, Family, Nat64Prefix};
+pub use udp::{udp_trace_supported, UDP_TRACE_PORT};
 
 pub(crate) const ICMP_ECHO_REPLY: u8 = 0;
 pub(crate) const ICMP_DEST_UNREACHABLE: u8 = 3;

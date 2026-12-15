@@ -16,6 +16,10 @@ import 'path_graph.dart';
 import 'path_graph_view.dart';
 import '../ui/verdict_card.dart';
 
+/// Destination port of UDP traces (closed on nearly every host, so the
+/// target answers Port Unreachable).
+const udpTracePort = 33434;
+
 /// What a trace follows through load balancers.
 enum TraceMode {
   /// Paris traceroute: one flow for the whole trace, so one consistent path.
@@ -30,8 +34,8 @@ enum TraceMode {
   final String label;
 }
 
-/// Hop-by-hop ICMP traceroute. Each TTL is probed in parallel by the Rust
-/// core; the loop lives here so the list grows live and Stop works between hops.
+/// Hop-by-hop traceroute over ICMP (or UDP on Android). Each TTL is probed
+/// in parallel by the Rust core; the loop lives here so the list grows live and Stop works between hops.
 class TracerouteScreen extends StatefulWidget {
   const TracerouteScreen({
     super.key,
@@ -72,6 +76,9 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     text: widget.initialHost,
   );
   late TraceMode _mode = widget.initialMode;
+
+  /// ICMP, or UDP where the platform reports ICMP errors to UDP sockets.
+  TraceProtocol _protocol = TraceProtocol.icmp;
   late final List<TraceHop> _hops = [...?widget.initialHops];
 
   /// Hops of an "all paths" trace.
@@ -125,6 +132,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     FocusScope.of(context).unfocus();
     final run = ++_run;
     final mode = _mode;
+    final protocol = _protocol;
     setState(() {
       _hops.clear();
       _paths.clear();
@@ -153,6 +161,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
             ttl: ttl,
             firstSeq: seq,
             flowBase: flow,
+            protocol: protocol,
           );
           seq += hop.sent;
           if (!mounted || run != _run) return;
@@ -166,6 +175,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
             firstSeq: seq,
             probes: widget.probesPerHop,
             flow: flow,
+            protocol: protocol,
           );
           seq += widget.probesPerHop;
           if (!mounted || run != _run) return;
@@ -196,13 +206,19 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     if (_length > 0) saveToHistory(_report(), engine: widget.engine);
   }
 
-  /// Switching mode traces again in the new mode, unless nothing ran yet.
-  void _setMode(TraceMode mode) {
-    if (mode == _mode) return;
+  /// Switching mode or protocol traces again, unless nothing ran yet.
+  void _setMode(TraceMode mode) => _restart(() => _mode = mode);
+
+  void _setProtocol(TraceProtocol p) => _restart(() => _protocol = p);
+
+  void _restart(VoidCallback change) {
+    final mode = _mode;
+    final protocol = _protocol;
+    change();
+    if (_mode == mode && _protocol == protocol) return;
     final again = _phase != _Phase.idle;
     _run++;
     setState(() {
-      _mode = mode;
       _hops.clear();
       _paths.clear();
       _error = null;
@@ -226,6 +242,8 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     final n = _length;
     final hops = '$n ${n == 1 ? 'hop' : 'hops'}';
     return switch (_phase) {
+      _Phase.idle when _protocol == TraceProtocol.udp =>
+        'Over UDP to port $udpTracePort, as games, calls and QUIC travel',
       _Phase.idle when all =>
         'Every router of every load-balanced path, hop by hop',
       _Phase.idle => 'Every router on the path to the host, hop by hop',
@@ -238,6 +256,9 @@ class _TracerouteScreenState extends State<TracerouteScreen>
       _Phase.failed => 'Trace failed',
     };
   }
+
+  /// " · UDP" after the summary of a UDP trace.
+  String get _via => _protocol == TraceProtocol.udp ? ' · UDP' : '';
 
   /// The verdict on a finished single-path trace ([judgePath]).
   PathVerdict? _verdict() {
@@ -274,6 +295,8 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     final facts = [
       if (_target != null) ('Address', _target!),
       ('Mode', _mode.label),
+      if (_protocol == TraceProtocol.udp)
+        ('Protocol', 'UDP to port $udpTracePort'),
       ('Result', _status),
       if (verdict != null) ('Verdict', verdict.headline),
     ];
@@ -290,7 +313,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
         target: _host.text.trim(),
         appVersion: widget.engine.appVersion,
         network: runNetwork,
-        summary: '$_status · all paths',
+        summary: '$_status · all paths$_via',
         facts: facts,
         // The image draws the Paths graph above the router table.
         chart: switch (buildPathGraph(_paths)) {
@@ -402,7 +425,9 @@ class _TracerouteScreenState extends State<TracerouteScreen>
       target: _host.text.trim(),
       appVersion: widget.engine.appVersion,
       network: runNetwork,
-      summary: verdict == null ? _status : '$_status · ${verdict.headline}',
+      summary: verdict == null
+          ? '$_status$_via'
+          : '$_status$_via · ${verdict.headline}',
       facts: facts,
       table: ReportTable(
         columns: const [
@@ -521,6 +546,18 @@ class _TracerouteScreenState extends State<TracerouteScreen>
           selected: _mode,
           onChanged: _setMode,
         ),
+        // iOS gives UDP sockets no Time Exceeded: ICMP only there.
+        if (widget.engine.udpTraceSupported && !isApple(context)) ...[
+          const SizedBox(height: 8),
+          AdaptiveSegmented<TraceProtocol>(
+            segments: const {
+              TraceProtocol.icmp: 'ICMP',
+              TraceProtocol.udp: 'UDP',
+            },
+            selected: _protocol,
+            onChanged: _setProtocol,
+          ),
+        ],
         const SizedBox(height: 8),
         StatusLine(text: _status, busy: running),
         if (_error != null) ErrorNotice(_error!),

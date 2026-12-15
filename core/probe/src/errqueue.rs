@@ -5,7 +5,9 @@
 //! The queued message carries:
 //! - a `sock_extended_err` control message with the ICMP type/code and the
 //!   address of the router that sent it (`SO_EE_OFFENDER`);
-//! - as data, our original Echo Request — used to match the sequence number.
+//! - as data, what the router quoted of our probe: the Echo Request for a
+//!   ping socket, the payload after the UDP header for a UDP socket — used
+//!   to match the sequence number.
 
 use std::io;
 use std::mem::{size_of, zeroed};
@@ -19,8 +21,12 @@ pub struct QueuedIcmpError {
     pub icmp_type: u8,
     pub icmp_code: u8,
     pub offender: Option<IpAddr>,
-    /// Sequence number of the probe that triggered the error.
+    /// Sequence number of the probe that triggered the error (ping sockets:
+    /// the quoted Echo Request's).
     pub seq: Option<u16>,
+    /// The first bytes of the quoted data, `head_len` of them.
+    pub head: [u8; 8],
+    pub head_len: usize,
     /// `ee_info`: the next-hop MTU for "Fragmentation Needed" and
     /// "Packet Too Big".
     pub info: u32,
@@ -111,6 +117,9 @@ pub fn recv(fd: RawFd) -> io::Result<Option<QueuedIcmpError>> {
     }
     let payload = &data[..n as usize];
     let seq = (payload.len() >= 8).then(|| u16::from_be_bytes([payload[6], payload[7]]));
+    let head_len = payload.len().min(8);
+    let mut head = [0u8; 8];
+    head[..head_len].copy_from_slice(&payload[..head_len]);
 
     // SAFETY: walking the control buffer the kernel just filled, via the
     // libc CMSG helpers that bound every step by msg_controllen.
@@ -137,6 +146,8 @@ pub fn recv(fd: RawFd) -> io::Result<Option<QueuedIcmpError>> {
                     icmp_code: ee_val.ee_code,
                     offender,
                     seq,
+                    head,
+                    head_len,
                     info: ee_val.ee_info,
                 }));
             }

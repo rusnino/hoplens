@@ -124,15 +124,43 @@ Two modes in the Traceroute tool:
   the text keeps the table; History rebuilds the graph from the stored JSON
   (`storedPathGraph`), so a saved result and its image show it too.
 
-**Dublin traceroute** is not possible in an app: it sends UDP probes with
-chosen ports and reads the IP ID of the packets quoted in ICMP errors to find
-NAT, both of which need raw sockets. Paris with UDP flows (a destination port
-per flow) is possible on Android, where UDP sockets get ICMP errors through
-`IP_RECVERR`, but iOS gives UDP sockets no Time Exceeded — backlog.
+**UDP traces** (Android, since v0.37; `core/probe/src/udp.rs`): the
+Traceroute tool's ICMP / UDP choice sends the same flows as UDP datagrams
+from an ordinary UDP socket, which gets the ICMP errors it causes on its
+error queue (`IP_RECVERR`): no raw socket. Some networks treat UDP apart
+from ICMP — load balancers hash its ports, firewalls have their own rules,
+and games, calls and QUIC travel over it.
+
+- A flow is the source port (the flow id), with destination port 33434
+  (traceroute's base port, closed on nearly every host): every probe of a
+  flow has the same five-tuple. The payload starts with the sequence number
+  and its complement, so the UDP checksum stays the same too. A port another
+  socket holds leaves an ephemeral one for that hop's probes, which still
+  share it. A home router's NAT keeps the same outside port for the same
+  inside port while its mapping lives, so the flow holds beyond it.
+- Matching: routers quote the probe after its UDP header (RFC 1812 asks for
+  as much as fits), which gives the sequence number back. A router that
+  quotes only the 8-byte header (old RFC 792 behaviour) answers the oldest
+  probe still waiting: the probes of one hop share a TTL, so the hop is
+  right either way; a late answer from the previous hop could be taken for
+  this one's.
+- The target answers a closed port with Port Unreachable (ICMP type 3 code
+  3, ICMPv6 type 1 code 4): that counts as its reply, so verdicts and
+  "reached in N hops" read as for ICMP. A datagram back from an open port
+  counts too. Other unreachable codes (a firewall's "administratively
+  prohibited") stay unreachable.
+- iOS gives UDP sockets no Time Exceeded, so there the choice is not shown
+  and traces stay ICMP (`udp_trace_supported`).
+
+**Dublin traceroute** is not possible in an app: it reads the IP ID of the
+packets quoted in ICMP errors to find NAT, which needs raw sockets.
 
 Linux's own ECMP (`fib_multipath_hash_policy`) does not hash ICMP echo by
 identifier or checksum, so the netns tests emulate a hashing router with
-nftables on r1: flows with an odd checksum go to r2b, the rest to r2.
+nftables on r1: flows with an odd checksum go to r2b, the rest to r2; UDP
+flows with an odd source port. The Paris and all-paths tests run over both
+protocols, and a UDP trace checks that the server's Port Unreachable ends
+it (the server's ICMP rate limit is off, like the routers').
 
 ## Path MTU discovery
 
@@ -227,8 +255,8 @@ on a phone (the simulator's loopback is larger than 1500).
 6. **Done (v0.7):** Paris traceroute and multipath discovery over ICMP;
    path MTU discovery. Tested in CI through a 1400-byte link and an
    nftables per-flow balancer in the netns topology.
-7. UDP flows for Paris traceroute on Android (iOS has no Time Exceeded for
-   UDP sockets).
+7. **Done (v0.37):** UDP flows for Paris traceroute on Android (iOS has no
+   Time Exceeded for UDP sockets).
 8. **Done (v0.34):** IP version per target and every RFC 6052 NAT64 prefix
    length. The choice among a name's addresses is unit-tested (dual-stack,
    IPv4-only and IPv6-only networks, with and without NAT64) and run in CI

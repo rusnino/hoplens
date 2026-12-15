@@ -16,8 +16,10 @@
 //! the load-balanced paths, and enough of them reveal every router of a hop
 //! with known confidence (the Multipath Detection Algorithm's stopping rule).
 //!
-//! Dublin traceroute (UDP flows, NAT detection from the IP ID) needs raw
-//! sockets and is not possible in a mobile app. See docs/probing.md.
+//! The same flows can be UDP datagrams on Linux and Android (the `udp`
+//! module): the flow id is then the source port. Dublin traceroute's NAT
+//! detection (from the IP ID of quoted packets) needs raw sockets and is not
+//! possible in a mobile app. See docs/probing.md.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -75,10 +77,33 @@ pub fn build_flow_echo_request(v6: bool, flow: FlowId, seq: u16) -> Vec<u8> {
     p
 }
 
+/// What a traceroute's probes are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TraceProtocol {
+    /// ICMP Echo Requests (every platform).
+    #[default]
+    Icmp,
+    /// UDP datagrams to [`crate::UDP_TRACE_PORT`], the flow id as source
+    /// port (Linux and Android: [`crate::udp_trace_supported`]).
+    Udp,
+}
+
 /// Probe one TTL with one Echo Request per entry of `flows`, in parallel;
 /// probe `i` has sequence number `first_seq + i`. Probes sharing a flow share
 /// a socket. `flows = [f; 3]` is a Paris traceroute hop.
 pub fn probe_hop_flows(
+    target: IpAddr,
+    ttl: u8,
+    first_seq: u16,
+    flows: &[FlowId],
+    timeout: Duration,
+) -> io::Result<Hop> {
+    probe_hop_flows_with(TraceProtocol::Icmp, target, ttl, first_seq, flows, timeout)
+}
+
+/// [`probe_hop_flows`] with ICMP or UDP probes.
+pub fn probe_hop_flows_with(
+    protocol: TraceProtocol,
     target: IpAddr,
     ttl: u8,
     first_seq: u16,
@@ -99,8 +124,14 @@ pub fn probe_hop_flows(
             .map(|(&flow, probes)| {
                 s.spawn(move || {
                     let seqs: Vec<u16> = probes.iter().map(|&(_, seq)| seq).collect();
-                    probe_flow(target, ttl, flow, &seqs, timeout)
-                        .map(|outcomes| (probes.clone(), outcomes))
+                    match protocol {
+                        TraceProtocol::Icmp => probe_flow(target, ttl, flow, &seqs, timeout),
+                        TraceProtocol::Udp => {
+                            let _hold = Hold::new(flow);
+                            crate::udp::probe_flow(target, ttl, flow, &seqs, timeout)
+                        }
+                    }
+                    .map(|outcomes| (probes.clone(), outcomes))
                 })
             })
             .collect();
@@ -126,6 +157,7 @@ pub struct MultipathOptions {
     /// rate-limit ICMP errors.
     pub batch: u16,
     pub timeout: Duration,
+    pub protocol: TraceProtocol,
 }
 
 impl Default for MultipathOptions {
@@ -134,6 +166,7 @@ impl Default for MultipathOptions {
             max_flows: 32,
             batch: 8,
             timeout: Duration::from_secs(1),
+            protocol: TraceProtocol::Icmp,
         }
     }
 }
@@ -244,7 +277,7 @@ pub fn probe_hop_multipath(
             .map(|i| flow_base.wrapping_add(i))
             .collect();
         let seq = first_seq.wrapping_add(sent);
-        let hop = probe_hop_flows(target, ttl, seq, &flows, opts.timeout)?;
+        let hop = probe_hop_flows_with(opts.protocol, target, ttl, seq, &flows, opts.timeout)?;
         for (i, (flow, outcome)) in flows.into_iter().zip(hop.probes).enumerate() {
             out.push(FlowProbe {
                 flow,

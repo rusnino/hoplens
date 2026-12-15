@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1621986747;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -607867163;
 
 // Section: executor
 
@@ -1047,6 +1047,7 @@ fn wire__crate__api__probe__trace_hop_impl(
             let api_probes = <u8>::sse_decode(&mut deserializer);
             let api_timeout_ms = <u32>::sse_decode(&mut deserializer);
             let api_flow = <Option<u16>>::sse_decode(&mut deserializer);
+            let api_protocol = <crate::api::probe::TraceProtocol>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -1058,6 +1059,7 @@ fn wire__crate__api__probe__trace_hop_impl(
                             api_probes,
                             api_timeout_ms,
                             api_flow,
+                            api_protocol,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),
@@ -1093,6 +1095,7 @@ fn wire__crate__api__probe__trace_hop_multipath_impl(
             let api_first_seq = <u16>::sse_decode(&mut deserializer);
             let api_flow_base = <u16>::sse_decode(&mut deserializer);
             let api_timeout_ms = <u32>::sse_decode(&mut deserializer);
+            let api_protocol = <crate::api::probe::TraceProtocol>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -1103,11 +1106,41 @@ fn wire__crate__api__probe__trace_hop_multipath_impl(
                             api_first_seq,
                             api_flow_base,
                             api_timeout_ms,
+                            api_protocol,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__probe__udp_trace_supported_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "udp_trace_supported",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::probe::udp_trace_supported())?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -2268,6 +2301,18 @@ impl SseDecode for crate::api::probe::TraceHop {
     }
 }
 
+impl SseDecode for crate::api::probe::TraceProtocol {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::probe::TraceProtocol::Icmp,
+            1 => crate::api::probe::TraceProtocol::Udp,
+            _ => unreachable!("Invalid variant for TraceProtocol: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for u16 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2352,7 +2397,7 @@ fn pde_ffi_dispatcher_primary_impl(
         24 => wire__crate__api__scan__scan_ports_impl(port, ptr, rust_vec_len, data_len),
         26 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
         27 => wire__crate__api__probe__trace_hop_multipath_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2374,6 +2419,7 @@ fn pde_ffi_dispatcher_sync_impl(
         12 => wire__crate__api__lookup__dns_record_types_impl(ptr, rust_vec_len, data_len),
         22 => wire__crate__api__probe__random_flow_base_impl(ptr, rust_vec_len, data_len),
         25 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__probe__udp_trace_supported_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3185,6 +3231,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::TraceHop>
     for crate::api::probe::TraceHop
 {
     fn into_into_dart(self) -> crate::api::probe::TraceHop {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::probe::TraceProtocol {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Icmp => 0.into_dart(),
+            Self::Udp => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::probe::TraceProtocol
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::TraceProtocol>
+    for crate::api::probe::TraceProtocol
+{
+    fn into_into_dart(self) -> crate::api::probe::TraceProtocol {
         self
     }
 }
@@ -4066,6 +4133,22 @@ impl SseEncode for crate::api::probe::TraceHop {
         <f64>::sse_encode(self.loss_pct, serializer);
         <Option<f64>>::sse_encode(self.avg_ms, serializer);
         <bool>::sse_encode(self.is_final, serializer);
+    }
+}
+
+impl SseEncode for crate::api::probe::TraceProtocol {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::probe::TraceProtocol::Icmp => 0,
+                crate::api::probe::TraceProtocol::Udp => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

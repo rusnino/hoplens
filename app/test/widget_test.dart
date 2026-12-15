@@ -52,6 +52,7 @@ import 'package:hoplens/net/net_engine.dart'
         ProbeKind,
         ProbeResult,
         PublicIp,
+        TraceProtocol,
         errorText;
 
 import 'fake_net_engine.dart';
@@ -207,7 +208,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.36.0'), findsOneWidget);
+    expect(find.text('Version 0.37.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1292,7 +1293,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.36.0 · Ping · example.com'),
+      startsWith('HopLens 0.37.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1617,7 +1618,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.36.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.37.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1735,7 +1736,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.36.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.37.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -1905,6 +1906,45 @@ void main() {
       );
     });
   });
+
+  testWidgets('traceroute over UDP on Android, ICMP only on iOS', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Traceroute', engine: engine);
+    await tester.enterText(field, 'example.com');
+    if (apple) {
+      // iOS gives UDP sockets no Time Exceeded: no choice to make.
+      expect(find.text('UDP'), findsNothing);
+      return;
+    }
+    await tester.tap(find.text('UDP'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Over UDP to port 33434, as games, calls and QUIC travel'),
+      findsOneWidget,
+    );
+    // (Overview probed the router over ICMP before.)
+    engine.traceProtocols.clear();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
+    expect(engine.traceProtocols.toSet(), {TraceProtocol.udp});
+
+    // Back to ICMP: the trace runs again over ICMP.
+    engine.traceProtocols.clear();
+    await tester.tap(find.text('ICMP'));
+    await tester.pumpAndSettle();
+    expect(engine.traceProtocols.toSet(), {TraceProtocol.icmp});
+
+    // All paths keeps the protocol.
+    await tester.tap(find.text('UDP'));
+    await tester.pumpAndSettle();
+    engine.traceProtocols.clear();
+    await tester.tap(find.text('All paths'));
+    await tester.pumpAndSettle();
+    expect(engine.traceProtocols.toSet(), {TraceProtocol.udp});
+  }, variant: both);
 
   testWidgets('traceroute: all paths finds every router of a hop', (
     tester,
@@ -2455,7 +2495,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.36.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.37.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

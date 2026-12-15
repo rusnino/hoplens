@@ -11,7 +11,7 @@
 | Widget tests | Every screen on both UIs (Android Material 3, iOS Cupertino) with `FakeNetEngine` | `cd app && flutter test` |
 | Screenshots | Golden images of both UIs, light and dark | `flutter test screenshots` |
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
-| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop, a DNS lookup, the target screen tracing end to end, keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
+| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop (and a UDP one on Android), a DNS lookup, the target screen tracing end to end, keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
 
 **Netns multipath flake (fixed in December 2026).** Three times the
 IPv6 multipath test lost every probe through one second-hop router in one

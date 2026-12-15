@@ -9,9 +9,9 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use hoplens_probe::{
-    link_mtu, locate_black_hole, path_mtu, ping, ping_v4, probe_hop, probe_hop_flows,
+    link_mtu, locate_black_hole, path_mtu, ping, ping_v4, probe_hop, probe_hop_flows_with,
     probe_hop_multipath, resolve_with, sweep, traceroute, traceroute_v4, Family, MultipathOptions,
-    Outcome, PathFlow, PmtuOptions, SweepOptions, TraceOptions,
+    Outcome, PathFlow, PmtuOptions, SweepOptions, TraceOptions, TraceProtocol,
 };
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
@@ -303,10 +303,16 @@ const T: Duration = Duration::from_secs(1);
 
 /// Paris: the probes of one flow all take the same path, while different
 /// flows are spread over both routers of the load-balanced hop.
-fn paris_keeps_each_flow_on_one_path(target: IpAddr, r2: IpAddr, r2b: IpAddr) {
+fn paris_keeps_each_flow_on_one_path(
+    protocol: TraceProtocol,
+    target: IpAddr,
+    r2: IpAddr,
+    r2b: IpAddr,
+) {
     let mut seen = Vec::new();
     for (i, flow) in (FLOWS + 100..FLOWS + 116).enumerate() {
-        let hop = probe_hop_flows(target, 2, 100 + 3 * i as u16, &[flow; 3], T).unwrap();
+        let seq = 100 + 3 * i as u16;
+        let hop = probe_hop_flows_with(protocol, target, 2, seq, &[flow; 3], T).unwrap();
         let responders = hop.responders();
         assert_eq!(responders.len(), 1, "flow {flow:#x}: {:?}", hop.probes);
         if !seen.contains(&responders[0]) {
@@ -324,7 +330,14 @@ fn paris_flows_stay_on_one_path() {
     if !enabled() {
         return;
     }
-    paris_keeps_each_flow_on_one_path(IpAddr::V4(BALANCED), IpAddr::V4(R2), IpAddr::V4(R2B));
+    for protocol in [TraceProtocol::Icmp, TraceProtocol::Udp] {
+        paris_keeps_each_flow_on_one_path(
+            protocol,
+            IpAddr::V4(BALANCED),
+            IpAddr::V4(R2),
+            IpAddr::V4(R2B),
+        );
+    }
 }
 
 #[test]
@@ -332,11 +345,51 @@ fn paris_flows_stay_on_one_path_v6() {
     if !enabled_v6() {
         return;
     }
-    paris_keeps_each_flow_on_one_path(
-        IpAddr::V6(BALANCED_V6),
-        IpAddr::V6(R2_V6),
-        IpAddr::V6(R2B_V6),
+    for protocol in [TraceProtocol::Icmp, TraceProtocol::Udp] {
+        paris_keeps_each_flow_on_one_path(
+            protocol,
+            IpAddr::V6(BALANCED_V6),
+            IpAddr::V6(R2_V6),
+            IpAddr::V6(R2B_V6),
+        );
+    }
+}
+
+/// A UDP trace: Time Exceeded from each router, the target's Port
+/// Unreachable counted as its reply.
+fn udp_trace_reaches_the_target(target: IpAddr, r1: IpAddr) {
+    let flow = FLOWS + 200;
+    let udp = TraceProtocol::Udp;
+    let first = probe_hop_flows_with(udp, target, 1, 500, &[flow; 3], T).unwrap();
+    assert_eq!(first.responders(), [r1], "{:?}", first.probes);
+    assert!(matches!(first.probes[0], Outcome::TimeExceeded { .. }));
+    assert!(!first.is_final());
+    let last = probe_hop_flows_with(udp, target, 3, 510, &[flow; 3], T).unwrap();
+    assert_eq!(last.responders(), [target], "{:?}", last.probes);
+    assert!(
+        last.probes
+            .iter()
+            .all(|p| matches!(p, Outcome::EchoReply { .. })),
+        "{:?}",
+        last.probes
     );
+    assert!(last.is_final());
+}
+
+#[test]
+fn udp_trace_reaches_the_target_v4() {
+    if !enabled() {
+        return;
+    }
+    udp_trace_reaches_the_target(IpAddr::V4(BALANCED), IpAddr::V4(R1));
+}
+
+#[test]
+fn udp_trace_reaches_the_target_v6() {
+    if !enabled_v6() {
+        return;
+    }
+    udp_trace_reaches_the_target(IpAddr::V6(BALANCED_V6), IpAddr::V6(R1_V6));
 }
 
 /// The path monitor's flow: one socket probes every TTL of the balanced
@@ -482,8 +535,17 @@ fn a_shared_flow_id_sends_replies_to_the_newest_socket() {
 const FLOWS: u16 = 40000;
 
 /// Multipath discovery finds both routers of hop 2 and stops by the MDA rule.
-fn multipath_finds_both_routers(target: IpAddr, r1: IpAddr, r2: IpAddr, r2b: IpAddr) {
-    let opts = MultipathOptions::default();
+fn multipath_finds_both_routers(
+    protocol: TraceProtocol,
+    target: IpAddr,
+    r1: IpAddr,
+    r2: IpAddr,
+    r2b: IpAddr,
+) {
+    let opts = MultipathOptions {
+        protocol,
+        ..MultipathOptions::default()
+    };
     let first = probe_hop_multipath(target, 1, 1000, FLOWS, &opts).unwrap();
     assert_eq!(first.probes.len(), 6, "one router: 6 probes");
     let routers = first.routers();
@@ -519,12 +581,15 @@ fn multipath_discovery_finds_every_router() {
     if !enabled() {
         return;
     }
-    multipath_finds_both_routers(
-        IpAddr::V4(BALANCED),
-        IpAddr::V4(R1),
-        IpAddr::V4(R2),
-        IpAddr::V4(R2B),
-    );
+    for protocol in [TraceProtocol::Icmp, TraceProtocol::Udp] {
+        multipath_finds_both_routers(
+            protocol,
+            IpAddr::V4(BALANCED),
+            IpAddr::V4(R1),
+            IpAddr::V4(R2),
+            IpAddr::V4(R2B),
+        );
+    }
 }
 
 #[test]
@@ -532,12 +597,15 @@ fn multipath_discovery_finds_every_router_v6() {
     if !enabled_v6() {
         return;
     }
-    multipath_finds_both_routers(
-        IpAddr::V6(BALANCED_V6),
-        IpAddr::V6(R1_V6),
-        IpAddr::V6(R2_V6),
-        IpAddr::V6(R2B_V6),
-    );
+    for protocol in [TraceProtocol::Icmp, TraceProtocol::Udp] {
+        multipath_finds_both_routers(
+            protocol,
+            IpAddr::V6(BALANCED_V6),
+            IpAddr::V6(R1_V6),
+            IpAddr::V6(R2_V6),
+            IpAddr::V6(R2B_V6),
+        );
+    }
 }
 
 /// One sweep finds every address that answers ping; the quiet one, a dead

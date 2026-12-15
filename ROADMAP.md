@@ -44,6 +44,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.34 ✅ | IP version per target: Automatic, IPv4 or IPv6 for a host name, remembered; NAT64 prefixes of every RFC 6052 length — [docs/probing.md](docs/probing.md) |
 | v0.35 ✅ | iOS polish: large titles on Overview, History and Tools; pull to refresh on Overview and Network info (both platforms); touch and hold a hop for a context menu with its AS; notification haptics on verdicts — [docs/accessibility.md](docs/accessibility.md) |
 | v0.36 ✅ | Path MTU: jumbo frames on the LAN — sizes up to the device's own link MTU (≤ 9216) toward local targets; a switch that drops them is named; a passing common MTU is confirmed with one byte more — [docs/probing.md](docs/probing.md) |
+| v0.37 ✅ | Traceroute over UDP on Android: Paris flows by source port to port 33434, single path and all paths; the target's Port Unreachable is its reply — [docs/probing.md](docs/probing.md) |
 
 ## Backlog
 
@@ -106,9 +107,6 @@ Play review if left undone. UX items come from the
 - [ ] Android foreground service, so the path monitor keeps running in the
       background (iOS does not allow this; FGS type must be justified in Play
       Console) — [docs/monitor.md](docs/monitor.md)
-- [ ] UDP flows for Paris traceroute on Android (iOS gives UDP sockets no
-      Time Exceeded; Dublin traceroute's NAT detection needs raw sockets) —
-      [docs/probing.md](docs/probing.md)
 - [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
       of "Fragmentation Needed" / "Packet Too Big" to them; on an iPad or Mac
       with jumbo Ethernet, the link MTU read from `getifaddrs` —

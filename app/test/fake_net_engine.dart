@@ -161,6 +161,15 @@ class FakeNetEngine implements NetEngine {
   ];
   static const _baseMs = [1.1, 4.6, 0.0, 11.8, 19.5, 23.9];
 
+  /// Android in the fake world unless a test says otherwise.
+  bool udp = true;
+
+  @override
+  bool get udpTraceSupported => udp;
+
+  /// The protocol of every trace hop asked for, in order.
+  final traceProtocols = <TraceProtocol>[];
+
   @override
   Future<TraceHop> traceHop(
     String ip, {
@@ -169,8 +178,10 @@ class FakeNetEngine implements NetEngine {
     int probes = 3,
     Duration timeout = const Duration(seconds: 1),
     int? flow,
+    TraceProtocol protocol = TraceProtocol.icmp,
   }) async {
     _checkRoute(ip);
+    traceProtocols.add(protocol);
     return hop(
       ip,
       ttl,
@@ -233,8 +244,10 @@ class FakeNetEngine implements NetEngine {
     required int firstSeq,
     required int flowBase,
     Duration timeout = const Duration(seconds: 1),
+    TraceProtocol protocol = TraceProtocol.icmp,
   }) async {
     _checkRoute(ip);
+    traceProtocols.add(protocol);
     return multipathHop(ip, ttl, flowBase: flowBase);
   }
 
@@ -636,7 +649,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.36.0';
+  String get appVersion => '0.37.0';
 
   @override
   List<String> get dnsRecordTypes => const [

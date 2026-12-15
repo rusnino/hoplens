@@ -8,13 +8,18 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `path_mtu_to`, `probe_error`, `to_black_hole_hops`, `to_mtu_probe`, `to_result`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`, `from`
 
 /// The first of `width` consecutive Paris flow ids (32768-60999) that no
 /// open socket of this app holds: a socket sharing an id would take its
 /// replies (Linux delivers them to the newest one). See docs/probing.md.
 int randomFlowBase({required int width}) =>
     RustLib.instance.api.crateApiProbeRandomFlowBase(width: width);
+
+/// Whether traces can go over UDP here: Android (and Linux) report ICMP
+/// errors to UDP sockets, iOS does not deliver Time Exceeded to them.
+bool udpTraceSupported() =>
+    RustLib.instance.api.crateApiProbeUdpTraceSupported();
 
 /// Resolve a host name or IP literal to the address to probe. Automatic:
 /// the system resolver's first routable address (IPv4 or IPv6), an IPv4
@@ -45,7 +50,7 @@ Future<ProbeResult> ping({
 /// With `flow` (Paris traceroute) every probe belongs to that flow, so
 /// per-flow load balancers send them all one way, and the same flow at every
 /// TTL keeps the whole trace on one path. Without it each probe is its own
-/// flow.
+/// flow. UDP probes ([`TraceProtocol::Udp`]) use the flow as source port.
 Future<TraceHop> traceHop({
   required String target,
   required int ttl,
@@ -53,6 +58,7 @@ Future<TraceHop> traceHop({
   required int probes,
   required int timeoutMs,
   int? flow,
+  required TraceProtocol protocol,
 }) => RustLib.instance.api.crateApiProbeTraceHop(
   target: target,
   ttl: ttl,
@@ -60,6 +66,7 @@ Future<TraceHop> traceHop({
   probes: probes,
   timeoutMs: timeoutMs,
   flow: flow,
+  protocol: protocol,
 );
 
 /// Probe one TTL with one probe per flow (`flow_base`, `flow_base + 1`, …)
@@ -72,12 +79,14 @@ Future<MultipathHop> traceHopMultipath({
   required int firstSeq,
   required int flowBase,
   required int timeoutMs,
+  required TraceProtocol protocol,
 }) => RustLib.instance.api.crateApiProbeTraceHopMultipath(
   target: target,
   ttl: ttl,
   firstSeq: firstSeq,
   flowBase: flowBase,
   timeoutMs: timeoutMs,
+  protocol: protocol,
 );
 
 /// Path MTU discovery toward `target`: Echo Requests with Don't Fragment
@@ -569,4 +578,14 @@ class TraceHop {
           lossPct == other.lossPct &&
           avgMs == other.avgMs &&
           isFinal == other.isFinal;
+}
+
+/// What a traceroute sends.
+enum TraceProtocol {
+  /// ICMP Echo Requests (every platform).
+  icmp,
+
+  /// UDP datagrams to port 33434, a flow per source port (Android only:
+  /// [`udp_trace_supported`]).
+  udp,
 }

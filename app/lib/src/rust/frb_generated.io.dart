@@ -347,6 +347,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TraceHop dco_decode_trace_hop(dynamic raw);
 
   @protected
+  TraceProtocol dco_decode_trace_protocol(dynamic raw);
+
+  @protected
   int dco_decode_u_16(dynamic raw);
 
   @protected
@@ -699,6 +702,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TraceHop sse_decode_trace_hop(SseDeserializer deserializer);
+
+  @protected
+  TraceProtocol sse_decode_trace_protocol(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -1138,6 +1144,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_trace_hop(TraceHop self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_trace_protocol(TraceProtocol self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);

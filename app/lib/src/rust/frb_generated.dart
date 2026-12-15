@@ -75,7 +75,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1621986747;
+  int get rustContentHash => -607867163;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -185,6 +185,7 @@ abstract class RustLibApi extends BaseApi {
     required int probes,
     required int timeoutMs,
     int? flow,
+    required TraceProtocol protocol,
   });
 
   Future<MultipathHop> crateApiProbeTraceHopMultipath({
@@ -193,7 +194,10 @@ abstract class RustLibApi extends BaseApi {
     required int firstSeq,
     required int flowBase,
     required int timeoutMs,
+    required TraceProtocol protocol,
   });
+
+  bool crateApiProbeUdpTraceSupported();
 
   Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query});
 
@@ -1025,6 +1029,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required int probes,
     required int timeoutMs,
     int? flow,
+    required TraceProtocol protocol,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1036,6 +1041,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_8(probes, serializer);
           sse_encode_u_32(timeoutMs, serializer);
           sse_encode_opt_box_autoadd_u_16(flow, serializer);
+          sse_encode_trace_protocol(protocol, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1048,7 +1054,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiProbeTraceHopConstMeta,
-        argValues: [target, ttl, firstSeq, probes, timeoutMs, flow],
+        argValues: [target, ttl, firstSeq, probes, timeoutMs, flow, protocol],
         apiImpl: this,
       ),
     );
@@ -1056,7 +1062,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiProbeTraceHopConstMeta => const TaskConstMeta(
     debugName: "trace_hop",
-    argNames: ["target", "ttl", "firstSeq", "probes", "timeoutMs", "flow"],
+    argNames: [
+      "target",
+      "ttl",
+      "firstSeq",
+      "probes",
+      "timeoutMs",
+      "flow",
+      "protocol",
+    ],
   );
 
   @override
@@ -1066,6 +1080,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required int firstSeq,
     required int flowBase,
     required int timeoutMs,
+    required TraceProtocol protocol,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1076,6 +1091,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_16(firstSeq, serializer);
           sse_encode_u_16(flowBase, serializer);
           sse_encode_u_32(timeoutMs, serializer);
+          sse_encode_trace_protocol(protocol, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1088,7 +1104,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiProbeTraceHopMultipathConstMeta,
-        argValues: [target, ttl, firstSeq, flowBase, timeoutMs],
+        argValues: [target, ttl, firstSeq, flowBase, timeoutMs, protocol],
         apiImpl: this,
       ),
     );
@@ -1097,8 +1113,37 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiProbeTraceHopMultipathConstMeta =>
       const TaskConstMeta(
         debugName: "trace_hop_multipath",
-        argNames: ["target", "ttl", "firstSeq", "flowBase", "timeoutMs"],
+        argNames: [
+          "target",
+          "ttl",
+          "firstSeq",
+          "flowBase",
+          "timeoutMs",
+          "protocol",
+        ],
       );
+
+  @override
+  bool crateApiProbeUdpTraceSupported() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiProbeUdpTraceSupportedConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiProbeUdpTraceSupportedConstMeta =>
+      const TaskConstMeta(debugName: "udp_trace_supported", argNames: []);
 
   @override
   Future<List<WhoisPart>> crateApiLookupWhoisLookup({required String query}) {
@@ -1110,7 +1155,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
@@ -2007,6 +2052,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       avgMs: dco_decode_opt_box_autoadd_f_64(arr[4]),
       isFinal: dco_decode_bool(arr[5]),
     );
+  }
+
+  @protected
+  TraceProtocol dco_decode_trace_protocol(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TraceProtocol.values[raw as int];
   }
 
   @protected
@@ -3190,6 +3241,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TraceProtocol sse_decode_trace_protocol(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TraceProtocol.values[inner];
+  }
+
+  @protected
   int sse_decode_u_16(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint16();
@@ -4231,6 +4289,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.lossPct, serializer);
     sse_encode_opt_box_autoadd_f_64(self.avgMs, serializer);
     sse_encode_bool(self.isFinal, serializer);
+  }
+
+  @protected
+  void sse_encode_trace_protocol(TraceProtocol self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

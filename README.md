@@ -12,8 +12,8 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.36.0. Ping, traceroute (Paris single path or all ECMP paths,
-> with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
+> Status: v0.37.0. Ping, traceroute (Paris single path or all ECMP paths,
+> over ICMP or, on Android, UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
 > scan, continuous path monitoring, bandwidth tests against public iperf3
 > servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and
 > network info — each shareable as mtr-style text, an image or JSON — work
@@ -56,7 +56,7 @@ app/            Flutter UI (iOS + Android)
   rust/         bridge crate: thin flutter_rust_bridge API over core/
   rust_builder/ cargokit — builds the bridge inside Gradle / Xcode
 core/           Rust workspace — networking engine shared by both platforms
-  probe/        unprivileged ICMP ping, traceroute (Paris, multipath), path MTU, ping sweep
+  probe/        unprivileged ICMP ping, traceroute (Paris, multipath; UDP), path MTU, ping sweep
   scan/         LAN scan and TCP connect port scan (no raw sockets)
   stats/        per-hop loss, min/avg/max, stddev, jitter, p50/p95/p99
   lookup/       DNS stub resolver, ASN (Team Cymru), WHOIS, public IP over DNS
