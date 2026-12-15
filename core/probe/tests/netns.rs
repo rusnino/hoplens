@@ -266,13 +266,15 @@ fn path_mtu_on_a_jumbo_lan() {
         (Some(9000), true, false, Some(9000)),
         "{r:#?}"
     );
-    // The switch drops larger frames silently: 1500, found as a black hole.
+    // The switch drops larger frames silently: about 1500, found as a black
+    // hole. A Linux bridge lets a VLAN tag's 4 bytes more through
+    // (`is_skb_forwardable`), so 1504 passes on most kernels.
     let r = path_mtu(IpAddr::V4(JUMBO_DROPPED), &opts).unwrap();
-    assert_eq!(
-        (r.mtu, r.exact, r.black_hole, r.link_mtu),
-        (Some(1500), true, true, Some(9000)),
+    assert!(
+        matches!(r.mtu, Some(1500..=1504)) && r.exact && r.black_hole,
         "{r:#?}"
     );
+    assert_eq!(r.link_mtu, Some(9000));
     // Without jumbo, or toward a host whose route has a 1500 link: 1500.
     let plain = PmtuOptions {
         jumbo: false,

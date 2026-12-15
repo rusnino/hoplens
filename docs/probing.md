@@ -200,7 +200,8 @@ that reaches the target unfragmented, without raw sockets:
   after r2. Jumbo frames: the client's second link (MTU 9000) sits on a
   Linux bridge with 10.99.8.1 (9000 everywhere: 9000 found in two probes)
   and 10.99.8.3 behind a 1500 bridge port, which the bridge drops larger
-  frames to without a word (1500, found as a black hole).
+  frames to without a word (found as a black hole at 1504: a Linux bridge
+  lets a VLAN tag's 4 bytes more through).
 
 Limits: a target that does not answer pings gives no result; the result is
 for one flow's path (ECMP paths can differ); a router that rate-limits ICMP
