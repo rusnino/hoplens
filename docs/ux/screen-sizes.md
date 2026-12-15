@@ -72,6 +72,19 @@ second HopLens window is not offered). Android: the activity handles size,
 layout and density changes itself (`configChanges`), so resizing does not
 restart it, and no orientation or aspect-ratio limit is declared.
 
+**Since v0.51 (item 5, keyboard and pointer).** With a hardware keyboard,
+⌘R on iOS (Ctrl+R on Android) runs the main action of the page in front —
+Start, Run again, Look up — and Esc stops a measurement. The page in front
+is the one on screen in the current route: not one under a sheet or a
+dialog (Esc closes those), in a hidden tab or tool, or kept running after
+Back. Return in a tool's address field already starts it. A secondary
+click (a mouse's right button, a two-finger trackpad click) on a hop opens
+its actions, and on a saved target its menu, as touch and hold does;
+Android's icon buttons name themselves in tooltips and Material controls
+show hover. Known limits: iOS shows no pointer hover effects (Flutter's
+Cupertino controls have none), and the shortcuts are not listed in
+iPadOS's shortcut overlay (holding ⌘).
+
 ## Think in window sizes, not devices
 
 A window is not a device: split screen, Slide Over, iPadOS 26 windows,

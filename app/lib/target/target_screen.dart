@@ -168,21 +168,34 @@ class HopMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final ip = this.ip;
     if (ip == null) return child;
+    void actions() => showHopActions(
+      context,
+      engine: engine,
+      ttl: ttl,
+      ip: ip,
+      info: info,
+      paths: paths,
+    );
     if (!isApple(context)) {
-      // The tap already gives screen readers the same actions.
+      // The tap already gives screen readers the same actions. A secondary
+      // click (a mouse, a trackpad) opens them too.
       return GestureDetector(
         excludeFromSemantics: true,
-        onLongPress: () => showHopActions(
-          context,
-          engine: engine,
-          ttl: ttl,
-          ip: ip,
-          info: info,
-          paths: paths,
-        ),
+        onLongPress: actions,
+        onSecondaryTap: actions,
         child: child,
       );
     }
+    // A secondary click on an iPad (or a Mac) opens the actions as a sheet;
+    // touch and hold lifts the row with its menu.
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onSecondaryTap: actions,
+      child: _hopContextMenu(context, ip),
+    );
+  }
+
+  Widget _hopContextMenu(BuildContext context, String ip) {
     return CupertinoContextMenu.builder(
       actions: [
         for (final a in hopActions(context, engine: engine, ip: ip))

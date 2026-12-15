@@ -59,6 +59,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.48 ✅ | Small phones and landscape: choices that do not fit become a menu, Android's target tabs scroll, extra bar actions go under More, no large title and a smaller main button on a phone on its side — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.49 ✅ | Large windows: a navigation rail on Android from 600 dp, a sidebar on iPad from 840 pt, a readable column (720) for lists and forms — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.50 ✅ | List–detail in large windows: History and Tools show their list beside the opened run or tool; the open page moves between the pane and a pushed page when the window changes, still measuring. Resizing and multitasking (iPad windows, Stage Manager, split screen, desktop windows): every layout follows the window, tested frame by frame — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
+| v0.51 ✅ | Keyboard and pointer: ⌘R / Ctrl+R runs the page's main action, Esc stops it, a secondary click opens a hop's actions or a saved target's menu — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 
 ## Backlog
 
@@ -113,8 +114,6 @@ Play review if left undone. UX items come from the
 - [ ] A target in a large window: the hops beside the selected hop (or the
       graph and the charts) instead of one column. Android: pages opened
       from Overview beside the rail, not over it
-- [ ] Keyboard and pointer: Return starts, Esc stops, ⌘R / Ctrl+R runs
-      again; hover; a secondary click opens the hop menu
 - [ ] ⛔ App Store: iPad screenshots (13") — HopLens supports iPad, so App
       Store Connect needs them; from the screenshot tests at an iPad size.
       Google Play: 7" and 10" tablet screenshots and the large-screen

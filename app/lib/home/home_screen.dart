@@ -918,6 +918,8 @@ class _SavedTargets extends StatelessWidget {
           );
     final tile = GestureDetector(
       onLongPress: () => _more(context, target, starred: starred),
+      // A mouse or a trackpad: a secondary click, as on a desktop.
+      onSecondaryTap: () => _more(context, target, starred: starred),
       child: AdaptiveTile(
         icon: starred
             ? const AdaptiveIcon(Icons.place_outlined, CupertinoIcons.location)

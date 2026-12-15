@@ -270,7 +270,11 @@ class AdaptivePage extends StatelessWidget {
       final body = Column(
         children: [
           Expanded(child: list),
-          if (primary != null) _BottomToolbar(action: primary!),
+          if (primary != null)
+            _PrimaryKeys(
+              action: primary!,
+              child: _BottomToolbar(action: primary!),
+            ),
         ],
       );
       if (embedded) return body;
@@ -295,7 +299,12 @@ class AdaptivePage extends StatelessWidget {
     if (refresh != null) {
       list = RefreshIndicator(onRefresh: refresh, child: list);
     }
-    final fab = primary == null ? null : _Fab(action: primary!);
+    final fab = primary == null
+        ? null
+        : _PrimaryKeys(
+            action: primary!,
+            child: _Fab(action: primary!),
+          );
     if (embedded) {
       return Scaffold(
         backgroundColor: Colors.transparent,
@@ -412,6 +421,74 @@ class _BottomToolbar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A hardware keyboard (an iPad's, a tablet's, a Mac's): ⌘R on iOS, Ctrl+R
+/// on Android runs the main action of the page in front (Start, Run again);
+/// Esc stops it. The page in front: on screen, in the current route (not
+/// under a sheet or a dialog), not in a hidden tab or tool.
+class _PrimaryKeys extends StatefulWidget {
+  const _PrimaryKeys({required this.action, required this.child});
+
+  final PrimaryAction action;
+  final Widget child;
+
+  @override
+  State<_PrimaryKeys> createState() => _PrimaryKeysState();
+}
+
+class _PrimaryKeysState extends State<_PrimaryKeys> {
+  static final _pages = <_PrimaryKeysState>[];
+
+  @override
+  void initState() {
+    super.initState();
+    if (_pages.isEmpty) HardwareKeyboard.instance.addHandler(_key);
+    _pages.add(this);
+  }
+
+  @override
+  void dispose() {
+    _pages.remove(this);
+    if (_pages.isEmpty) HardwareKeyboard.instance.removeHandler(_key);
+    super.dispose();
+  }
+
+  bool get _inFront =>
+      mounted &&
+      TickerMode.valuesOf(context).enabled &&
+      Visibility.of(context) &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  static bool _key(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    final keys = HardwareKeyboard.instance;
+    final esc = event.logicalKey == LogicalKeyboardKey.escape;
+    final r =
+        event.logicalKey == LogicalKeyboardKey.keyR &&
+        !keys.isShiftPressed &&
+        !keys.isAltPressed;
+    if (!esc && !r) return false;
+    for (final page in _pages.reversed) {
+      if (!page._inFront) continue;
+      final action = page.widget.action;
+      final run = action.onPressed;
+      if (run == null) return false;
+      final apple = isApple(page.context);
+      final command = apple
+          ? keys.isMetaPressed && !keys.isControlPressed
+          : keys.isControlPressed && !keys.isMetaPressed;
+      if (esc && action.stop || r && command && !action.stop) {
+        run();
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 VoidCallback? _haptic(VoidCallback? f) => f == null
