@@ -110,9 +110,20 @@ Play review if left undone. UX items come from the
 - [ ] Public iperf3 servers: refresh the list in the app between releases
       (its host would see the user's IP: update the privacy policy) —
       [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] Android foreground service, so the path monitor keeps running in the
-      background (iOS does not allow this; FGS type must be justified in Play
-      Console) — [docs/monitor.md](docs/monitor.md)
+- [ ] Indicator of running measurements — Ping, Traceroute, Path monitor,
+      Path MTU, port and LAN scans, iperf3 / xfr bandwidth tests: a line at
+      the top of Overview and a badge on the tab, a tap returns to the
+      measurement — [docs/running.md](docs/running.md)
+- [ ] Leave a running measurement with Back: the screen closes, the
+      measurement goes on (sessions move out of the screens into an app-level
+      registry) and stays in the indicator — [docs/running.md](docs/running.md)
+- [ ] When a measurement ends: a notice in the app with its verdict, or a
+      local notification if the app is in the background (notification
+      permission, privacy policy) — [docs/running.md](docs/running.md)
+- [ ] Android foreground service, so measurements keep running with the
+      screen locked (iOS does not allow this; FGS type must be justified in
+      Play Console). **Plans only: waits for the decision, do not start** —
+      [docs/running.md](docs/running.md)
 - [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
       of "Fragmentation Needed" / "Packet Too Big" to them; on an iPad or Mac
       with jumbo Ethernet, the link MTU read from `getifaddrs` —
