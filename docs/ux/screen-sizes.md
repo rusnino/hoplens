@@ -18,7 +18,19 @@ size with normal text; at 320 with 200 % text it found three rows that ran
 past the edge, now fixed: an iOS list row's detail (at most 40 % of the
 screen, shortened with "…"), Path MTU's result rows (the value goes under
 its label) and DNS records (TTL under the record, not in a column of its
-own). Wide windows still get the phone layout, stretched: items 2–7 below.
+own). Wide windows still get the phone layout, stretched: items 3–7 below.
+
+**Since v0.48 (item 2).** A segmented control whose labels do not fit
+side by side — measured as each control lays them out, at the user's text
+size — becomes a menu button that says the choice (iOS: a pull-down style
+button with ⌃⌄; Android: an outlined menu button) and lists the choices in
+an action sheet with a check mark by the current one. Android's target
+tabs scroll instead of squeezing. Past two navigation-bar actions on a
+narrow screen (under 360) or with large text, the last stays (Share, Copy)
+and the rest go into More (⋮ on Android, … on iOS). In compact height iOS
+shows no large title and the bottom toolbar's button is the medium size;
+Bandwidth's option names go above their controls with large text; Android's
+action sheets scroll when their choices do not fit.
 
 ## Think in window sizes, not devices
 

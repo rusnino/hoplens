@@ -460,6 +460,7 @@ class _LanScanScreenState extends State<LanScanScreen>
           ),
         if (net != null && net.wideCidr != null && net.wideHosts != null)
           AdaptiveSegmented<bool>(
+            title: 'Range',
             segments: {
               false: '${_number(net.hosts)} addresses',
               true: '${_number(net.wideHosts!)} addresses',

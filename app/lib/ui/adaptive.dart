@@ -80,6 +80,46 @@ class AdaptiveAction {
   }
 }
 
+/// A bar's actions. On a narrow screen or with large text, past two the
+/// last one stays (Share, Copy) and the others go into a More menu at the
+/// end, as Material's overflow menu and iOS's "…" button do.
+List<Widget> barActions(BuildContext context, List<AdaptiveAction> actions) {
+  final narrow = MediaQuery.sizeOf(context).width < 360 || largeText(context);
+  if (!narrow || actions.length <= 2) {
+    return [for (final a in actions) a.build(context)];
+  }
+  final rest = [
+    for (final a in actions.take(actions.length - 1))
+      if (a.onPressed != null) a,
+  ];
+  final more = AdaptiveAction(
+    label: 'More',
+    icon: Icons.more_vert,
+    cupertinoIcon: CupertinoIcons.ellipsis_circle,
+    onPressed: rest.isEmpty
+        ? null
+        : () => showActionSheet(
+            context,
+            title: 'More',
+            actions: [
+              for (final a in rest)
+                SheetAction(
+                  label: a.label,
+                  icon: a.icon,
+                  cupertinoIcon: a.cupertinoIcon,
+                  onPressed: a.onPressed!,
+                ),
+            ],
+          ),
+  );
+  return [actions.last.build(context), more.build(context)];
+}
+
+/// Compact height: a phone on its side (under 480 high), where bars and
+/// content compete for little room.
+bool compactHeight(BuildContext context) =>
+    MediaQuery.sizeOf(context).height < 480;
+
 /// The screen's main action (Start / Stop / Retry), kept in thumb reach:
 /// a full-width prominent button in a bottom toolbar on iOS, an extended FAB
 /// on Android.
@@ -170,11 +210,13 @@ class AdaptivePage extends StatelessWidget {
         ? null
         : Row(
             mainAxisSize: MainAxisSize.min,
-            children: [for (final a in actions) a.build(context)],
+            children: barActions(context, actions),
           );
 
     if (apple) {
-      final slivers = !embedded && (largeTitle || refresh != null);
+      // On a phone on its side iOS shows no large titles: the bar is small.
+      final largeTitle = this.largeTitle && !compactHeight(context);
+      final slivers = !embedded && (this.largeTitle || refresh != null);
       Widget list = slivers
           ? CustomScrollView(
               physics: physics,
@@ -186,7 +228,10 @@ class AdaptivePage extends StatelessWidget {
                   ),
                 if (refresh != null)
                   CupertinoSliverRefreshControl(onRefresh: refresh),
+                // Keyed: the large title comes and goes with rotation, and
+                // the content keeps its state.
                 SliverPadding(
+                  key: const ValueKey('content'),
                   padding: listPadding,
                   sliver: SliverList.list(children: items),
                 ),
@@ -233,7 +278,7 @@ class AdaptivePage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: _Title(title: title, subtitle: subtitle),
-        actions: [for (final a in actions) a.build(context)],
+        actions: barActions(context, actions),
       ),
       body: list,
       floatingActionButton: fab,
@@ -285,6 +330,11 @@ class _BottomToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bar = CupertinoTheme.of(context).barBackgroundColor;
+    // A phone on its side: a smaller button, so content keeps its room.
+    final compact = compactHeight(context);
+    final size = compact
+        ? CupertinoButtonSize.medium
+        : CupertinoButtonSize.large;
     final label = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -306,17 +356,19 @@ class _BottomToolbar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.only(bottom: 8),
+        minimum: EdgeInsets.only(bottom: compact ? 4 : 8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: EdgeInsets.fromLTRB(16, compact ? 4 : 8, 16, 0),
           child: SizedBox(
             width: double.infinity,
             child: action.stop
                 ? CupertinoButton.tinted(
+                    sizeStyle: size,
                     onPressed: _haptic(action.onPressed),
                     child: label,
                   )
                 : CupertinoButton.filled(
+                    sizeStyle: size,
                     onPressed: _haptic(action.onPressed),
                     child: label,
                   ),
@@ -383,6 +435,7 @@ class AdaptiveSegmented<T extends Object> extends StatelessWidget {
     required this.segments,
     required this.selected,
     required this.onChanged,
+    this.title = 'Choose',
   });
 
   /// Value → short label, in display order.
@@ -392,8 +445,53 @@ class AdaptiveSegmented<T extends Object> extends StatelessWidget {
   /// Null disables the control.
   final ValueChanged<T>? onChanged;
 
+  /// What is chosen ("Tool", "Protocol"): the list's title when the labels
+  /// do not fit in a row and the control becomes a menu.
+  final String title;
+
+  /// Whether the labels fit, measured as each control lays them out:
+  /// Cupertino's 13-pt semibold with 10 pt either side and a separator;
+  /// Material's label-large with padding that shrinks as text grows (from
+  /// 12 + 16 to 4 + 4 at 200 %) and a border.
+  bool _fits(BuildContext context, double width) {
+    if (isApple(context)) {
+      return labelsFit(
+        context,
+        segments.values,
+        width - 4,
+        style: CupertinoTheme.of(context).textTheme.textStyle
+            .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+        padding: 21,
+      );
+    }
+    final grown = (MediaQuery.textScalerOf(context).scale(14) / 14 - 1).clamp(
+      0.0,
+      1.0,
+    );
+    return labelsFit(
+      context,
+      segments.values,
+      width,
+      style: Theme.of(context).textTheme.labelLarge,
+      // 12 + 16 + borders in theory; labels a few pixels short of that
+      // still show whole (Download, Upload, Both at 390 dp).
+      padding: 22 - 13 * grown,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => c.hasBoundedWidth && !_fits(context, c.maxWidth)
+        ? _ChoiceMenu<T>(
+            title: title,
+            choices: segments,
+            selected: selected,
+            onChanged: onChanged,
+          )
+        : _segmented(context),
+  );
+
+  Widget _segmented(BuildContext context) {
     if (isApple(context)) {
       // Cupertino text style even outside a Material (e.g. under a nav bar).
       return DefaultTextStyle(
@@ -432,6 +530,112 @@ class AdaptiveSegmented<T extends Object> extends StatelessWidget {
         onSelectionChanged: onChanged == null
             ? null
             : (s) => onChanged!(s.first),
+      ),
+    );
+  }
+}
+
+/// Whether [labels] fit side by side in equal parts of [width] (a
+/// segmented control, fixed tabs), each with [padding] around it, at the
+/// user's text size.
+bool labelsFit(
+  BuildContext context,
+  Iterable<String> labels,
+  double width, {
+  TextStyle? style,
+  double padding = 24,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  var widest = 0.0;
+  for (final l in labels) {
+    final p = TextPainter(
+      text: TextSpan(text: l, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    if (p.width > widest) widest = p.width;
+    p.dispose();
+  }
+  return labels.length * (widest + padding) <= width;
+}
+
+/// Choices too many or too long for one row (a small phone, large text):
+/// a button that says the choice and lists the others — iOS's pull-down
+/// button, a Material menu button.
+class _ChoiceMenu<T extends Object> extends StatelessWidget {
+  const _ChoiceMenu({
+    required this.title,
+    required this.choices,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final String title;
+  final Map<T, String> choices;
+  final T selected;
+  final ValueChanged<T>? onChanged;
+
+  void _open(BuildContext context) => showActionSheet(
+    context,
+    title: title,
+    actions: [
+      for (final MapEntry(:key, :value) in choices.entries)
+        SheetAction(
+          label: value,
+          selected: key == selected,
+          onPressed: () {
+            if (key != selected) onChanged?.call(key);
+          },
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final label = choices[selected] ?? '';
+    final enabled = onChanged != null;
+    return Semantics(
+      button: true,
+      label: '$title: $label',
+      hint: 'Shows the choices',
+      excludeSemantics: true,
+      child: SizedBox(
+        key: const ValueKey('choice-menu'),
+        width: double.infinity,
+        child: isApple(context)
+            ? CupertinoButton(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                color: CupertinoColors.tertiarySystemFill,
+                onPressed: enabled ? () => _open(context) : null,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: CupertinoTheme.of(context).textTheme.textStyle,
+                      ),
+                    ),
+                    Icon(
+                      CupertinoIcons.chevron_up_chevron_down,
+                      size: 16,
+                      color: CupertinoTheme.of(context).primaryColor,
+                    ),
+                  ],
+                ),
+              )
+            : OutlinedButton(
+                onPressed: enabled ? () => _open(context) : null,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(label)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -972,12 +1176,16 @@ class SheetAction {
     this.icon,
     this.cupertinoIcon,
     required this.onPressed,
+    this.selected = false,
   });
 
   final String label;
   final IconData? icon;
   final IconData? cupertinoIcon;
   final VoidCallback onPressed;
+
+  /// The current choice of a list of choices: a check mark beside it.
+  final bool selected;
 }
 
 /// Actions on an item: `CupertinoActionSheet` with Cancel on iOS, M3 modal
@@ -1001,7 +1209,16 @@ Future<void> showActionSheet(
                 Navigator.of(ctx).pop();
                 a.onPressed();
               },
-              child: Text(a.label),
+              child: a.selected
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(CupertinoIcons.checkmark, size: 18),
+                        const SizedBox(width: 8),
+                        Flexible(child: Text(a.label)),
+                      ],
+                    )
+                  : Text(a.label),
             ),
         ],
         cancelButton: CupertinoActionSheetAction(
@@ -1016,41 +1233,48 @@ Future<void> showActionSheet(
     context: context,
     showDragHandle: true,
     useSafeArea: true,
+    // As tall as its actions need, and scrolling past that: large text, a
+    // phone on its side.
+    isScrollControlled: true,
     builder: (ctx) {
       final theme = Theme.of(ctx);
       return SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: theme.textTheme.titleLarge),
-                  if (message != null)
-                    Text(
-                      message,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.titleLarge),
+                    if (message != null)
+                      Text(
+                        message,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            for (final a in actions)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                leading: a.icon == null ? null : Icon(a.icon),
-                title: Text(a.label),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  a.onPressed();
-                },
-              ),
-            const SizedBox(height: 8),
-          ],
+              for (final a in actions)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: a.icon == null ? null : Icon(a.icon),
+                  title: Text(a.label),
+                  selected: a.selected,
+                  trailing: a.selected ? const Icon(Icons.check) : null,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    a.onPressed();
+                  },
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       );
     },

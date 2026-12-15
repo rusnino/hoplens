@@ -590,6 +590,7 @@ class _BandwidthScreenState extends State<BandwidthScreen>
             ),
       children: [
         AdaptiveSegmented<BwServer>(
+          title: 'Server',
           segments: const {BwServer.xfr: 'xfr', BwServer.iperf3: 'iperf3'},
           selected: _kind,
           onChanged: _running ? null : _setKind,
@@ -723,29 +724,33 @@ class _Choice<T extends Object> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = Text(label, style: Theme.of(context).textTheme.bodyMedium);
+    // One choice (the server offers nothing else): just say which.
+    final control = options.length < 2
+        ? Text(
+            '${options.values.firstOrNull ?? ''} only',
+            style: Theme.of(context).textTheme.bodyMedium,
+          )
+        : AdaptiveSegmented<T>(
+            title: label,
+            segments: options,
+            selected: value,
+            onChanged: enabled ? onChanged : null,
+          );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 84,
-            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          Expanded(
-            // One choice (the server offers nothing else): just say which.
-            child: options.length < 2
-                ? Text(
-                    '${options.values.firstOrNull ?? ''} only',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  )
-                : AdaptiveSegmented<T>(
-                    segments: options,
-                    selected: value,
-                    onChanged: enabled ? onChanged : null,
-                  ),
-          ),
-        ],
-      ),
+      // Large text: the name above its control, which keeps the full width.
+      child: largeText(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [name, const SizedBox(height: 4), control],
+            )
+          : Row(
+              children: [
+                SizedBox(width: 84, child: name),
+                Expanded(child: control),
+              ],
+            ),
     );
   }
 }

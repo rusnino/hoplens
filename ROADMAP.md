@@ -56,6 +56,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.46 ✅ | IP version (Automatic, IPv4, IPv6) on the Tools tab's screens and for Bandwidth servers, as on the target screen — [docs/probing.md](docs/probing.md) |
 | v0.47 ✅ | Touch and hold for the AS preview (iOS) or the hop actions (Android) also on All paths routers — list and Paths graph — and Path MTU hops — [docs/accessibility.md](docs/accessibility.md) |
 | v0.47.1 ✅ | Screen sizes: every screen tested at 320–440 wide, phones in landscape, a foldable and iPads, and 200 % text at 320; three rows that ran past the edge on a small phone with large text fixed — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
+| v0.48 ✅ | Small phones and landscape: choices that do not fit become a menu, Android's target tabs scroll, extra bar actions go under More, no large title and a smaller main button on a phone on its side — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 
 ## Backlog
 
@@ -107,10 +108,6 @@ Play review if left undone. UX items come from the
 **Screen sizes: small and large phones, foldables, tablets** —
 [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 
-- [ ] Small phones and landscape: segmented controls that do not fit become
-      a menu or a scrolling row; more than two navigation-bar actions go into
-      a "More" menu on narrow widths; charts keep a minimum height in
-      compact height and the page scrolls
 - [ ] Large windows (600 dp and up): a navigation rail on Android, a sidebar
       or the iPadOS top tab bar on iPad; list–detail for a target (hops
       beside the selected hop or the graph and charts), History and Tools; a

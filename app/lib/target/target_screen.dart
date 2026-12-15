@@ -498,7 +498,7 @@ class _TargetScreenState extends State<TargetScreen> {
           middle: title,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
-            children: [for (final a in actions) a.build(context)],
+            children: barActions(context, actions),
           ),
         ),
         child: SafeArea(
@@ -508,6 +508,7 @@ class _TargetScreenState extends State<TargetScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: AdaptiveSegmented<TargetTool>(
+                  title: 'Tool',
                   segments: {for (final t in tools) t: t.label},
                   selected: _tool,
                   onChanged: _select,
@@ -520,17 +521,26 @@ class _TargetScreenState extends State<TargetScreen> {
       );
     }
 
+    // Five fixed tabs while they fit (narrower padding keeps "Monitor" whole
+    // on a 360 dp phone); scrolling tabs on a smaller one or with large text.
+    final fixed = labelsFit(
+      context,
+      [for (final t in tools) t.label],
+      MediaQuery.sizeOf(context).width,
+      style: Theme.of(context).textTheme.titleSmall,
+      padding: 16,
+    );
     return DefaultTabController(
       length: tools.length,
       initialIndex: _tool.index,
       child: Scaffold(
         appBar: AppBar(
           title: title,
-          actions: [for (final a in actions) a.build(context)],
+          actions: barActions(context, actions),
           bottom: TabBar.secondary(
-            // Five fixed tabs: narrower padding keeps "Monitor" whole on a
-            // 360 dp wide phone.
-            labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+            isScrollable: !fixed,
+            tabAlignment: fixed ? null : TabAlignment.start,
+            labelPadding: EdgeInsets.symmetric(horizontal: fixed ? 8 : 16),
             onTap: (i) => _select(tools[i]),
             tabs: [for (final t in tools) Tab(text: t.label)],
           ),

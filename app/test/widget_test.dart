@@ -185,6 +185,47 @@ class FakeNotices {
   }
 }
 
+/// Taps the choice [label] of a segmented control or, where the labels do
+/// not fit and it is a menu (a small phone, large text, the test font's
+/// wide letters), opens the menu that lists it and picks it there.
+Future<void> tapChoice(WidgetTester tester, String label) async {
+  const menuKey = ValueKey('choice-menu');
+  final direct = find.text(label).hitTestable();
+  final onMenu = find.descendant(
+    of: find.byKey(menuKey),
+    matching: find.text(label),
+  );
+  if (direct.evaluate().isNotEmpty && onMenu.evaluate().isEmpty) {
+    await tester.tap(direct.first);
+    return;
+  }
+  // Scrolling tabs (Android's target screen on a narrow screen).
+  final offscreen = find.text(label);
+  if (offscreen.evaluate().isNotEmpty && onMenu.evaluate().isEmpty) {
+    await tester.ensureVisible(offscreen.first);
+    await tester.pumpAndSettle();
+    await tester.tap(offscreen.first);
+    return;
+  }
+  final menus = find.byKey(menuKey).hitTestable().evaluate().length;
+  for (var i = 0; i < menus; i++) {
+    final before = find.text(label).evaluate().length;
+    await tester.tap(find.byKey(menuKey).hitTestable().at(i));
+    await tester.pumpAndSettle();
+    if (find.text(label).evaluate().length > before) {
+      await tester.tap(find.text(label).last);
+      // The sheet closes; what was chosen may start at once (a spinner that
+      // never settles), so no pumpAndSettle.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      return;
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+  fail('No choice "$label" on screen');
+}
+
 /// Share → [format] ("Text", "Image", "JSON file").
 Future<void> shareAs(WidgetTester tester, String format) async {
   await tapAction(tester, 'Share');
@@ -278,7 +319,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.47.1'), findsOneWidget);
+    expect(find.text('Version 0.48.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -352,7 +393,7 @@ void main() {
     expect(about.path, '/rusnino/hoplens/issues/new');
     expect(about.queryParameters, {
       'template': 'bug.yml',
-      'version': '0.47.1',
+      'version': '0.48.0',
       'system': 'Android 15 (API 35)',
       'device': 'Google Pixel 7',
     });
@@ -364,7 +405,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ping'));
+    await tapChoice(tester, 'Ping');
     await tester.pumpAndSettle();
     await tester.enterText(field, 'example.com');
     await tester.tap(find.text('Start'));
@@ -379,11 +420,11 @@ void main() {
     );
     await tester.tap(find.text('Open GitHub'));
     await tester.pumpAndSettle();
-    expect(copied, startsWith('HopLens 0.47.1 · Ping · example.com'));
+    expect(copied, startsWith('HopLens 0.48.0 · Ping · example.com'));
     final uri = opened.single;
     expect(uri.queryParameters['tool'], 'Ping');
     expect(uri.queryParameters['title'], 'Ping: ');
-    expect(uri.queryParameters['version'], '0.47.1');
+    expect(uri.queryParameters['version'], '0.48.0');
   }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
@@ -659,7 +700,7 @@ void main() {
     tester.view.physicalSize = const Size(1170, 7000);
     await tester.pumpAndSettle();
     await tester.enterText(field, 'example.com');
-    await tester.tap(find.text('All paths'));
+    await tapChoice(tester, 'All paths');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
@@ -852,7 +893,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Back to the trace, which kept its result; tap a hop for its actions.
-    await tester.tap(find.text('Trace'));
+    await tapChoice(tester, 'Trace');
     await tester.pumpAndSettle();
     await tester.tap(find.text('198.51.100.17'));
     await tester.pumpAndSettle();
@@ -985,7 +1026,7 @@ void main() {
     await tester.enterText(field.first, '192.168.1.10');
     await choose('Automatic', 'IPv6');
     expect(find.text('Over IPv6 only'), findsOneWidget);
-    await tester.tap(find.text('5 s'));
+    await tapChoice(tester, '5 s');
     await tester.tap(find.text('Start test'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 6));
@@ -1013,7 +1054,7 @@ void main() {
     await tester.enterText(field, 'example.com');
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('MTU'));
+    await tapChoice(tester, 'MTU');
     await tester.pumpAndSettle();
     expect(
       find.text('Path MTU to 93.184.215.14 · 3 sizes tested'),
@@ -1075,7 +1116,7 @@ void main() {
     await scrollTo(tester, printer);
     await tester.tap(printer);
     await tester.pumpAndSettle(const Duration(seconds: 1));
-    expect(find.text('Ports'), findsOneWidget);
+    expect(find.text('Ping'), findsWidgets); // the target screen, on Ping
     expect(find.textContaining('192.168.1.50'), findsWidgets);
   }, variant: both);
 
@@ -1170,7 +1211,7 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.text('1,022 addresses'));
+    await tapChoice(tester, '1,022 addresses');
     await tester.pumpAndSettle();
     expect(find.text('Wi-Fi · 10.20.28.0/22'), findsOneWidget);
     expect(
@@ -1244,7 +1285,7 @@ void main() {
       'scanNoticeAccepted': true,
     });
     await openTool(tester, 'Port scan');
-    await tester.tap(find.text('Custom'));
+    await tapChoice(tester, 'Custom');
     await tester.pumpAndSettle();
     await tester.enterText(field.last, 'ssh');
     await tester.tap(find.text('Scan'));
@@ -1265,7 +1306,7 @@ void main() {
     await tester.enterText(field, '192.168.1.1');
     await tester.testTextInput.receiveAction(TextInputAction.go);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ports'));
+    await tapChoice(tester, 'Ports');
     await tester.pumpAndSettle();
     expect(
       find.text('Which TCP ports of the host accept connections'),
@@ -1407,7 +1448,7 @@ void main() {
       expect(stored, isNot(contains('secret')));
 
       // Another kind and address; the saved one brings both back.
-      await tester.tap(find.text('iperf3'));
+      await tapChoice(tester, 'iperf3');
       await tester.enterText(field.at(0), 'iperf.example.net');
       await tester.pumpAndSettle();
       await tester.tap(find.text('nas.lan'));
@@ -1715,7 +1756,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.47.1 · Ping · example.com'),
+      startsWith('HopLens 0.48.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1726,7 +1767,7 @@ void main() {
     // The target screen opens on Ping, which starts at once.
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
-    expect(find.text('Trace'), findsWidgets);
+    expect(find.text('Ping'), findsWidgets); // the target screen, on Ping
     // Stopping it saves a second result.
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
@@ -2040,7 +2081,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.47.1 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.48.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -2158,7 +2199,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.47.1 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.48.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2340,7 +2381,7 @@ void main() {
       expect(find.text('UDP'), findsNothing);
       return;
     }
-    await tester.tap(find.text('UDP'));
+    await tapChoice(tester, 'UDP');
     await tester.pumpAndSettle();
     expect(
       find.text('Over UDP to port 33434, as games, calls and QUIC travel'),
@@ -2355,15 +2396,15 @@ void main() {
 
     // Back to ICMP: the trace runs again over ICMP.
     engine.traceProtocols.clear();
-    await tester.tap(find.text('ICMP'));
+    await tapChoice(tester, 'ICMP');
     await tester.pumpAndSettle();
     expect(engine.traceProtocols.toSet(), {TraceProtocol.icmp});
 
     // All paths keeps the protocol.
-    await tester.tap(find.text('UDP'));
+    await tapChoice(tester, 'UDP');
     await tester.pumpAndSettle();
     engine.traceProtocols.clear();
-    await tester.tap(find.text('All paths'));
+    await tapChoice(tester, 'All paths');
     await tester.pumpAndSettle();
     expect(engine.traceProtocols.toSet(), {TraceProtocol.udp});
   }, variant: both);
@@ -2378,7 +2419,7 @@ void main() {
     await tester.enterText(field, 'example.com');
 
     // Nothing ran yet, so switching mode does not start a trace.
-    await tester.tap(find.text('All paths'));
+    await tapChoice(tester, 'All paths');
     await tester.pumpAndSettle();
     expect(
       find.text('Every router of every load-balanced path, hop by hop'),
@@ -2446,7 +2487,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Back to a single path: traces again, one router per hop.
-    await tester.tap(find.text('Single path'));
+    await tapChoice(tester, 'Single path');
     await tester.pumpAndSettle();
     expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
     expect(find.text('198.51.100.21'), findsNothing);
@@ -2630,7 +2671,7 @@ void main() {
 
   testWidgets('ASN lookup for a public and a private address', (tester) async {
     await openTool(tester, 'DNS / WHOIS / ASN');
-    await tester.tap(find.text('ASN'));
+    await tapChoice(tester, 'ASN');
     await tester.pumpAndSettle();
 
     await lookup(tester, '1.1.1.1');
@@ -2664,7 +2705,7 @@ void main() {
     // Custom: the address field appears; the choice is kept.
     await tester.tap(find.text('DNS server'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Custom'));
+    await tapChoice(tester, 'Custom');
     await tester.pumpAndSettle();
     expect(find.text('Enter the DNS server’s IP address.'), findsNothing);
     await tester.enterText(field.at(1), '9.9.9.9');
@@ -2722,7 +2763,7 @@ void main() {
       scrollable: find.byType(Scrollable).last,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ASN'));
+    await tapChoice(tester, 'ASN');
     await tester.pumpAndSettle();
     await lookup(tester, '1.1.1.1');
     final whois = find.text('WHOIS for AS13335');
@@ -2759,7 +2800,7 @@ void main() {
 
   testWidgets('WHOIS shows the referral chain', (tester) async {
     await openTool(tester, 'DNS / WHOIS / ASN');
-    await tester.tap(find.text('WHOIS'));
+    await tapChoice(tester, 'WHOIS');
     await tester.pumpAndSettle();
     await lookup(tester, 'example.com');
 
@@ -2917,7 +2958,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.47.1 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.48.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
@@ -2999,7 +3040,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Shared scale'), findsOneWidget);
-    await tester.tap(find.text('Scale per hop'));
+    await tapChoice(tester, 'Scale per hop');
     await tester.pump();
     await scrollTo(tester, find.textContaining('each hop on its own scale'));
     final prefs = await SharedPreferences.getInstance();
@@ -3065,7 +3106,7 @@ void main() {
   ) async {
     await openTool(tester, 'Bandwidth');
     await tester.enterText(field.first, '192.168.1.10');
-    await tester.tap(find.text('5 s'));
+    await tapChoice(tester, '5 s');
     await tester.tap(find.text('Start test'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
@@ -3113,7 +3154,7 @@ void main() {
     await tester.runAsync(loadPublicServers);
     final engine = FakeNetEngine();
     await openTool(tester, 'Bandwidth', engine: engine);
-    await tester.tap(find.text('iperf3'));
+    await tapChoice(tester, 'iperf3');
     await tester.pumpAndSettle();
     // iperf3 has no QUIC and no pre-shared key.
     expect(find.text('QUIC'), findsNothing);
@@ -3155,7 +3196,7 @@ void main() {
     await tester.runAsync(loadPublicServers);
     final engine = FakeNetEngine();
     await openTool(tester, 'Bandwidth', engine: engine);
-    await tester.tap(find.text('iperf3'));
+    await tapChoice(tester, 'iperf3');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Public servers'));
     await tester.pumpAndSettle();
@@ -3202,7 +3243,7 @@ void main() {
     await tester.runAsync(loadPublicServers);
     final engine = FakeNetEngine()..noIpv4 = true;
     await openTool(tester, 'Bandwidth', engine: engine);
-    await tester.tap(find.text('iperf3'));
+    await tapChoice(tester, 'iperf3');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Public servers'));
     await tester.pumpAndSettle();
@@ -3270,7 +3311,7 @@ void main() {
     tester.view.physicalSize = const Size(1170, 7000);
     await tester.pumpAndSettle();
     await tester.enterText(field, 'example.com');
-    await tester.tap(find.text('All paths'));
+    await tapChoice(tester, 'All paths');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
@@ -3557,7 +3598,7 @@ void main() {
     testWidgets('a bandwidth test finishes off screen', (tester) async {
       await openTool(tester, 'Bandwidth');
       await tester.enterText(field.first, '192.168.1.10');
-      await tester.tap(find.text('5 s'));
+      await tapChoice(tester, '5 s');
       await tester.tap(find.text('Start test'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
@@ -3602,7 +3643,7 @@ void main() {
     Future<void> leaveBandwidth(WidgetTester tester) async {
       await openTool(tester, 'Bandwidth');
       await tester.enterText(field.first, '192.168.1.10');
-      await tester.tap(find.text('5 s'));
+      await tapChoice(tester, '5 s');
       await tester.tap(find.text('Start test'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -3713,7 +3754,7 @@ void main() {
       await tester.enterText(field, 'example.com');
       await tester.testTextInput.receiveAction(TextInputAction.go);
       await tester.pumpAndSettle(); // the trace, done
-      await tester.tap(find.text('Ping'));
+      await tapChoice(tester, 'Ping');
       await tester.pump();
       await tester.pump(const Duration(seconds: 3));
 

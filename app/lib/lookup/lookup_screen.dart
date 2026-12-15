@@ -345,6 +345,7 @@ class _LookupScreenState extends State<LookupScreen> {
             ),
       children: [
         AdaptiveSegmented<LookupMode>(
+          title: 'Look up',
           segments: const {
             LookupMode.dns: 'DNS',
             LookupMode.asn: 'ASN',

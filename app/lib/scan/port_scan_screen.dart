@@ -295,6 +295,7 @@ class _PortScanScreenState extends State<PortScanScreen>
           const SizedBox(height: 12),
         ],
         AdaptiveSegmented<PortSet>(
+          title: 'Ports',
           segments: {for (final s in PortSet.values) s: s.label},
           selected: _set,
           onChanged: running ? null : (s) => setState(() => _set = s),

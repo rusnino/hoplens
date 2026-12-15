@@ -408,6 +408,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
           const SizedBox(height: 12),
         ],
         AdaptiveSegmented<int>(
+          title: 'Interval',
           segments: {for (final s in _intervals) s: 'Every ${s}s'},
           selected: _intervalSec,
           onChanged: (v) => setState(() => _intervalSec = v),
@@ -439,6 +440,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
           ),
         if (hops.isNotEmpty) ...[
           AdaptiveSegmented<_Scale>(
+            title: 'Scale',
             segments: const {
               _Scale.shared: 'Shared scale',
               _Scale.perHop: 'Scale per hop',

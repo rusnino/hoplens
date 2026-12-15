@@ -2,7 +2,11 @@
 // phones in landscape, foldables and tablets — docs/ux/screen-sizes.md.
 // A screen that overflows fails the test (Flutter reports it as an error);
 // one whose controls slide out of reach fails where the tour taps them.
-import 'package:flutter/widgets.dart' show EdgeInsets, Scrollable, Size;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoSliverNavigationBar;
+import 'package:flutter/widgets.dart'
+    show EdgeInsets, Scrollable, Size, ValueKey;
+import 'package:material_ui/material_ui.dart' show TabBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
@@ -16,7 +20,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
 import 'tours.dart';
-import 'widget_test.dart' show both, field, openTool, pumpApp;
+import 'widget_test.dart'
+    show apple, both, field, openTool, pumpApp, tapAction, tapChoice;
 
 /// A window: its size in logical pixels and the system's insets in it.
 typedef Window = ({String name, Size size, EdgeInsets insets});
@@ -103,7 +108,7 @@ void _tours(Window w) {
   testWidgets('Traceroute › All paths with its graph', (tester) async {
     await openTool(tester, 'Traceroute');
     await _in(tester, w);
-    await tester.tap(find.text('All paths'));
+    await tapChoice(tester, 'All paths');
     await tester.pumpAndSettle();
     await runTool(tester, 'Traceroute');
     await scrollAll(tester);
@@ -170,6 +175,81 @@ void main() {
     });
     _tours(_phones.first);
   });
+
+  group('small phones and landscape', () {
+    setUp(() {
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(binding.platformDispatcher.clearTextScaleFactorTestValue);
+    });
+
+    testWidgets('choices that do not fit become a menu', (tester) async {
+      await openTool(tester, 'Traceroute');
+      await _in(tester, _phones.first);
+      final menu = find.byKey(const ValueKey('choice-menu'));
+      expect(menu, findsWidgets);
+      expect(find.text('All paths'), findsNothing); // not a segment now
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Paths: Single path$')),
+        findsOneWidget,
+      );
+      await tester.tap(menu.first);
+      await tester.pumpAndSettle();
+      expect(find.text('Paths'), findsOneWidget); // the list's title
+      await tester.tap(find.text('All paths').last);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp(r'^Paths: All paths$')), findsOne);
+    }, variant: both);
+
+    testWidgets('more than two bar actions: the rest under More', (
+      tester,
+    ) async {
+      await openTool(tester, 'Bandwidth');
+      await _in(tester, _phones.first);
+      await tester.enterText(field.first, '192.168.1.10'); // can be saved
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('action:IP version: Automatic')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('action:More')), findsOneWidget);
+      await tapAction(tester, 'More');
+      await tester.pumpAndSettle();
+      expect(find.text('IP version: Automatic'), findsOneWidget);
+      expect(find.text('Save server'), findsOneWidget);
+    }, variant: both);
+
+    testWidgets('Android: tabs that do not fit scroll', (tester) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _phones.first);
+      await tester.enterText(field.first, 'example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      if (apple) {
+        expect(find.byKey(const ValueKey('choice-menu')), findsWidgets);
+      } else {
+        expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, true);
+      }
+    }, variant: both);
+  });
+
+  testWidgets('iOS: no large title on a phone on its side', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    final large = find.byType(CupertinoSliverNavigationBar);
+    expect(large, apple ? findsOneWidget : findsNothing);
+    setWindow(
+      tester,
+      _landscape.last.size,
+      insets: _landscape.last.insets,
+      ratio: 2,
+    );
+    await tester.pumpAndSettle();
+    expect(large, findsNothing);
+    // And back: the page is the same, its state kept.
+    setWindow(tester, _phones[3].size, insets: _phones[3].insets, ratio: 2);
+    await tester.pumpAndSettle();
+    expect(large, apple ? findsOneWidget : findsNothing);
+  }, variant: both);
 
   testWidgets('a measurement runs on while the window changes', (tester) async {
     await openTool(tester, 'Path monitor');

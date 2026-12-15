@@ -568,6 +568,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
           const SizedBox(height: 12),
         ],
         AdaptiveSegmented<TraceMode>(
+          title: 'Paths',
           segments: {for (final m in TraceMode.values) m: m.label},
           selected: _mode,
           onChanged: _setMode,
@@ -576,6 +577,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
         if (widget.engine.udpTraceSupported && !isApple(context)) ...[
           const SizedBox(height: 8),
           AdaptiveSegmented<TraceProtocol>(
+            title: 'Probes',
             segments: const {
               TraceProtocol.icmp: 'ICMP',
               TraceProtocol.udp: 'UDP',

@@ -20,7 +20,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_net_engine.dart';
 import 'tours.dart';
 import 'widget_test.dart'
-    show FakeNotices, both, field, goBack, openTool, pumpApp, scrollToolsTo;
+    show
+        FakeNotices,
+        both,
+        field,
+        goBack,
+        openTool,
+        pumpApp,
+        scrollToolsTo,
+        tapChoice;
 
 const _tools = tourTools;
 
@@ -241,7 +249,7 @@ void main() {
     testWidgets('Traceroute › All paths with its graph', (tester) async {
       await openTool(tester, 'Traceroute');
       _narrow(tester);
-      await tester.tap(find.text('All paths'));
+      await tapChoice(tester, 'All paths');
       await tester.pumpAndSettle();
       await _run(tester, 'Traceroute');
       expect(find.text('Paths'), findsOneWidget);
@@ -379,7 +387,7 @@ void main() {
   testWidgets('Traceroute › All paths: the graph is read out', (tester) async {
     final semantics = tester.ensureSemantics();
     await openTool(tester, 'Traceroute');
-    await tester.tap(find.text('All paths'));
+    await tapChoice(tester, 'All paths');
     await tester.pumpAndSettle();
     await _run(tester, 'Traceroute');
     await _checkGuidelines(tester);
