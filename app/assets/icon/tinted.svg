@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- iOS tinted appearance: grayscale on no background; iOS tints by
+       lightness, so the lens and path are white and the target hop a
+       lighter grey ring with a darker centre, to stay apart. Same geometry
+       as glyph.svg. -->
+  <g transform="translate(512 512) scale(1.0) translate(-512 -512)">
+    <line x1="700" y1="700" x2="812" y2="812" stroke="#FFFFFF" stroke-width="92" stroke-linecap="round"/>
+    <circle cx="470" cy="470" r="262" fill="#FFFFFF" fill-opacity="0.12" stroke="#FFFFFF" stroke-width="64"/>
+    <polyline points="318,566 418,430 522,508 618,372" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="318" cy="566" r="32" fill="#FFFFFF"/>
+    <circle cx="418" cy="430" r="32" fill="#FFFFFF"/>
+    <circle cx="522" cy="508" r="32" fill="#FFFFFF"/>
+    <circle cx="618" cy="372" r="42" fill="#9E9E9E" stroke="#FFFFFF" stroke-width="12"/>
+  </g>
+</svg>

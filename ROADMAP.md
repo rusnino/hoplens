@@ -48,6 +48,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.38 ✅ | iperf3 on Android: TCP RTT under load and the phone's own retransmits from `TCP_INFO`, also sent to the server — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.39 ✅ | LAN scan: VPN subnets (WireGuard, NetBird, Tailscale) after the local networks, and a wider range for subnets larger than a /24 (the /22 around the device, or the whole /23) — [docs/scanning.md](docs/scanning.md) |
 | v0.40 ✅ | Bandwidth › Servers nearby: xfr servers that announce themselves over DNS-SD (`_xfr._tcp`; NWBrowser on iOS, NsdManager on Android) — [docs/bandwidth.md](docs/bandwidth.md) |
+| v0.41 ✅ | iOS app icon: dark and tinted Home Screen appearances (iOS 18+) — [docs/store/listing.md](docs/store/listing.md) |
 
 ## Backlog
 
@@ -90,7 +91,10 @@ Play review if left undone. UX items come from the
 - [ ] VoiceOver / TalkBack pass on a physical phone (200 % text, chart
       descriptions and labels are tested since v0.18) —
       [docs/accessibility.md](docs/accessibility.md)
-- [ ] iOS icon: dark and tinted variants
+- [ ] iOS 26 Liquid Glass icon: an Icon Composer `.icon` file (layers:
+      background gradient, lens, path, target hop), made on the Mac, next to
+      the asset catalog's icons for iOS 18 —
+      [docs/store/listing.md](docs/store/listing.md)
 - [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
       Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —
       [docs/store/encryption.md](docs/store/encryption.md)

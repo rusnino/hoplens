@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 0.40.0+1
+version: 0.41.0+1
 
 environment:
   sdk: ^3.14.3
@@ -111,7 +111,7 @@ flutter:
   # see https://flutter.dev/to/font-from-package
 
 # App icons: sources in assets/icon/*.svg, rendered to PNG with
-#   for f in icon background foreground monochrome; do
+#   for f in icon background foreground monochrome dark tinted; do
 #     rsvg-convert -w 1024 -h 1024 assets/icon/$f.svg -o assets/icon/$f.png; done
 # then: dart run flutter_launcher_icons
 # and revert its edit to ios/Runner.xcodeproj/project.pbxproj (it rewrites
@@ -121,6 +121,9 @@ flutter_launcher_icons:
   ios: true
   image_path: assets/icon/icon.png
   remove_alpha_ios: true
+  # iOS 18+ Home Screen appearances (dark: no background, tinted: grayscale).
+  image_path_ios_dark_transparent: assets/icon/dark.png
+  image_path_ios_tinted_grayscale: assets/icon/tinted.png
   adaptive_icon_background: assets/icon/background.png
   adaptive_icon_foreground: assets/icon/foreground.png
   adaptive_icon_monochrome: assets/icon/monochrome.png

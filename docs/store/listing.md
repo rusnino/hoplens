@@ -111,7 +111,14 @@ Answers for the store forms; see [compliance.md](compliance.md) for why.
 ## Graphics
 
 - Icon: `app/assets/icon/icon.png` (1024×1024; Play needs 512×512 — render
-  `icon.svg` at 512).
+  `icon.svg` at 512). iOS 18 and later also get the Home Screen's dark and
+  tinted appearances (since v0.41): `dark.svg` has no background (iOS draws
+  its own) with the lens in a brighter teal, `tinted.svg` is grayscale,
+  which iOS colours by lightness. Android has its themed monochrome layer
+  (`monochrome.svg`). Rendering and `flutter_launcher_icons`: the comment
+  above its settings in `app/pubspec.yaml`. Liquid Glass (iOS 26's layered
+  icons) needs an Icon Composer `.icon` file made on a Mac; until then iOS
+  derives the glass look from these images (backlog).
 - Screenshots: `docs/screenshots/ios/*.png` for the App Store and
   `docs/screenshots/android/*.png` for Google Play (780×1688) are rendered from the
   real widgets with simulated data. Before submission, replace with captures
