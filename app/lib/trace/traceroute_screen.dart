@@ -618,9 +618,18 @@ class _TracerouteScreenState extends State<TracerouteScreen>
                 n.address!,
                 paths: graph.levels[n.level].length,
               ),
+              routerMenu: (n, cell) => HopMenu(
+                engine: widget.engine,
+                ttl: n.ttl,
+                ip: n.address,
+                info: _info[n.address],
+                paths: graph.levels[n.level].length,
+                child: cell,
+              ),
             ),
           for (final hop in _paths)
             _PathHopTile(
+              engine: widget.engine,
               hop: hop,
               info: _info,
               onRouter: (ip) =>
@@ -634,10 +643,15 @@ class _TracerouteScreenState extends State<TracerouteScreen>
 
 /// The diamonds of an all-paths trace, above its hop list.
 class _PathGraphCard extends StatelessWidget {
-  const _PathGraphCard({required this.graph, required this.onRouter});
+  const _PathGraphCard({
+    required this.graph,
+    required this.onRouter,
+    required this.routerMenu,
+  });
 
   final PathGraph graph;
   final void Function(GraphNode node) onRouter;
+  final Widget Function(GraphNode node, Widget cell) routerMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -650,12 +664,16 @@ class _PathGraphCard extends StatelessWidget {
           children: [
             Text('Paths', style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
-            PathGraphView(graph: graph, onRouter: onRouter),
+            PathGraphView(
+              graph: graph,
+              onRouter: onRouter,
+              routerMenu: routerMenu,
+            ),
             const SizedBox(height: 4),
             Text(
               'Lines join routers that the same flows went through, one hop '
               'after the other; thicker = more flows. * = no reply. Tap a '
-              'router for its actions.',
+              'router for its actions; touch and hold for who runs it.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -843,6 +861,7 @@ class _HopTile extends StatelessWidget {
 /// share of flows that went through it.
 class _PathHopTile extends StatelessWidget {
   const _PathHopTile({
+    required this.engine,
     required this.hop,
     required this.info,
     required this.onRouter,
@@ -850,6 +869,7 @@ class _PathHopTile extends StatelessWidget {
 
   final MultipathHop hop;
   final Map<String, HopInfo> info;
+  final NetEngine engine;
   final ValueChanged<String> onRouter;
 
   /// A router: address on the left, time and share of flows on the right;
@@ -911,12 +931,19 @@ class _PathHopTile extends StatelessWidget {
                 children: [
                   if (hop.routers.isEmpty) const _NoReply(),
                   for (final r in hop.routers)
-                    InkWell(
-                      onTap: () => onRouter(r.address),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: _routerRow(context, r, balanced: balanced),
+                    HopMenu(
+                      engine: engine,
+                      ttl: hop.ttl,
+                      ip: r.address,
+                      info: info[r.address],
+                      paths: hop.routers.length,
+                      child: InkWell(
+                        onTap: () => onRouter(r.address),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: _routerRow(context, r, balanced: balanced),
+                        ),
                       ),
                     ),
                   if (balanced)

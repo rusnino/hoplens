@@ -200,32 +200,66 @@ class HopMenu extends StatelessWidget {
       // and takes its own size when the menu settles.
       builder: (context, animation) =>
           animation.value <= CupertinoContextMenu.animationOpensAt
-          ? child
+          // Lifted out of the page, a row with ink (All paths, Path MTU)
+          // still needs a Material above it.
+          ? Material(type: MaterialType.transparency, child: child)
           : FittedBox(
               fit: BoxFit.scaleDown,
-              child: HopPreview(ttl: ttl, ip: ip, info: info, paths: paths),
+              child: HopPreview(
+                ttl: ttl,
+                ip: ip,
+                info: info,
+                paths: paths,
+                engine: engine,
+              ),
             ),
     );
   }
 }
 
-/// The hop as the context menu shows it: address, name, and its AS.
-class HopPreview extends StatelessWidget {
+/// The hop as the context menu shows it: address, name, and its AS. A
+/// screen that has not looked the hop up (Path MTU) gives [engine], and the
+/// preview looks it up as it opens.
+class HopPreview extends StatefulWidget {
   const HopPreview({
     super.key,
     this.ttl,
     required this.ip,
     this.info,
     this.paths = 1,
+    this.engine,
   });
 
   final int? ttl;
   final String ip;
   final HopInfo? info;
   final int paths;
+  final NetEngine? engine;
+
+  @override
+  State<HopPreview> createState() => _HopPreviewState();
+}
+
+class _HopPreviewState extends State<HopPreview> {
+  HopInfo? _found;
+
+  @override
+  void initState() {
+    super.initState();
+    final engine = widget.engine;
+    if (widget.info == null && engine != null) {
+      engine.hopInfo(widget.ip).then((info) {
+        if (mounted) setState(() => _found = info);
+      }, onError: (_) {});
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final ttl = widget.ttl;
+    final ip = widget.ip;
+    final info = widget.info ?? _found;
+    final paths = widget.paths;
     final base = CupertinoTheme.of(context).textTheme.textStyle;
     final secondary = base.copyWith(
       fontSize: 15,

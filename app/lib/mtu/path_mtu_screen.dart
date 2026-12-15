@@ -206,6 +206,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
         if (_error != null) ErrorNotice(_error!),
         if (result?.mtu case final mtu?) ...[
           _ResultCard(
+            engine: widget.engine,
             result: result!,
             mtu: mtu,
             v6: v6,
@@ -214,6 +215,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
           ),
           if (result.blackHole)
             _BlackHoleNotice(
+              engine: widget.engine,
               mtu: mtu,
               linkMtu: result.linkMtu,
               trace: result.blackHoleTrace,
@@ -252,12 +254,14 @@ String? typicalCause(int mtu, {required bool v6}) => switch (mtu) {
 
 class _ResultCard extends StatelessWidget {
   const _ResultCard({
+    required this.engine,
     required this.result,
     required this.mtu,
     required this.v6,
     required this.onRouter,
   });
 
+  final NetEngine engine;
   final PathMtu result;
   final int mtu;
   final bool v6;
@@ -305,24 +309,28 @@ class _ResultCard extends StatelessWidget {
               ),
             const SizedBox(height: 8),
             for (final (label, value, onTap) in rows)
-              InkWell(
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(label, style: theme.textTheme.bodyMedium),
-                      ),
-                      Text(
-                        value,
-                        style: theme.textTheme.titleSmall
-                            ?.merge(figures)
-                            .copyWith(
-                              color: onTap == null ? null : scheme.primary,
-                            ),
-                      ),
-                    ],
+              HopMenu(
+                engine: engine,
+                ip: onTap == null ? null : value,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(label, style: theme.textTheme.bodyMedium),
+                        ),
+                        Text(
+                          value,
+                          style: theme.textTheme.titleSmall
+                              ?.merge(figures)
+                              .copyWith(
+                                color: onTap == null ? null : scheme.primary,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -367,12 +375,14 @@ String blackHoleWhere(BlackHoleHops t) {
 
 class _BlackHoleNotice extends StatelessWidget {
   const _BlackHoleNotice({
+    required this.engine,
     required this.mtu,
     this.linkMtu,
     required this.trace,
     required this.onRouter,
   });
 
+  final NetEngine engine;
   final int mtu;
 
   /// Jumbo frames were tried on the LAN: this device's link MTU.
@@ -432,7 +442,12 @@ class _BlackHoleNotice extends StatelessWidget {
                     Text(blackHoleWhere(t), style: theme.textTheme.bodyMedium),
                     const SizedBox(height: 4),
                     for (final h in t.hops)
-                      _BlackHoleHop(hop: h, large: t.large, onRouter: onRouter),
+                      _BlackHoleHop(
+                        engine: engine,
+                        hop: h,
+                        large: t.large,
+                        onRouter: onRouter,
+                      ),
                   ],
                 ],
               ),
@@ -447,11 +462,13 @@ class _BlackHoleNotice extends StatelessWidget {
 /// One hop: its router, and whether the large packet got there.
 class _BlackHoleHop extends StatelessWidget {
   const _BlackHoleHop({
+    required this.engine,
     required this.hop,
     required this.large,
     required this.onRouter,
   });
 
+  final NetEngine engine;
   final MtuHop hop;
   final int large;
   final ValueChanged<String> onRouter;
@@ -483,53 +500,60 @@ class _BlackHoleHop extends StatelessWidget {
             scheme.error,
           );
     final router = h.router;
-    return MergeSemantics(
-      child: InkWell(
-        onTap: router == null ? null : () => onRouter(router),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 28,
-                child: Text(
-                  '${h.ttl}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+    return HopMenu(
+      engine: engine,
+      ttl: h.ttl,
+      ip: router,
+      child: MergeSemantics(
+        child: InkWell(
+          onTap: router == null ? null : () => onRouter(router),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Text(
+                    '${h.ttl}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Wrap(
-                  // At large text the status goes under the router.
-                  alignment: WrapAlignment.spaceBetween,
-                  spacing: 8,
-                  children: [
-                    Text(
-                      who,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: router == null ? scheme.onSurfaceVariant : null,
-                        fontStyle: router == null && !h.isTarget
-                            ? FontStyle.italic
-                            : null,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: 16, color: color),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(word, style: theme.textTheme.bodySmall),
+                Expanded(
+                  child: Wrap(
+                    // At large text the status goes under the router.
+                    alignment: WrapAlignment.spaceBetween,
+                    spacing: 8,
+                    children: [
+                      Text(
+                        who,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: router == null
+                              ? scheme.onSurfaceVariant
+                              : null,
+                          fontStyle: router == null && !h.isTarget
+                              ? FontStyle.italic
+                              : null,
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 16, color: color),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(word, style: theme.textTheme.bodySmall),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

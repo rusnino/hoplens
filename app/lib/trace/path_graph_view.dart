@@ -13,9 +13,18 @@ import 'path_graph.dart';
 /// the other — thicker for more flows. A load-balanced hop shows as a
 /// "diamond": the path splits, then meets again.
 class PathGraphView extends StatelessWidget {
-  const PathGraphView({super.key, required this.graph, this.onRouter});
+  const PathGraphView({
+    super.key,
+    required this.graph,
+    this.onRouter,
+    this.routerMenu,
+  });
 
   final PathGraph graph;
+
+  /// Wraps a router's cell for touch and hold (the hop context menu with
+  /// its AS preview): `HopMenu` in the traceroute screen.
+  final Widget Function(GraphNode node, Widget cell)? routerMenu;
 
   /// A router was tapped: its cell, the part of its hop's row it shares
   /// with no other router, is the touch target. Screen readers reach the
@@ -63,6 +72,35 @@ class PathGraphView extends StatelessWidget {
                 scaler: scaler,
               ),
             );
+            final menu = routerMenu;
+            if (menu != null) {
+              // One touch target per router, so touch and hold has a frame
+              // to lift; screen readers use the hop list.
+              return Stack(
+                children: [
+                  Positioned.fill(child: paint),
+                  for (final level in graph.levels)
+                    for (final n in level)
+                      if (n.address != null)
+                        Positioned.fromRect(
+                          rect: layout.cell(n),
+                          child: ExcludeSemantics(
+                            child: menu(
+                              n,
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                excludeFromSemantics: true,
+                                onTap: onRouter == null
+                                    ? null
+                                    : () => onRouter!(n),
+                                child: const SizedBox.expand(),
+                              ),
+                            ),
+                          ),
+                        ),
+                ],
+              );
+            }
             if (onRouter == null) return paint;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -97,6 +135,15 @@ class GraphLayout {
   Offset center(GraphNode n) => Offset(
     gutter + cellWidth(n.level) * (n.index + 0.5),
     n.level * rowHeight + 12,
+  );
+
+  /// The part of its hop's row a node shares with no other: its touch
+  /// target.
+  Rect cell(GraphNode n) => Rect.fromLTWH(
+    gutter + cellWidth(n.level) * n.index,
+    n.level * rowHeight,
+    cellWidth(n.level),
+    rowHeight,
   );
 
   /// The node whose cell holds [p], or null (the TTL gutter, outside).

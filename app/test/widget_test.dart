@@ -10,7 +10,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons, CupertinoNavigationBarBackButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
-import 'package:hoplens/target/target_screen.dart' show HopPreview;
+import 'package:hoplens/target/target_screen.dart' show HopMenu, HopPreview;
 import 'package:hoplens/net/network_verdict.dart';
 import 'package:hoplens/net/figures.dart';
 import 'package:hoplens/ping/ping_screen.dart';
@@ -278,7 +278,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.46.0'), findsOneWidget);
+    expect(find.text('Version 0.47.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -352,7 +352,7 @@ void main() {
     expect(about.path, '/rusnino/hoplens/issues/new');
     expect(about.queryParameters, {
       'template': 'bug.yml',
-      'version': '0.46.0',
+      'version': '0.47.0',
       'system': 'Android 15 (API 35)',
       'device': 'Google Pixel 7',
     });
@@ -379,11 +379,11 @@ void main() {
     );
     await tester.tap(find.text('Open GitHub'));
     await tester.pumpAndSettle();
-    expect(copied, startsWith('HopLens 0.46.0 · Ping · example.com'));
+    expect(copied, startsWith('HopLens 0.47.0 · Ping · example.com'));
     final uri = opened.single;
     expect(uri.queryParameters['tool'], 'Ping');
     expect(uri.queryParameters['title'], 'Ping: ');
-    expect(uri.queryParameters['version'], '0.46.0');
+    expect(uri.queryParameters['version'], '0.47.0');
   }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
@@ -621,6 +621,82 @@ void main() {
     expect(find.text('Stop'), findsOneWidget);
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
+  }, variant: both);
+
+  testWidgets('all paths and path MTU: touch and hold a router too', (
+    tester,
+  ) async {
+    Future<void> hold(Finder f) async {
+      final g = await tester.startGesture(tester.getCenter(f));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      await g.up();
+      await tester.pumpAndSettle();
+    }
+
+    Finder preview(String text) => find.descendant(
+      of: find.byType(HopPreview),
+      matching: find.textContaining(text),
+    );
+
+    /// iOS: the preview of who runs it; Android: the hop actions.
+    Future<void> expectMenu(String where, {String? as}) async {
+      if (apple) {
+        expect(preview(where), findsOneWidget);
+        if (as != null) expect(preview(as), findsOneWidget);
+      } else {
+        for (final part in where.split(' · ')) {
+          expect(find.textContaining(part), findsWidgets);
+        }
+      }
+      expect(find.text('Ping this hop'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Ping this hop'), findsNothing);
+    }
+
+    await openTool(tester, 'Traceroute');
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('All paths'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+
+    // A router of the load-balanced hop, in the list.
+    await hold(find.textContaining('198.51.100.17').first);
+    await expectMenu('Hop 4 · 2 paths', as: 'AS64500 · EXAMPLE-TRANSIT');
+
+    // A router in the graph: each has its own cell to hold.
+    final cells = find.descendant(
+      of: find.byType(PathGraphView),
+      matching: find.byType(HopMenu),
+    );
+    // Hops 1, 2, the two of 4, 5, 6 and the target; hop 3 does not answer.
+    expect(cells, findsNWidgets(7));
+    await hold(cells.at(2)); // hop 4's first router
+    await expectMenu('Hop 4 · 2 paths', as: 'AS64500');
+    // A tap on a cell still opens the actions.
+    await tester.tap(cells.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Ping this hop'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    // Path MTU's hop-by-hop list: the preview looks the router up itself.
+    await tester.pumpWidget(const SizedBox()); // a black-hole network next
+    await openTool(
+      tester,
+      'Path MTU',
+      engine: FakeNetEngine()..mtuBlackHole = true,
+    );
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    await hold(find.text('198.51.100.17').last);
+    await expectMenu('Hop 4', as: 'AS64500 · EXAMPLE-TRANSIT');
   }, variant: both);
 
   testWidgets('overview shows this network and quick checks', (tester) async {
@@ -1639,7 +1715,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.46.0 · Ping · example.com'),
+      startsWith('HopLens 0.47.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1964,7 +2040,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.46.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.47.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -2082,7 +2158,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.46.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.47.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2841,7 +2917,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.46.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.47.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

@@ -54,6 +54,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.44 ✅ | Report a problem into GitHub Issues: a bug form, opened from About and from Share on any result, prefilled with app version, system and phone model; the result copied to paste. No server — [docs/feedback.md](docs/feedback.md) |
 | v0.45 ✅ | LAN scan: names and kinds devices announce over Bonjour (AirPlay, Google Cast, printers, HomeKit, Home Assistant, file sharing, SSH, Apple devices); devices that only announce themselves are listed too — [docs/scanning.md](docs/scanning.md) |
 | v0.46 ✅ | IP version (Automatic, IPv4, IPv6) on the Tools tab's screens and for Bandwidth servers, as on the target screen — [docs/probing.md](docs/probing.md) |
+| v0.47 ✅ | Touch and hold for the AS preview (iOS) or the hop actions (Android) also on All paths routers — list and Paths graph — and Path MTU hops — [docs/accessibility.md](docs/accessibility.md) |
 
 ## Backlog
 
@@ -79,8 +80,6 @@ Play review if left undone. UX items come from the
       "Create NAT64 Network" reproduces App Review's setup) and confirm iOS
       delivers ICMPv6 Time Exceeded to datagram sockets —
       [docs/probing.md](docs/probing.md)
-- [ ] Touch and hold for the AS preview also on All paths routers (list and
-      Paths graph) and Path MTU hops — [docs/accessibility.md](docs/accessibility.md)
 - [ ] On a real iPhone and an iPad: the share sheet with all three formats,
       Save Image (the Add to Photos question) and where the iPad popover
       points (the page's top right, not the Share button itself) —

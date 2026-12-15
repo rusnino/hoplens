@@ -37,7 +37,12 @@ Design 3 and Android's accessibility guidance on Android
 - **Long-press is never the only way**: touching and holding a hop opens a
   context menu with its AS on iOS (`HopMenu`), the hop actions on Android;
   a tap opens the same actions as a sheet, which is what a screen reader's
-  double tap does. Pull to refresh likewise keeps its Refresh button.
+  double tap does. Since v0.47 the same goes for the routers of an All
+  paths trace (its list, and each router's cell in the Paths graph) and
+  Path MTU's hops (the black-hole list, "Reported by"); there the preview
+  looks the router up as it opens. The graph's cells are left out of
+  screen readers, which read the graph as one description and reach the
+  routers from the list. Pull to refresh likewise keeps its Refresh button.
 
 ## Touch targets and contrast
 
