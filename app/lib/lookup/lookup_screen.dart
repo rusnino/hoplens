@@ -467,21 +467,18 @@ class _DnsResultView extends StatelessWidget {
                           r.data,
                           style: theme.textTheme.bodyLarge,
                         ),
-                        if (r.name != result.queryName)
-                          Text(
-                            r.name,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                        // Under the data, not beside it: a small phone with
+                        // large text has no room for a third column.
+                        Text(
+                          [
+                            if (r.name != result.queryName) r.name,
+                            'TTL ${r.ttl}',
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
+                        ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'TTL ${r.ttl}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   if (pivot != null)

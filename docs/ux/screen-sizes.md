@@ -10,6 +10,16 @@ bottom toolbar on iOS. Tests run at a 390 × 844 viewport (screenshots) and at
 375 pt with 200 % text (accessibility, `app/test/accessibility_test.dart`).
 On a tablet the same column stretches across the screen.
 
+**Status (v0.47.1).** The size matrix is in the tests
+(`app/test/screen_sizes_test.dart`, walks shared with the accessibility
+tests in `app/test/tours.dart`): 11 window sizes × every screen with results
+× both UIs, and 200 % text at 320 × 568. Everything lays out at every
+size with normal text; at 320 with 200 % text it found three rows that ran
+past the edge, now fixed: an iOS list row's detail (at most 40 % of the
+screen, shortened with "…"), Path MTU's result rows (the value goes under
+its label) and DNS records (TTL under the record, not in a column of its
+own). Wide windows still get the phone layout, stretched: items 2–7 below.
+
 ## Think in window sizes, not devices
 
 A window is not a device: split screen, Slide Over, iPadOS 26 windows,

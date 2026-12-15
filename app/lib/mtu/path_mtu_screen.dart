@@ -316,20 +316,27 @@ class _ResultCard extends StatelessWidget {
                   onTap: onTap,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(label, style: theme.textTheme.bodyMedium),
-                        ),
-                        Text(
-                          value,
-                          style: theme.textTheme.titleSmall
-                              ?.merge(figures)
-                              .copyWith(
-                                color: onTap == null ? null : scheme.primary,
-                              ),
-                        ),
-                      ],
+                    // Label left, value right; the value goes under the label
+                    // when both do not fit (a small phone, large text). The
+                    // full width, for the value to reach the right edge.
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        children: [
+                          Text(label, style: theme.textTheme.bodyMedium),
+                          Text(
+                            value,
+                            style: theme.textTheme.titleSmall
+                                ?.merge(figures)
+                                .copyWith(
+                                  color: onTap == null ? null : scheme.primary,
+                                ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

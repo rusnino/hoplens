@@ -55,6 +55,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.45 ✅ | LAN scan: names and kinds devices announce over Bonjour (AirPlay, Google Cast, printers, HomeKit, Home Assistant, file sharing, SSH, Apple devices); devices that only announce themselves are listed too — [docs/scanning.md](docs/scanning.md) |
 | v0.46 ✅ | IP version (Automatic, IPv4, IPv6) on the Tools tab's screens and for Bandwidth servers, as on the target screen — [docs/probing.md](docs/probing.md) |
 | v0.47 ✅ | Touch and hold for the AS preview (iOS) or the hop actions (Android) also on All paths routers — list and Paths graph — and Path MTU hops — [docs/accessibility.md](docs/accessibility.md) |
+| v0.47.1 ✅ | Screen sizes: every screen tested at 320–440 wide, phones in landscape, a foldable and iPads, and 200 % text at 320; three rows that ran past the edge on a small phone with large text fixed — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 
 ## Backlog
 
@@ -106,10 +107,6 @@ Play review if left undone. UX items come from the
 **Screen sizes: small and large phones, foldables, tablets** —
 [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 
-- [ ] A size matrix in the tests: 320, 360, 375, 402 and 440 wide, phones
-      in landscape (compact height), medium and expanded widths; 200 % text
-      at 320 dp; a measurement keeps running and keeps its results when the
-      window is resized, rotated or unfolded
 - [ ] Small phones and landscape: segmented controls that do not fit become
       a menu or a scrolling row; more than two navigation-bar actions go into
       a "More" menu on narrow widths; charts keep a minimum height in

@@ -692,7 +692,20 @@ class AdaptiveTile extends StatelessWidget {
               ),
         title: Text(title),
         subtitle: subtitle == null ? null : Text(subtitle!),
-        additionalInfo: trailing,
+        // CupertinoListTile gives the detail all the width it asks for: on a
+        // small phone with large text it pushes past the edge. At most 40 %
+        // of the screen, shortened with "…" (Material's ListTile does it).
+        additionalInfo: trailing == null
+            ? null
+            : ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+                ),
+                child: DefaultTextStyle.merge(
+                  overflow: TextOverflow.ellipsis,
+                  child: trailing!,
+                ),
+              ),
         trailing: onTap == null ? null : const CupertinoListTileChevron(),
         onTap: onTap,
       );

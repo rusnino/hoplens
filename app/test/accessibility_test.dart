@@ -18,20 +18,11 @@ import 'package:hoplens/ui/live.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
+import 'tours.dart';
 import 'widget_test.dart'
     show FakeNotices, both, field, goBack, openTool, pumpApp, scrollToolsTo;
 
-const _tools = [
-  'Ping',
-  'Traceroute',
-  'Path MTU',
-  'LAN scan',
-  'Port scan',
-  'Path monitor',
-  'Bandwidth',
-  'DNS / WHOIS / ASN',
-  'Network info',
-];
+const _tools = tourTools;
 
 bool get _apple => debugDefaultTargetPlatformOverride == TargetPlatform.iOS;
 
@@ -41,32 +32,8 @@ void _narrow(WidgetTester tester) {
   tester.view.devicePixelRatio = 2;
 }
 
-/// Runs the tool's main action for a few seconds and stops it, so results
-/// (tables, charts, verdicts) are on screen.
-Future<void> _run(WidgetTester tester, String tool) async {
-  Finder? action;
-  for (final l in ['Start', 'Scan', 'Start test', 'Look up']) {
-    if (find.text(l).evaluate().isNotEmpty) action = find.text(l);
-  }
-  if (action == null) return;
-  if (field.evaluate().isNotEmpty &&
-      tool != 'DNS / WHOIS / ASN' &&
-      tool != 'Bandwidth') {
-    await tester.enterText(field.first, '192.0.2.1');
-  }
-  await tester.tap(action.first);
-  for (var i = 0; i < 6; i++) {
-    await tester.pump(const Duration(seconds: 1));
-  }
-  for (final l in ['Stop', 'Pause']) {
-    final stop = find.text(l);
-    if (stop.evaluate().isNotEmpty) await tester.tap(stop.first);
-  }
-  await tester.pump(const Duration(seconds: 3));
-  await tester.pumpAndSettle();
-}
+Future<void> _run(WidgetTester tester, String tool) => runTool(tester, tool);
 
-/// Scroll to the end, so lazily built rows are laid out too.
 /// Bandwidth › Servers nearby, with the fake network's two servers.
 Future<void> _openNearby(WidgetTester tester) async {
   await openTool(tester, 'Bandwidth');
@@ -75,14 +42,7 @@ Future<void> _openNearby(WidgetTester tester) async {
   expect(find.text('2 xfr servers on this network'), findsOneWidget);
 }
 
-Future<void> _scrollAll(WidgetTester tester) async {
-  final lists = find.byType(Scrollable).hitTestable();
-  if (lists.evaluate().isEmpty) return;
-  for (var i = 0; i < 8; i++) {
-    await tester.drag(lists.first, const Offset(0, -400), warnIfMissed: false);
-    await tester.pumpAndSettle();
-  }
-}
+Future<void> _scrollAll(WidgetTester tester) => scrollAll(tester);
 
 /// Tappable nodes a screen reader would announce without a name. Flutter's
 /// Cupertino back button keeps its "Back" label on a child node, which
