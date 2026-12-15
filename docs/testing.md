@@ -9,7 +9,7 @@
 | Live internet | Public DNS, WHOIS referrals, public IP | `HOPLENS_LIVE=1`, CI |
 | xfr server | Bandwidth tests (TCP / UDP / QUIC, PSK, cancel) against an in-process xfr server; a server that cannot bind its port (xfr also takes UDP on it, which another test may hold) is retried on a fresh one | `cargo test -p hoplens-bandwidth` |
 | Widget tests | Every screen on both UIs (Android Material 3, iOS Cupertino) with `FakeNetEngine` | `cd app && flutter test` |
-| Screenshots | Golden images of both UIs, light and dark | `flutter test screenshots` |
+| Screenshots | Golden images of both UIs, light and dark (a screen only one platform has, such as the iOS hop context menu, only there) | `flutter test screenshots` |
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
 | Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop (and a UDP one on Android), a DNS lookup, the target screen tracing end to end, keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators, API 29 and 35) and `ios / device` (simulator) |
 

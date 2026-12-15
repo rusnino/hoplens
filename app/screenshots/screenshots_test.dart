@@ -247,6 +247,21 @@ void main() {
         await tester.pumpAndSettle();
       },
     ),
+    // iOS: touch and hold a hop for its AS in a context menu (Android opens
+    // the hop actions above instead).
+    'hop-preview': (
+      null,
+      (tester) async {
+        await openTarget(tester);
+        final hold = await tester.startGesture(
+          tester.getCenter(find.text('198.51.100.17')),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        await hold.up();
+        await tester.pumpAndSettle();
+      },
+    ),
     'ping': (
       PingScreen(
         engine: engine,
@@ -379,10 +394,14 @@ void main() {
     ),
   };
 
+  // Screens only one platform has.
+  const iosOnly = {'hop-preview'};
+
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     final dir = platform == TargetPlatform.iOS ? 'ios' : 'android';
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       for (final MapEntry(key: name, value: (home, steps)) in shots.entries) {
+        if (dir == 'android' && iosOnly.contains(name)) continue;
         testWidgets('$dir $name (${mode.name})', (tester) async {
           // Cupertino widgets read the platform from the theme, but text
           // selection and scroll physics read the global default.

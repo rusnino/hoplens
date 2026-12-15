@@ -23,7 +23,7 @@ is not affiliated with any of them.
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
 
 <p align="center">
-  <img src="docs/screenshots/ios/overview-light.png" alt="iOS: Overview with this network and quick checks" width="200">
+  <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="200">
   &nbsp;
   <img src="docs/screenshots/ios/trace-all-paths-light.png" alt="iOS: traceroute, all paths: both routers of a load-balanced hop with their share of flows" width="200">
   &nbsp;
@@ -41,7 +41,7 @@ is not affiliated with any of them.
   <img src="docs/screenshots/android/compare-dark.png" alt="Android: two traceroutes compared: the path changed at hop 3 and the target got slower, dark theme" width="200">
 </p>
 
-iOS on top (HIG: navigation bar, tab bar, segmented control, action sheet),
+iOS on top (HIG: navigation bar, segmented control, context menu),
 Android below (Material 3: top app bar, navigation bar, tabs, extended
 FAB). All screens, both themes:
 [docs/screenshots/ios](docs/screenshots/ios), [docs/screenshots/android](docs/screenshots/android).
