@@ -48,11 +48,36 @@ pub struct ProbeResult {
     pub icmp_code: Option<u8>,
 }
 
-/// Resolve a host name or IP literal to the address to probe: the system
-/// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
-/// IPv6-only network goes through the network's NAT64 prefix.
-pub fn resolve_host(host: String) -> anyhow::Result<String> {
-    Ok(hoplens_probe::resolve(&host)?.to_string())
+/// Which IP version to probe a target over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IpFamily {
+    /// The system's preference order.
+    Auto,
+    V4,
+    /// IPv6, or an IPv4-only host through the network's NAT64.
+    V6,
+}
+
+/// Resolve a host name or IP literal to the address to probe. Automatic:
+/// the system resolver's first routable address (IPv4 or IPv6), an IPv4
+/// address on an IPv6-only network through the network's NAT64 prefix.
+/// IPv4 or IPv6: an address of that version, or an error that says why
+/// there is none.
+pub fn resolve_host(host: String, family: IpFamily) -> anyhow::Result<String> {
+    let chosen = match family {
+        IpFamily::Auto => hoplens_probe::Family::Auto,
+        IpFamily::V4 => hoplens_probe::Family::V4,
+        IpFamily::V6 => hoplens_probe::Family::V6,
+    };
+    match hoplens_probe::resolve_with(&host, chosen) {
+        Ok(ip) => Ok(ip.to_string()),
+        // The user picked the version on the target's screen: say where to
+        // change it.
+        Err(e) if family != IpFamily::Auto => Err(anyhow::anyhow!(
+            "{e}. Choose another IP version for this target."
+        )),
+        Err(e) => Err(e.into()),
+    }
 }
 
 pub(crate) fn parse_target(target: &str) -> anyhow::Result<IpAddr> {
@@ -499,5 +524,21 @@ pub fn summarize(rtts_ms: Vec<Option<f64>>) -> PingSummary {
         stddev_ms: s.stddev_ms(),
         jitter_ms: s.jitter_ms(),
         p95_ms: s.percentile_ms(95.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chosen_ip_version_says_where_to_change_it() {
+        let e = resolve_host("2001:db8::1".into(), IpFamily::V4).unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            "2001:db8::1 is an IPv6 address. Choose another IP version for this target."
+        );
+        let e = resolve_host(" ".into(), IpFamily::Auto).unwrap_err();
+        assert_eq!(e.to_string(), "enter a host name or IP address");
     }
 }

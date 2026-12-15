@@ -31,12 +31,16 @@ class PortScanScreen extends StatefulWidget {
     super.key,
     required this.engine,
     this.initialHost = '192.168.1.1',
+    this.family = IpFamily.auto,
     this.initialSet = PortSet.common,
     this.initialSpec = '22, 80, 443, 8000-8100',
   });
 
   final NetEngine engine;
   final String initialHost;
+
+  /// IP version to probe [initialHost] over (chosen on the target screen).
+  final IpFamily family;
   final PortSet initialSet;
   final String initialSpec;
 
@@ -94,7 +98,7 @@ class _PortScanScreenState extends State<PortScanScreen> with RecordsNetwork {
         PortSet.wellKnown => [for (var p = 1; p <= 1024; p++) p],
         PortSet.custom => await widget.engine.parsePorts(_spec.text),
       };
-      final ip = await widget.engine.resolve(_host.text);
+      final ip = await widget.engine.resolve(_host.text, family: widget.family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;

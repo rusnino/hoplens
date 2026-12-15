@@ -46,20 +46,36 @@ Future<void> openHostInfo(
   ),
 );
 
-/// Opens [host] in the target screen with [tool] selected.
+/// Opens [host] in the target screen with [tool] selected, over the IP
+/// version last chosen for it.
 Future<void> openTarget(
   BuildContext context, {
   required NetEngine engine,
   required String host,
   TargetTool tool = TargetTool.trace,
-}) {
-  unawaited(SavedTargets.instance.addRecent(host));
+}) async {
+  final saved = SavedTargets.instance;
+  await saved.load();
+  unawaited(saved.addRecent(host));
+  if (!context.mounted) return;
   return pushPage(
     context,
     title: host,
-    builder: (_) => TargetScreen(engine: engine, host: host, initialTool: tool),
+    builder: (_) => TargetScreen(
+      engine: engine,
+      host: host,
+      initialTool: tool,
+      family: saved.familyOf(host),
+    ),
   );
 }
+
+/// How the IP version reads in the target's subtitle and its sheet.
+String ipFamilyLabel(IpFamily f) => switch (f) {
+  IpFamily.auto => 'Automatic',
+  IpFamily.v4 => 'IPv4',
+  IpFamily.v6 => 'IPv6',
+};
 
 /// Actions on a hop from a traceroute, the path monitor or the first-hop
 /// row: action sheet on iOS, modal bottom sheet on Android.
@@ -131,11 +147,15 @@ class TargetScreen extends StatefulWidget {
     required this.host,
     this.initialTool = TargetTool.trace,
     this.autoStart = true,
+    this.family = IpFamily.auto,
   });
 
   final NetEngine engine;
   final String host;
   final TargetTool initialTool;
+
+  /// IP version for a host name (an address has its own).
+  final IpFamily family;
 
   /// Start the selected tool on open (off for screenshots that inject data).
   final bool autoStart;
@@ -146,8 +166,17 @@ class TargetScreen extends StatefulWidget {
 
 class _TargetScreenState extends State<TargetScreen> {
   late TargetTool _tool = widget.initialTool;
-  late final Set<TargetTool> _opened = {_tool};
+  late Set<TargetTool> _opened = {_tool};
+  late IpFamily _family = _isName ? widget.family : IpFamily.auto;
   String? _subtitle;
+
+  /// A host name (not an IP address or an AS number): only a name has
+  /// addresses of both versions to choose from.
+  bool get _isName {
+    final host = widget.host.trim();
+    return !_looksLikeIp(host) &&
+        !RegExp(r'^as\d+$', caseSensitive: false).hasMatch(host);
+  }
 
   @override
   void initState() {
@@ -155,20 +184,58 @@ class _TargetScreenState extends State<TargetScreen> {
     _describe();
   }
 
-  /// Subtitle: the resolved address for a name, the reverse name for an IP.
+  /// Subtitle: the resolved address for a name (with the IP version if the
+  /// user chose one), the reverse name for an IP.
   Future<void> _describe() async {
+    final family = _family;
+    final chosen = family == IpFamily.auto ? null : ipFamilyLabel(family);
+    setState(() => _subtitle = chosen);
     try {
       final host = widget.host.trim();
       if (_looksLikeIp(host)) {
         final info = await widget.engine.hopInfo(host);
         if (mounted) setState(() => _subtitle = info.hostname);
       } else {
-        final ip = await widget.engine.resolve(host);
-        if (mounted) setState(() => _subtitle = ip);
+        final ip = await widget.engine.resolve(host, family: family);
+        if (!mounted || family != _family) return;
+        setState(() => _subtitle = chosen == null ? ip : '$chosen · $ip');
       }
     } catch (_) {
       // The tool itself shows the error.
     }
+  }
+
+  Future<void> _chooseFamily() => showActionSheet(
+    context,
+    title: 'IP version',
+    message:
+        '${_family == IpFamily.auto ? 'Now: Automatic, the' : 'Now: ${ipFamilyLabel(_family)}. Automatic is the'}'
+        ' system\'s order (IPv6 first when both work). IPv6 also reaches '
+        'IPv4-only hosts through the network\'s NAT64.',
+    actions: [
+      for (final (f, icon) in const [
+        (IpFamily.auto, Icons.auto_mode),
+        (IpFamily.v4, Icons.looks_4_outlined),
+        (IpFamily.v6, Icons.looks_6_outlined),
+      ])
+        SheetAction(
+          label: ipFamilyLabel(f),
+          icon: f == _family ? Icons.check : icon,
+          onPressed: () => _setFamily(f),
+        ),
+    ],
+  );
+
+  /// Every tool starts over on the new version (a running monitor stops:
+  /// mixing versions in one graph would compare different paths).
+  void _setFamily(IpFamily f) {
+    if (f == _family) return;
+    unawaited(SavedTargets.instance.setFamily(widget.host, f));
+    setState(() {
+      _family = f;
+      _opened = {_tool};
+    });
+    _describe();
   }
 
   void _select(TargetTool t) => setState(() {
@@ -184,25 +251,33 @@ class _TargetScreenState extends State<TargetScreen> {
       TargetTool.ping => PingScreen(
         engine: e,
         initialHost: host,
+        family: _family,
         autoStart: auto,
       ),
       TargetTool.trace => TracerouteScreen(
         engine: e,
         initialHost: host,
+        family: _family,
         autoStart: auto,
       ),
       TargetTool.monitor => PathMonitorScreen(
         engine: e,
         initialHost: host,
+        family: _family,
         autoStart: auto,
       ),
       TargetTool.mtu => PathMtuScreen(
         engine: e,
         initialHost: host,
+        family: _family,
         autoStart: auto,
       ),
       // A port scan never starts by itself, unlike the other tools.
-      TargetTool.ports => PortScanScreen(engine: e, initialHost: host),
+      TargetTool.ports => PortScanScreen(
+        engine: e,
+        initialHost: host,
+        family: _family,
+      ),
     };
   }
 
@@ -216,7 +291,7 @@ class _TargetScreenState extends State<TargetScreen> {
         children: [
           for (final t in tools)
             _opened.contains(t)
-                ? KeyedSubtree(key: ValueKey(t), child: _toolView(t))
+                ? KeyedSubtree(key: ValueKey((t, _family)), child: _toolView(t))
                 : const SizedBox.shrink(),
         ],
       ),
@@ -237,6 +312,13 @@ class _TargetScreenState extends State<TargetScreen> {
         host: widget.host.trim(),
       ),
     );
+    final version = AdaptiveAction(
+      label: 'IP version: ${ipFamilyLabel(_family)}',
+      icon: Icons.tune,
+      cupertinoIcon: CupertinoIcons.slider_horizontal_3,
+      onPressed: _chooseFamily,
+    );
+    final actions = [if (_isName) version, info, copy];
     final title = _Title(host: widget.host.trim(), subtitle: _subtitle);
 
     if (apple) {
@@ -246,7 +328,7 @@ class _TargetScreenState extends State<TargetScreen> {
           middle: title,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
-            children: [info.build(context), copy.build(context)],
+            children: [for (final a in actions) a.build(context)],
           ),
         ),
         child: SafeArea(
@@ -274,7 +356,7 @@ class _TargetScreenState extends State<TargetScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: title,
-          actions: [info.build(context), copy.build(context)],
+          actions: [for (final a in actions) a.build(context)],
           bottom: TabBar.secondary(
             // Five fixed tabs: narrower padding keeps "Monitor" whole on a
             // 360 dp wide phone.

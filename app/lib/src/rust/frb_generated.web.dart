@@ -184,6 +184,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   IfAddress dco_decode_if_address(dynamic raw);
 
   @protected
+  IpFamily dco_decode_ip_family(dynamic raw);
+
+  @protected
   LanEvent dco_decode_lan_event(dynamic raw);
 
   @protected
@@ -519,6 +522,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   IfAddress sse_decode_if_address(SseDeserializer deserializer);
+
+  @protected
+  IpFamily sse_decode_ip_family(SseDeserializer deserializer);
 
   @protected
   LanEvent sse_decode_lan_event(SseDeserializer deserializer);
@@ -900,6 +906,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_if_address(IfAddress self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ip_family(IpFamily self, SseSerializer serializer);
 
   @protected
   void sse_encode_lan_event(LanEvent self, SseSerializer serializer);

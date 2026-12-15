@@ -166,7 +166,10 @@ abstract class RustLibApi extends BaseApi {
 
   int crateApiProbeRandomFlowBase({required int width});
 
-  Future<String> crateApiProbeResolveHost({required String host});
+  Future<String> crateApiProbeResolveHost({
+    required String host,
+    required IpFamily family,
+  });
 
   Stream<PortScanEvent> crateApiScanScanPorts({
     required String target,
@@ -919,12 +922,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "random_flow_base", argNames: ["width"]);
 
   @override
-  Future<String> crateApiProbeResolveHost({required String host}) {
+  Future<String> crateApiProbeResolveHost({
+    required String host,
+    required IpFamily family,
+  }) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(host, serializer);
+          sse_encode_ip_family(family, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -937,14 +944,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiProbeResolveHostConstMeta,
-        argValues: [host],
+        argValues: [host, family],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiProbeResolveHostConstMeta =>
-      const TaskConstMeta(debugName: "resolve_host", argNames: ["host"]);
+  TaskConstMeta get kCrateApiProbeResolveHostConstMeta => const TaskConstMeta(
+    debugName: "resolve_host",
+    argNames: ["host", "family"],
+  );
 
   @override
   Stream<PortScanEvent> crateApiScanScanPorts({
@@ -1484,6 +1493,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       scope: dco_decode_String(arr[2]),
       isIpv6: dco_decode_bool(arr[3]),
     );
+  }
+
+  @protected
+  IpFamily dco_decode_ip_family(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return IpFamily.values[raw as int];
   }
 
   @protected
@@ -2436,6 +2451,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       scope: var_scope,
       isIpv6: var_isIpv6,
     );
+  }
+
+  @protected
+  IpFamily sse_decode_ip_family(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return IpFamily.values[inner];
   }
 
   @protected
@@ -3602,6 +3624,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_8(self.prefixLen, serializer);
     sse_encode_String(self.scope, serializer);
     sse_encode_bool(self.isIpv6, serializer);
+  }
+
+  @protected
+  void sse_encode_ip_family(IpFamily self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

@@ -18,12 +18,16 @@ class PathMtuScreen extends StatefulWidget {
     super.key,
     required this.engine,
     this.initialHost = '1.1.1.1',
+    this.family = IpFamily.auto,
     this.autoStart = false,
     this.max = 1500,
   });
 
   final NetEngine engine;
   final String initialHost;
+
+  /// IP version to probe [initialHost] over (chosen on the target screen).
+  final IpFamily family;
 
   /// Start as soon as the screen opens (target screen).
   final bool autoStart;
@@ -79,7 +83,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> {
       _phase = _Phase.running;
     });
     try {
-      final ip = await widget.engine.resolve(_host.text);
+      final ip = await widget.engine.resolve(_host.text, family: widget.family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;

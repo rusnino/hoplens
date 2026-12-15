@@ -23,6 +23,7 @@ export '../src/rust/api/scan.dart'
 export '../src/rust/api/probe.dart'
     show
         BlackHoleHops,
+        IpFamily,
         MtuEvent,
         MtuHop,
         MtuProbe,
@@ -38,9 +39,15 @@ export '../src/rust/api/probe.dart'
 /// Networking backend used by the UI. The real one calls the Rust core;
 /// tests and screenshots use a fake so they run without the native library.
 abstract class NetEngine {
-  /// Host name or IP literal → the address to probe (IPv4 or IPv6, in the
-  /// system's preference order; NAT64-translated IPv4 on IPv6-only networks).
-  Future<String> resolve(String host);
+  /// Host name or IP literal → the address to probe. Automatic: IPv4
+  /// or IPv6 in the system's preference order, NAT64-translated IPv4 on
+  /// IPv6-only networks. IPv4 or IPv6: that version only
+  /// (IPv6 reaches an IPv4-only host through NAT64), or an error saying why
+  /// there is no such address.
+  Future<String> resolve(
+    String host, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  });
 
   /// The first of [count] consecutive Paris flow ids for a trace, none of
   /// them held by an open socket of the app (a path monitor's): sharing an
@@ -215,7 +222,10 @@ class RustNetEngine implements NetEngine {
   int flowBase({int count = 32}) => probe.randomFlowBase(width: count);
 
   @override
-  Future<String> resolve(String host) => probe.resolveHost(host: host);
+  Future<String> resolve(
+    String host, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  }) => probe.resolveHost(host: host, family: family);
 
   @override
   Future<probe.ProbeResult> ping(

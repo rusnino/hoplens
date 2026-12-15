@@ -8,6 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `libc_eafnosupport`, `libc_enetunreach`, `parse_target`, `path_mtu_to`, `probe_error`, `to_black_hole_hops`, `to_mtu_probe`, `to_result`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`
 
 /// The first of `width` consecutive Paris flow ids (32768-60999) that no
 /// open socket of this app holds: a socket sharing an id would take its
@@ -15,11 +16,13 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 int randomFlowBase({required int width}) =>
     RustLib.instance.api.crateApiProbeRandomFlowBase(width: width);
 
-/// Resolve a host name or IP literal to the address to probe: the system
-/// resolver's first routable address (IPv4 or IPv6); an IPv4 literal on an
-/// IPv6-only network goes through the network's NAT64 prefix.
-Future<String> resolveHost({required String host}) =>
-    RustLib.instance.api.crateApiProbeResolveHost(host: host);
+/// Resolve a host name or IP literal to the address to probe. Automatic:
+/// the system resolver's first routable address (IPv4 or IPv6), an IPv4
+/// address on an IPv6-only network through the network's NAT64 prefix.
+/// IPv4 or IPv6: an address of that version, or an error that says why
+/// there is none.
+Future<String> resolveHost({required String host, required IpFamily family}) =>
+    RustLib.instance.api.crateApiProbeResolveHost(host: host, family: family);
 
 /// Send one ICMP / ICMPv6 Echo Request. Runs on a Rust worker thread, not
 /// the UI thread.
@@ -136,6 +139,16 @@ class BlackHoleHops {
           reachedTtl == other.reachedTtl &&
           reachedBy == other.reachedBy &&
           lostAt == other.lostAt;
+}
+
+/// Which IP version to probe a target over.
+enum IpFamily {
+  /// The system's preference order.
+  auto,
+  v4,
+
+  /// IPv6, or an IPv4-only host through the network's NAT64.
+  v6,
 }
 
 /// A path MTU search in progress: one event per probe, the last one with

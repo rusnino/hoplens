@@ -43,6 +43,7 @@ import 'package:hoplens/net/net_engine.dart'
         BwServer,
         DnsRecord,
         IfAddress,
+        IpFamily,
         MtuHop,
         MultipathHop,
         NetInterface,
@@ -205,7 +206,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.33.2'), findsOneWidget);
+    expect(find.text('Version 0.34.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -532,6 +533,87 @@ void main() {
     expect(find.text('Stop'), findsOneWidget);
     await tester.tap(find.text('Stop'));
     await tester.pumpAndSettle();
+  }, variant: both);
+
+  testWidgets('target: IP version per host name, remembered', (tester) async {
+    final engine = FakeNetEngine();
+    await pumpApp(tester, engine);
+    // A tall phone: Recent is on screen.
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.enterText(field, 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('93.184.215.14'), findsWidgets);
+
+    // IPv6: the subtitle says so and the trace starts over on the IPv6
+    // address.
+    await tapAction(tester, 'IP version: Automatic');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Now: Automatic, the'), findsOneWidget);
+    await tester.tap(find.text('IPv6'));
+    await tester.pumpAndSettle();
+    expect(find.text('IPv6 · ${FakeNetEngine.exampleV6}'), findsOneWidget);
+    expect(engine.resolved.last, ('example.com', IpFamily.v6));
+    expect(
+      find.text('${FakeNetEngine.exampleV6} reached in 7 hops'),
+      findsOneWidget,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('targetFamilies'), '{"example.com":"v6"}');
+
+    // Opened again from Recent: still IPv6.
+    Navigator.of(tester.element(find.text('Trace').first)).pop();
+    await tester.pumpAndSettle();
+    await tester.enterText(field.first, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('example.com'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('action:IP version: IPv6')), findsOne);
+    expect(engine.resolved.last, ('example.com', IpFamily.v6));
+
+    // Back to Automatic forgets the choice.
+    await tapAction(tester, 'IP version: IPv6');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Automatic'));
+    await tester.pumpAndSettle();
+    expect(find.text('93.184.215.14'), findsWidgets);
+    expect(prefs.getString('targetFamilies'), isNull);
+  }, variant: both);
+
+  testWidgets('target: an IP version that does not work says what to do', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()..noIpv4 = true;
+    SharedPreferences.setMockInitialValues({
+      'localNetworkExplained': true,
+      'recentTargets': ['example.com'],
+      'targetFamilies': '{"example.com":"v4"}',
+    });
+    await pumpApp(tester, engine);
+    tester.view.physicalSize = const Size(1170, 7000);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('example.com'));
+    await tester.pumpAndSettle();
+    expect(find.text('IPv4'), findsOneWidget); // subtitle without an address
+    expect(
+      find.textContaining(
+        'This network has no IPv4 route. '
+        'Choose another IP version for this target.',
+      ),
+      findsOneWidget,
+    );
+  }, variant: both);
+
+  testWidgets('target: an address has no IP version to choose', (tester) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.enterText(field, '1.1.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('action:Copy target')), findsOne);
+    expect(
+      find.byKey(const ValueKey('action:IP version: Automatic')),
+      findsNothing,
+    );
   }, variant: both);
 
   testWidgets('target: the MTU tab tests the path to the target', (
@@ -1126,7 +1208,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.33.2 · Ping · example.com'),
+      startsWith('HopLens 0.34.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1451,7 +1533,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.33.2 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.34.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1569,7 +1651,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.33.2 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.34.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2251,7 +2333,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.33.2 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.34.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

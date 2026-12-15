@@ -40,7 +40,7 @@ pub use pmtu::{
     BlackHoleTrace, HopSizes, PmtuOptions, PmtuOutcome, PmtuProbe, PmtuResult,
 };
 pub use sweep::{sweep, SweepOptions};
-pub use target::{is_local_network, nat64_prefix_from, resolve, synthesize_nat64};
+pub use target::{is_local_network, nat64_prefix, resolve, resolve_with, Family, Nat64Prefix};
 
 pub(crate) const ICMP_ECHO_REPLY: u8 = 0;
 pub(crate) const ICMP_DEST_UNREACHABLE: u8 = 3;

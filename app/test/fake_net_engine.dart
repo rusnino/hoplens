@@ -21,17 +21,40 @@ class FakeNetEngine implements NetEngine {
   static const noIpv4Route =
       'This network has no IPv4 route. Try a host name or an IPv6 address.';
 
+  /// example.com's addresses in the fake world (dual-stack).
+  static const exampleV4 = '93.184.215.14';
+  static const exampleV6 = '2606:2800:21f:cb07:6820:80da:af6b:8b2c';
+
+  /// Every [resolve] call: host and IP version, in order.
+  final resolved = <(String, IpFamily)>[];
+
   @override
-  Future<String> resolve(String host) async {
-    if (host.trim().endsWith('.invalid')) {
+  Future<String> resolve(String host, {IpFamily family = IpFamily.auto}) async {
+    host = host.trim();
+    resolved.add((host, family));
+    if (host.endsWith('.invalid')) {
       throw Exception(
-        'cannot resolve ${host.trim()}: failed to lookup address '
+        'cannot resolve $host: failed to lookup address '
         'information: Name or service not known',
       );
     }
-    final ip = host == 'example.com' ? '93.184.215.14' : host;
-    if (noIpv4 && !ip.contains(':')) return nat64(ip);
-    return ip;
+    const change = '. Choose another IP version for this target.';
+    switch (family) {
+      case IpFamily.auto:
+        final ip = host == 'example.com' ? exampleV4 : host;
+        if (noIpv4 && !ip.contains(':')) return nat64(ip);
+        return ip;
+      case IpFamily.v4:
+        if (host.contains(':')) {
+          throw Exception('$host is an IPv6 address$change');
+        }
+        if (noIpv4) throw Exception('This network has no IPv4 route$change');
+        return host == 'example.com' ? exampleV4 : host;
+      case IpFamily.v6:
+        if (host == 'example.com') return exampleV6;
+        final v4 = RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(host);
+        return v4 ? nat64(host) : host;
+    }
   }
 
   /// The well-known NAT64 prefix 64:ff9b::/96 in front of [v4].
@@ -556,7 +579,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.33.2';
+  String get appVersion => '0.34.0';
 
   @override
   List<String> get dnsRecordTypes => const [

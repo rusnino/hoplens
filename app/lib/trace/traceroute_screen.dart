@@ -37,6 +37,7 @@ class TracerouteScreen extends StatefulWidget {
     super.key,
     required this.engine,
     this.initialHost = '1.1.1.1',
+    this.family = IpFamily.auto,
     this.initialHops,
     this.initialMode = TraceMode.single,
     this.maxHops = 30,
@@ -46,6 +47,9 @@ class TracerouteScreen extends StatefulWidget {
 
   final NetEngine engine;
   final String initialHost;
+
+  /// IP version to probe [initialHost] over (chosen on the target screen).
+  final IpFamily family;
 
   /// Pre-filled hops (used for screenshots).
   final List<TraceHop>? initialHops;
@@ -129,7 +133,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
       _phase = _Phase.running;
     });
     try {
-      final ip = await widget.engine.resolve(_host.text);
+      final ip = await widget.engine.resolve(_host.text, family: widget.family);
       if (!mounted || run != _run) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted || run != _run) return;

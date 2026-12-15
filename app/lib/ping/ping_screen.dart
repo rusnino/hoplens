@@ -22,12 +22,16 @@ class PingScreen extends StatefulWidget {
     super.key,
     required this.engine,
     this.initialHost = '1.1.1.1',
+    this.family = IpFamily.auto,
     this.initialResults,
     this.autoStart = false,
   });
 
   final NetEngine engine;
   final String initialHost;
+
+  /// IP version to probe [initialHost] over (chosen on the target screen).
+  final IpFamily family;
 
   /// Pre-filled results (used for screenshots).
   final List<ProbeResult>? initialResults;
@@ -112,7 +116,7 @@ class _PingScreenState extends State<PingScreen>
       _seq = 0;
     });
     try {
-      final ip = await widget.engine.resolve(_host.text);
+      final ip = await widget.engine.resolve(_host.text, family: widget.family);
       if (!mounted) return;
       await explainLocalNetworkOnce(context, ip);
       if (!mounted) return;

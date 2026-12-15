@@ -935,11 +935,12 @@ fn wire__crate__api__probe__resolve_host_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_host = <String>::sse_decode(&mut deserializer);
+            let api_family = <crate::api::probe::IpFamily>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
-                        let output_ok = crate::api::probe::resolve_host(api_host)?;
+                        let output_ok = crate::api::probe::resolve_host(api_host, api_family)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1473,6 +1474,19 @@ impl SseDecode for crate::api::netinfo::IfAddress {
             prefix_len: var_prefixLen,
             scope: var_scope,
             is_ipv6: var_isIpv6,
+        };
+    }
+}
+
+impl SseDecode for crate::api::probe::IpFamily {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::probe::IpFamily::Auto,
+            1 => crate::api::probe::IpFamily::V4,
+            2 => crate::api::probe::IpFamily::V6,
+            _ => unreachable!("Invalid variant for IpFamily: {}", inner),
         };
     }
 }
@@ -2663,6 +2677,25 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::netinfo::IfAddress>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::probe::IpFamily {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Auto => 0.into_dart(),
+            Self::V4 => 1.into_dart(),
+            Self::V6 => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::probe::IpFamily {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::probe::IpFamily>
+    for crate::api::probe::IpFamily
+{
+    fn into_into_dart(self) -> crate::api::probe::IpFamily {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::scan::LanEvent {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3422,6 +3455,23 @@ impl SseEncode for crate::api::netinfo::IfAddress {
         <u8>::sse_encode(self.prefix_len, serializer);
         <String>::sse_encode(self.scope, serializer);
         <bool>::sse_encode(self.is_ipv6, serializer);
+    }
+}
+
+impl SseEncode for crate::api::probe::IpFamily {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::probe::IpFamily::Auto => 0,
+                crate::api::probe::IpFamily::V4 => 1,
+                crate::api::probe::IpFamily::V6 => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

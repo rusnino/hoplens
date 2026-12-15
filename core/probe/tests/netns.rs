@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use hoplens_probe::{
     locate_black_hole, path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath,
-    sweep, traceroute, traceroute_v4, MultipathOptions, Outcome, PathFlow, PmtuOptions,
-    SweepOptions, TraceOptions,
+    resolve_with, sweep, traceroute, traceroute_v4, Family, MultipathOptions, Outcome, PathFlow,
+    PmtuOptions, SweepOptions, TraceOptions,
 };
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
@@ -49,6 +49,23 @@ fn enabled() -> bool {
         eprintln!("skipping: set HOPLENS_NETNS=1 and run inside hl-client netns");
     }
     on
+}
+
+#[test]
+fn a_name_resolves_to_the_chosen_ip_version() {
+    if !enabled() {
+        return;
+    }
+    // Names from /etc/netns/hl-client/hosts (netns-topology.sh).
+    let v4 = IpAddr::V4(SERVER);
+    assert_eq!(resolve_with("hl-server", Family::V4).unwrap(), v4);
+    assert_eq!(resolve_with("hl-server4", Family::Auto).unwrap(), v4);
+    if std::path::Path::new("/proc/net/if_inet6").exists() {
+        let v6 = IpAddr::V6(SERVER_V6);
+        assert_eq!(resolve_with("hl-server", Family::V6).unwrap(), v6);
+        let auto = resolve_with("hl-server", Family::Auto).unwrap();
+        assert!(auto == v4 || auto == v6, "{auto}");
+    }
 }
 
 #[test]

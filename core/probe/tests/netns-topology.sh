@@ -29,6 +29,10 @@
 # ICMP report. r2 checks the TTL before that filter, so a TTL-limited probe
 # still gets Time Exceeded from r2: large packets reach r2 and vanish after.
 #
+# Names (resolve_with tests): `ip netns exec` puts /etc/netns/hl-client/hosts
+# over /etc/hosts, where hl-server has both addresses and hl-server4 only
+# IPv4.
+#
 # Usage (root):  netns-topology.sh up | down
 # Then run tests inside the client namespace, e.g.:
 #   ip netns exec hl-client env HOPLENS_NETNS=1 cargo test -p hoplens-probe --test netns
@@ -40,6 +44,7 @@ down() {
   for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
     ip netns del "$n" 2>/dev/null || true
   done
+  rm -rf /etc/netns/hl-client
 }
 
 up() {
@@ -55,6 +60,13 @@ up() {
     fi
     ns "$n" ip link set lo up
   done
+  mkdir -p /etc/netns/hl-client
+  cat >/etc/netns/hl-client/hosts <<'HOSTS'
+127.0.0.1 localhost
+::1 localhost
+10.99.3.2 hl-server hl-server4
+fd99:3::2 hl-server
+HOSTS
 
   ip link add c0 netns hl-client type veth peer name r1a netns hl-r1
   ip link add r1b netns hl-r1 type veth peer name r2a netns hl-r2

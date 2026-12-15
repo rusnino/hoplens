@@ -22,19 +22,39 @@ identifier.
 
 ## Choosing the address (IPv4, IPv6, NAT64)
 
-`hoplens_probe::resolve` turns what the user typed into the address to probe:
+`hoplens_probe::resolve_with(host, family)` turns what the user typed into
+the address to probe. The target screen has an **IP version** action for a
+host name (an address has its own version): Automatic, IPv4 or IPv6. The
+choice applies to every tool on that screen, restarts them, and is kept for
+the host while it is a recent target or a favourite (app settings, see
+[privacy.md](privacy.md)).
 
-- **Names** go through the system resolver (`getaddrinfo`). Its order follows
-  RFC 6724 for the networks the device actually has, so a dual-stack phone
-  may trace over IPv6; on iOS and DNS64 networks it also synthesizes IPv6
-  addresses for IPv4-only hosts. The first address with a route wins (a UDP
-  `connect` tells, without sending anything).
-- **IPv4 literals** on a network without IPv4 are translated through the
-  network's NAT64 prefix, discovered from `ipv4only.arpa` (RFC 7050). This is
-  the case App Review tests: an IPv6-only network with NAT64/DNS64. Only /96
-  prefixes (e.g. `64:ff9b::/96`) are supported.
+- **Automatic** (`resolve`): names go through the system resolver
+  (`getaddrinfo`). Its order follows RFC 6724 for the networks the device
+  actually has, so a dual-stack phone may trace over IPv6; on iOS and DNS64
+  networks it also synthesizes IPv6 addresses for IPv4-only hosts. The first
+  address with a route wins (a UDP `connect` tells, without sending
+  anything). When none has a route, an IPv4 address is translated through
+  the network's NAT64 prefix (below), for a resolver that does not
+  synthesize; without NAT64 the first address goes on and the probe explains
+  the failure.
+- **IPv4**: the first IPv4 address with a route. A name without one, or a
+  network without IPv4, is an error that says so and points to the IP
+  version action.
+- **IPv6**: the first IPv6 address with a route; for a name with IPv4
+  addresses only (or an IPv4 literal), the first IPv4 address through the
+  network's NAT64 prefix. Errors as for IPv4.
+- **NAT64 prefix**: discovered from `ipv4only.arpa` (RFC 7050) — the case
+  App Review tests: an IPv6-only network with NAT64/DNS64. All the prefix
+  lengths of RFC 6052 §2.2 are understood (/32, /40, /48, /56, /64, /96;
+  bits 64–71 skipped below /96). The synthesized address must embed
+  192.0.0.170 or .171 with a zero u-octet and suffix, as RFC 6052 asks;
+  that leaves one layout that can match. A NAT64 that puts other bits in
+  the suffix is not recognized (none known).
 - Socket errors become plain language in the bridge: "This network has no
-  IPv4 route. Try a host name or an IPv6 address."
+  IPv4 route. Try a host name or an IPv6 address." With an IP version
+  chosen, resolve errors end with "Choose another IP version for this
+  target."
 
 The first-hop probe (Overview, Network info) goes to 1.1.1.1 and falls back
 to 2606:4700:4700::1111 when there is no IPv4. Lookups add Cloudflare's and
@@ -189,6 +209,11 @@ on a phone (the simulator's loopback is larger than 1500).
    nftables per-flow balancer in the netns topology.
 7. UDP flows for Paris traceroute on Android (iOS has no Time Exceeded for
    UDP sockets).
+8. **Done (v0.34):** IP version per target and every RFC 6052 NAT64 prefix
+   length. The choice among a name's addresses is unit-tested (dual-stack,
+   IPv4-only and IPv6-only networks, with and without NAT64) and run in CI
+   on the netns topology, whose client namespace resolves `hl-server` (both
+   versions) and `hl-server4` (IPv4 only) from `/etc/netns/hl-client/hosts`.
 
 ## Testing traceroute locally (Linux, root)
 
