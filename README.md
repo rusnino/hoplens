@@ -36,14 +36,14 @@ is not affiliated with any of them.
   &nbsp;
   <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="200">
   &nbsp;
-  <img src="docs/screenshots/android/port-scan-dark.png" alt="Android: port scan of the router with an SSH banner, dark theme" width="200">
+  <img src="docs/screenshots/android/mtu-black-hole-light.png" alt="Android: Path MTU black hole: packets over 1428 bytes vanish without a report, located between hop 2 and hop 4" width="200">
   &nbsp;
-  <img src="docs/screenshots/android/public-servers-light.png" alt="Android: public iperf3 servers by continent, with ports, link speed and UDP / IPv6 support" width="200">
+  <img src="docs/screenshots/android/compare-dark.png" alt="Android: two traceroutes compared: the path changed at hop 3 and the target got slower, dark theme" width="200">
 </p>
 
 iOS on top (HIG: navigation bar, tab bar, segmented control, action sheet),
-Android below (Material 3: top app bar, navigation bar, tabs, bottom sheet,
-extended FAB). All screens, both themes:
+Android below (Material 3: top app bar, navigation bar, tabs, extended
+FAB). All screens, both themes:
 [docs/screenshots/ios](docs/screenshots/ios), [docs/screenshots/android](docs/screenshots/android).
 Screenshots are rendered from the real widgets with simulated network data:
 `cd app && flutter test screenshots --update-goldens` (Inter stands in for
