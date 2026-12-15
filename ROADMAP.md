@@ -45,6 +45,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.35 ✅ | iOS polish: large titles on Overview, History and Tools; pull to refresh on Overview and Network info (both platforms); touch and hold a hop for a context menu with its AS; notification haptics on verdicts — [docs/accessibility.md](docs/accessibility.md) |
 | v0.36 ✅ | Path MTU: jumbo frames on the LAN — sizes up to the device's own link MTU (≤ 9216) toward local targets; a switch that drops them is named; a passing common MTU is confirmed with one byte more — [docs/probing.md](docs/probing.md) |
 | v0.37 ✅ | Traceroute over UDP on Android: Paris flows by source port to port 33434, single path and all paths; the target's Port Unreachable is its reply — [docs/probing.md](docs/probing.md) |
+| v0.38 ✅ | iperf3 on Android: TCP RTT under load and the phone's own retransmits from `TCP_INFO`, also sent to the server — [docs/bandwidth.md](docs/bandwidth.md) |
 
 ## Backlog
 
@@ -100,9 +101,6 @@ Play review if left undone. UX items come from the
       `MulticastLock` on Android) — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Public iperf3 servers: refresh the list in the app between releases
       (its host would see the user's IP: update the privacy policy) —
-      [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] iperf3: TCP RTT and retransmits measured on the phone (`TCP_INFO` on
-      Android; iOS has no public equivalent) —
       [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Android foreground service, so the path monitor keeps running in the
       background (iOS does not allow this; FGS type must be justified in Play

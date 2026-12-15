@@ -23,6 +23,7 @@ use tokio::net::{TcpStream, UdpSocket};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
+use crate::tcpinfo::{self, TcpInfo};
 use crate::{Direction, Progress, Protocol, Summary};
 
 // Control states, one signed byte each.
@@ -149,6 +150,10 @@ pub(crate) async fn run(
     };
     let mut sockets = Vec::with_capacity(sends.len());
     let mut streams = Vec::with_capacity(sends.len());
+    // The phone's own TCP view of each data connection (Linux / Android):
+    // a duplicate of the socket, so it stays readable while a task owns the
+    // stream.
+    let mut tcp: Vec<(bool, std::os::fd::OwnedFd)> = Vec::new();
     for (i, &s) in sends.iter().enumerate() {
         let sock = if udp {
             Socket::Udp(udp_connect(addr).await?)
@@ -158,6 +163,9 @@ pub(crate) async fn run(
                 .map_err(|_| anyhow!("the data connection to {addr} timed out"))?
                 .with_context(|| format!("cannot open a data connection to {addr}"))?;
             sock.write_all(&cookie).await?;
+            if let Ok(fd) = std::os::fd::AsFd::as_fd(&sock).try_clone_to_owned() {
+                tcp.push((s, fd));
+            }
             Socket::Tcp(sock)
         };
         sockets.push(sock);
@@ -212,6 +220,7 @@ pub(crate) async fn run(
     tick.tick().await;
     let mut last = (0u64, 0u64);
     let mut last_at = Instant::now();
+    let mut ours = OurTcp::default();
     loop {
         tokio::select! {
             _ = tokio::time::sleep_until(deadline) => break,
@@ -229,14 +238,15 @@ pub(crate) async fn run(
                 let up = mbps(now.0 - last.0, secs);
                 let down = mbps(now.1 - last.1, secs);
                 let bidir = opts.direction == Direction::Bidir;
+                ours.sample(&tcp);
                 on_progress(Progress {
                     elapsed: started.elapsed(),
                     mbps: up + down,
                     send_mbps: bidir.then_some(up),
                     recv_mbps: bidir.then_some(down),
                     total_bytes: now.0 + now.1,
-                    rtt_ms: Some(ms(rtt)),
-                    retransmits: None,
+                    rtt_ms: Some(ms(ours.last_rtt.unwrap_or(rtt))),
+                    retransmits: ours.retrans,
                 });
                 last = now;
                 last_at = Instant::now();
@@ -247,8 +257,9 @@ pub(crate) async fn run(
 
     // Senders stop; receivers keep draining until the server is done.
     let _ = end_tx.send(true);
+    ours.sample(&tcp);
     write_state(&mut wr, TEST_END).await?;
-    let server = exchange_results(&mut rd, &mut wr, &streams, elapsed).await;
+    let server = exchange_results(&mut rd, &mut wr, &streams, elapsed, &ours).await;
     tasks.abort_all();
     while tasks.join_next().await.is_some() {}
 
@@ -258,8 +269,55 @@ pub(crate) async fn run(
         &streams,
         server.ok().as_ref(),
         elapsed,
-        rtt,
+        ours.mean_rtt().unwrap_or(rtt),
+        ours.retrans,
     ))
+}
+
+/// What the phone's TCP stack saw over the test (`TCP_INFO`; nothing where
+/// it cannot be read).
+#[derive(Debug, Default)]
+struct OurTcp {
+    /// Smoothed RTT, one sample per second (mean over the connections).
+    rtts: Vec<Duration>,
+    last_rtt: Option<Duration>,
+    /// Segments the phone retransmitted on its sending connections, per
+    /// connection in their order, and in total.
+    per_stream: Vec<u64>,
+    retrans: Option<u64>,
+}
+
+impl OurTcp {
+    fn sample(&mut self, tcp: &[(bool, std::os::fd::OwnedFd)]) {
+        use std::os::fd::AsFd;
+        let infos: Vec<(bool, TcpInfo)> = tcp
+            .iter()
+            .filter_map(|(sends, fd)| tcpinfo::read(fd.as_fd()).map(|i| (*sends, i)))
+            .collect();
+        let rtts: Vec<Duration> = infos
+            .iter()
+            .map(|(_, i)| i.rtt)
+            .filter(|r| !r.is_zero())
+            .collect();
+        if !rtts.is_empty() {
+            let mean = rtts.iter().sum::<Duration>() / rtts.len() as u32;
+            self.rtts.push(mean);
+            self.last_rtt = Some(mean);
+        }
+        let sending: Vec<u64> = infos
+            .iter()
+            .filter(|(sends, _)| *sends)
+            .map(|(_, i)| u64::from(i.total_retrans))
+            .collect();
+        if !sending.is_empty() {
+            self.retrans = Some(sending.iter().sum());
+            self.per_stream = sending;
+        }
+    }
+
+    fn mean_rtt(&self) -> Option<Duration> {
+        (!self.rtts.is_empty()).then(|| self.rtts.iter().sum::<Duration>() / self.rtts.len() as u32)
+    }
 }
 
 /// After TEST_END: our results for theirs, then DISPLAY_RESULTS and done.
@@ -268,6 +326,7 @@ async fn exchange_results<R, W>(
     wr: &mut W,
     streams: &[Stream],
     elapsed: Duration,
+    tcp: &OurTcp,
 ) -> anyhow::Result<Value>
 where
     R: AsyncRead + Unpin,
@@ -275,18 +334,26 @@ where
 {
     expect_state(rd, EXCHANGE_RESULTS, "end the test").await?;
     let sends = streams.iter().any(|s| s.sends);
+    // Our sending streams' retransmits, in order, when TCP_INFO gave them.
+    let mut retrans = tcp.per_stream.iter();
     let ours = json!({
         "cpu_util_total": 0.0,
         "cpu_util_user": 0.0,
         "cpu_util_system": 0.0,
-        // Not measured here (or not a sender at all).
-        "sender_has_retransmits": if sends { 0 } else { -1 },
+        // 1: counted (TCP_INFO), 0: a sender that cannot count, -1: not a
+        // sender at all.
+        "sender_has_retransmits": match (sends, tcp.retrans) {
+            (false, _) => -1,
+            (true, Some(_)) => 1,
+            (true, None) => 0,
+        },
         "streams": streams.iter().map(|s| {
             let u = s.udp.lock().map(|u| u.clone()).unwrap_or_default();
+            let r = if s.sends { retrans.next().copied().unwrap_or(0) } else { 0 };
             json!({
                 "id": s.id,
                 "bytes": s.bytes.load(Ordering::Relaxed),
-                "retransmits": 0,
+                "retransmits": r,
                 "jitter": u.jitter,
                 "errors": u.lost,
                 "omitted_errors": 0,
@@ -323,6 +390,7 @@ fn summarise(
     server: Option<&Value>,
     elapsed: Duration,
     rtt: Duration,
+    our_retrans: Option<u64>,
 ) -> Summary {
     let mut theirs: HashMap<u64, Theirs> = HashMap::new();
     let mut server_retransmits = false;
@@ -370,13 +438,22 @@ fn summarise(
         _ => (None, None),
     };
     let receives = streams.iter().any(|s| !s.sends);
+    let sends = streams.iter().any(|s| s.sends);
+    // Retransmits of whoever sent: the server for the streams toward the
+    // phone (if it counts them), the phone's own TCP for the others.
+    let theirs_count = (receives && server_retransmits).then_some(retransmits);
+    let ours_count = our_retrans.filter(|_| sends);
+    let retransmits = match (theirs_count, ours_count) {
+        (None, None) => None,
+        (a, b) => Some(a.unwrap_or(0) + b.unwrap_or(0)),
+    };
     Summary {
         duration: elapsed,
         bytes: sent + received,
         mbps: mbps(sent + received, secs),
         send_mbps,
         recv_mbps,
-        retransmits: (!udp && receives && server_retransmits).then_some(retransmits),
+        retransmits: retransmits.filter(|_| !udp),
         rtt_ms: Some(ms(rtt)),
         udp_loss_pct: loss,
         udp_jitter_ms: jitter,

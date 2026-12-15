@@ -101,6 +101,12 @@ fn upload_download_and_both() {
                 "{s:?}"
             );
         }
+        // Retransmits of whoever sends: the phone's own TCP_INFO when it
+        // uploads (Linux, Android), the server's count when it sends.
+        let counted =
+            direction != Direction::Upload || cfg!(any(target_os = "linux", target_os = "android"));
+        assert_eq!(s.retransmits.is_some(), counted, "{direction:?}: {s:?}");
+        assert!(s.rtt_ms.is_some_and(|r| r < 100.0), "{s:?}");
     }
 }
 

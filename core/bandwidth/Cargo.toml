@@ -18,3 +18,7 @@ anyhow = "1"
 # Only the server side generates certificates, so this matters for our
 # in-process test server — pinned until xfr moves on. See README backlog.
 rcgen = "=0.14.10"
+
+# TCP_INFO on the phone's own data connections (iperf3): Linux and Android.
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+libc = "0.2"

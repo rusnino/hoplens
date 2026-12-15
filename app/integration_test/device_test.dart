@@ -98,6 +98,19 @@ void main() {
       expect(r.bytes.toInt(), greaterThan(0));
     });
 
+    test('iperf3: TCP upload, retransmits counted on Android', () async {
+      final r = await _bandwidth(
+        kind: BwServer.iperf3,
+        port: 5301,
+        protocol: BwProtocol.tcp,
+        direction: BwDirection.upload,
+      );
+      expect(r.mbps, greaterThan(1));
+      // The phone's own TCP_INFO; iOS has no public equivalent.
+      expect(r.retransmits != null, Platform.isAndroid);
+      expect(r.rttMs, isNotNull);
+    });
+
     test('iperf3: UDP upload at a fixed rate', () async {
       final r = await _bandwidth(
         kind: BwServer.iperf3,

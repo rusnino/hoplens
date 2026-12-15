@@ -91,7 +91,8 @@ network.
 | PSK | optional, for xfr servers started with `--psk` |
 
 Live: throughput per interval. Result: average (per direction for Both),
-bytes, duration, and TCP RTT / retransmits or UDP loss / jitter.
+bytes, duration, and TCP RTT / retransmits (measured on the phone on
+Android, below) or UDP loss / jitter.
 
 ## Saved servers
 
@@ -106,6 +107,24 @@ The **pre-shared key is not saved**: keeping a secret belongs in the iOS
 Keychain / Android Keystore, which uses the platform's encryption and has
 to be weighed against the export-compliance declarations
 (docs/store/encryption.md) — backlog.
+
+## TCP RTT and retransmits (iperf3)
+
+On Android (and Linux) the iperf3 client reads the phone's own `TCP_INFO`
+of every data connection once a second (`core/bandwidth/src/tcpinfo.rs`,
+since v0.38): the stack's smoothed RTT (`tcpi_rtt`) and the segments it
+retransmitted (`tcpi_total_retrans`).
+
+- **RTT**: the mean over the connections, sampled each second; the result
+  is the mean of the samples — the RTT under load, which is what queues
+  (bufferbloat) show in. Without `TCP_INFO` (iOS) it is the time to open
+  the control connection.
+- **Retransmits** count where data was sent: the phone's own for Upload,
+  the server's for Download (if it reports them), both added for Both.
+  They also go to the server in iperf3's results exchange
+  (`sender_has_retransmits: 1`), so its own output shows them.
+- The connections are read through a duplicate of their socket, so one a
+  task has dropped is never confused with a newer socket.
 
 ## How it runs
 
@@ -147,10 +166,10 @@ needed for any of these.
   through `NWBrowser` with `NSBonjourServices`. On Android, apps need a
   `WifiManager.MulticastLock`. Both need platform code, so servers are
   entered by hand for now.
-- **iperf3, TCP**: RTT is the time to open the connection, not measured
-  during the test; retransmits are shown only for Download and Both, as the
-  server reports them (Linux servers do). Upload has none: the phone's own
-  TCP counters are not read.
+- **iperf3, TCP on iOS**: RTT is the time to open the connection, and
+  retransmits are shown only for Download and Both, as the server reports
+  them (Linux servers do): iOS has no public `TCP_INFO`. Android reads it,
+  below.
 - **Public servers**: the list is as fresh as the app; a server that went
   away since then fails with "did not answer". The nearest by ping is not
   always the fastest for throughput.

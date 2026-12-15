@@ -8,6 +8,7 @@
 //! and can be stopped from another thread with [`BandwidthTest::cancel`].
 
 mod iperf3;
+mod tcpinfo;
 
 use std::sync::Arc;
 use std::time::Duration;
