@@ -35,6 +35,7 @@ import 'package:hoplens/share/share_report.dart';
 import 'package:hoplens/ui/adaptive.dart' show AdaptiveSection;
 import 'package:hoplens/ui/links.dart';
 import 'package:hoplens/ui/live.dart';
+import 'package:hoplens/ui/notify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -129,6 +130,59 @@ Future<void> goBack(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// The notifications channel answered as the platform would, with
+/// [permission]; every call recorded.
+class FakeNotices {
+  FakeNotices(WidgetTester tester, {this.permission = 'allowed'}) {
+    _tester = tester;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      MeasurementNotices.channel,
+      (call) async {
+        calls.add(call);
+        return switch (call.method) {
+          'permission' => permission,
+          'request' => granted,
+          _ => null,
+        };
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        MeasurementNotices.channel,
+        null,
+      ),
+    );
+  }
+
+  late final WidgetTester _tester;
+  String permission;
+  bool granted = true;
+  final calls = <MethodCall>[];
+
+  List<Map<Object?, Object?>> get posted => [
+    for (final c in calls)
+      if (c.method == 'post') c.arguments as Map<Object?, Object?>,
+  ];
+
+  List<bool> get measuring => [
+    for (final c in calls)
+      if (c.method == 'measuring') c.arguments as bool,
+  ];
+
+  bool called(String method) => calls.any((c) => c.method == method);
+
+  /// The user taps the notification posted with [id].
+  Future<void> tap(int id) async {
+    await _tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      MeasurementNotices.channel.name,
+      MeasurementNotices.channel.codec.encodeMethodCall(
+        MethodCall('tapped', id),
+      ),
+      (_) {},
+    );
+  }
+}
+
 /// Share → [format] ("Text", "Image", "JSON file").
 Future<void> shareAs(WidgetTester tester, String format) async {
   await tapAction(tester, 'Share');
@@ -220,7 +274,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.42.0'), findsOneWidget);
+    expect(find.text('Version 0.43.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -250,6 +304,34 @@ void main() {
     final ring = crates.singleWhere((c) => c.name == 'ring');
     expect({for (final l in ring.licenses) l.id}, {'Apache-2.0', 'ISC'});
   });
+
+  testWidgets('about: notifications when a measurement ends', (tester) async {
+    final notices = FakeNotices(tester, permission: 'undetermined');
+    await pumpApp(tester, FakeNetEngine());
+    await tapAction(tester, 'About HopLens');
+    await tester.pumpAndSettle();
+    expect(find.text('Off · tap to allow'), findsOneWidget);
+    await tester.tap(find.text('When a measurement ends'));
+    await tester.pumpAndSettle();
+    expect(notices.called('request'), isTrue);
+
+    // Declined: the system settings are where to change it.
+    notices.permission = 'denied';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Off · turn on in Settings'), findsOneWidget);
+    await tester.tap(find.text('When a measurement ends'));
+    await tester.pumpAndSettle();
+    expect(notices.called('openSettings'), isTrue);
+
+    // Turned on there.
+    notices.permission = 'allowed';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Notify · change in Settings'), findsOneWidget);
+  }, variant: both);
 
   testWidgets('about: open-source licenses of the Rust crates', (tester) async {
     LicenseRegistry.reset();
@@ -1344,7 +1426,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.42.0 · Ping · example.com'),
+      startsWith('HopLens 0.43.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1669,7 +1751,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.42.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.43.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1787,7 +1869,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.42.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.43.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2546,7 +2628,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.42.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.43.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
@@ -3198,16 +3280,18 @@ void main() {
 
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Done · ↓'), findsOneWidget);
+      // The line, and the notice that it ended.
+      expect(find.textContaining('Done · ↓'), findsNWidgets(2));
       expect(HistoryStore.instance.entries.single.tool, 'bandwidth');
 
       // Its result is still there; leaving it now ends it.
-      await tester.tap(find.text('xfr · 192.168.1.10'));
+      await tester.tap(find.text('xfr · 192.168.1.10').first); // the line
       await tester.pumpAndSettle();
       expect(find.text('Average'), findsOneWidget);
       await goBack(tester);
       expect(find.text('xfr · 192.168.1.10'), findsNothing);
       expect(LiveMeasurements.instance.away, isEmpty);
+      await tester.pump(const Duration(seconds: 7)); // the notice's timer
     }, variant: both);
 
     testWidgets('a ping that is not running closes as before', (tester) async {
@@ -3223,6 +3307,116 @@ void main() {
       expect(LiveMeasurements.instance.away, isEmpty);
       await overview(tester);
       expect(find.textContaining('Ping · '), findsNothing);
+    }, variant: both);
+
+    /// A 5-second xfr test, left with Back after its first second.
+    Future<void> leaveBandwidth(WidgetTester tester) async {
+      await openTool(tester, 'Bandwidth');
+      await tester.enterText(field.first, '192.168.1.10');
+      await tester.tap(find.text('5 s'));
+      await tester.tap(find.text('Start test'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await goBack(tester);
+    }
+
+    void lifecycle(WidgetTester tester, List<AppLifecycleState> states) {
+      for (final s in states) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+    }
+
+    testWidgets('its end shows a notice that opens it', (tester) async {
+      final notices = FakeNotices(tester);
+      await leaveBandwidth(tester);
+      expect(notices.measuring, [true]);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle(); // the notice slides in
+      // In the app: a notice, not a notification.
+      expect(find.textContaining('Done · ↓'), findsOneWidget);
+      expect(notices.posted, isEmpty);
+      expect(notices.measuring, [true, false]);
+
+      // Open: Overview, then the test's own screen with its result.
+      if (apple) {
+        await tester.tap(find.textContaining('Done · ↓'));
+      } else {
+        await tester.tap(find.text('Open'));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Average'), findsOneWidget);
+      await goBack(tester);
+      expect(find.text('Host, IP address or AS number'), findsOneWidget);
+      expect(find.text('xfr · 192.168.1.10'), findsNothing);
+      await tester.pump(const Duration(seconds: 7)); // the notice's timer
+    }, variant: both);
+
+    testWidgets('in the background: a notification; a tap opens it', (
+      tester,
+    ) async {
+      final notices = FakeNotices(tester);
+      await leaveBandwidth(tester);
+      lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]);
+      await tester.pump(const Duration(seconds: 5));
+
+      final posted = notices.posted.single;
+      expect(posted['title'], 'xfr · 192.168.1.10');
+      expect(posted['body'], startsWith('↓ 856'));
+      expect(notices.measuring, [true, false]);
+
+      lifecycle(tester, [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+      await tester.pump();
+      expect(find.textContaining('Done · ↓'), findsNothing); // no notice too
+      await notices.tap(posted['id']! as int);
+      await tester.pumpAndSettle();
+      expect(find.text('Average'), findsOneWidget);
+    }, variant: both);
+
+    testWidgets('the first Back from a measurement offers notifications', (
+      tester,
+    ) async {
+      final notices = FakeNotices(tester, permission: 'undetermined');
+      Future<void> leave() async {
+        await goBack(tester);
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+      }
+
+      await openTool(tester, 'Path monitor');
+      await tester.enterText(field, 'example.com');
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await leave();
+      expect(find.text('Tell you when it ends?'), findsOneWidget);
+      await tester.tap(find.text('Allow'));
+      await tester.pumpAndSettle();
+      expect(notices.called('request'), isTrue);
+
+      // Asked once: not on the next Back.
+      notices.calls.clear();
+      await tester.tap(find.text('Overview'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Path monitor · example.com'));
+      await tester.pumpAndSettle();
+      await leave();
+      expect(find.text('Tell you when it ends?'), findsNothing);
+      expect(notices.called('request'), isFalse);
+
+      await tester.tap(find.text('Stop'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      // Stopped by the user: no notice.
+      expect(find.textContaining(RegExp(r'Done · Round')), findsOneWidget);
     }, variant: both);
 
     testWidgets('the target screen keeps the tool that runs', (tester) async {

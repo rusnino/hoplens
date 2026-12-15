@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The active network's DNS servers, for lookups (no runtime prompt). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Android 13+: a notification when a measurement ends while the app is
+         in the background (lib/ui/notify.dart); asked once, after an
+         explanation, and optional. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:label="HopLens"
         android:name="${applicationName}"

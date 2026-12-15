@@ -17,6 +17,7 @@ import 'package:hoplens/net/net_engine.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ui/keep_awake.dart';
+import 'package:hoplens/ui/notify.dart';
 import 'package:hoplens/src/rust/frb_generated.dart';
 import 'package:hoplens/target/target_screen.dart';
 import 'package:integration_test/integration_test.dart';
@@ -374,6 +375,21 @@ void main() {
     expect(await KeepAwake.isOn(), isTrue);
     KeepAwake.release();
     expect(await KeepAwake.isOn(), isFalse);
+  });
+
+  test('notifications: the platform answers; posting never fails', () async {
+    // Not asked here (that would show the system's prompt): whatever the
+    // answer, the native side is there and posting is safe without it.
+    final permission = await MeasurementNotices.permission();
+    debugPrint('notification permission: $permission');
+    expect(permission, isNotNull);
+    await MeasurementNotices.measuring(true);
+    await MeasurementNotices.post(
+      id: 1,
+      title: 'Traceroute · 127.0.0.1',
+      body: '127.0.0.1 reached in 1 hop',
+    );
+    await MeasurementNotices.measuring(false);
   });
 
   testWidgets('a report renders as a PNG on the device', (tester) async {

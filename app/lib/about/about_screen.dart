@@ -5,6 +5,7 @@ import '../net/net_engine.dart';
 import '../ui/adaptive.dart';
 import '../ui/links.dart';
 import 'licenses_screen.dart';
+import 'notifications_tile.dart';
 
 /// Version, privacy policy, source code and support.
 class AboutScreen extends StatelessWidget {
@@ -50,6 +51,7 @@ class AboutScreen extends StatelessWidget {
             ],
           ),
         ),
+        const NotificationsSection(),
         AdaptiveSection(
           footer:
               'HopLens collects no personal data: probes go only to the '

@@ -1,5 +1,6 @@
 package io.github.rusnino.hoplens
 
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -7,8 +8,16 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var notices: MeasurementNotices? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Notifications when a measurement ends in the background
+        // (lib/ui/notify.dart).
+        notices = MeasurementNotices(
+            this,
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/notify"),
+        )
         // Keeps the screen on while Ping, Path monitor or Bandwidth run
         // (lib/ui/keep_awake.dart): a window flag, no permission needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/screen")
@@ -48,5 +57,20 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // A tapped notification brings the running app back (singleTop).
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        notices?.opened(intent)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        notices?.permissionResult(requestCode, grantResults)
     }
 }

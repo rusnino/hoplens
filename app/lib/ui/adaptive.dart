@@ -8,6 +8,7 @@
 // See docs/ux/ux-review.md §6.
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -1104,6 +1105,160 @@ void showNotice(BuildContext context, String text, {bool error = false}) {
   Future<void>.delayed(const Duration(milliseconds: 1400), () {
     if (entry.mounted) entry.remove();
   });
+}
+
+/// Something that happened elsewhere, with a way to go there (a
+/// measurement left with Back has ended): a snackbar with an action on
+/// Android, a banner from the top on iOS, as iOS shows notifications, that
+/// opens it when tapped and goes away when swiped up. Read out by screen
+/// readers.
+void showBanner(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String action,
+  required VoidCallback onOpen,
+}) {
+  if (!isApple(context)) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('$title\n$body'),
+          duration: const Duration(seconds: 6),
+          persist: false,
+          action: SnackBarAction(label: action, onPressed: onOpen),
+        ),
+      );
+    return;
+  }
+  HapticFeedback.successNotification();
+  final overlay = Overlay.of(context);
+  late final OverlayEntry entry;
+  // Inserted is enough: a busy frame may not have built it yet.
+  var open = true;
+  void close() {
+    if (!open) return;
+    open = false;
+    entry.remove();
+  }
+
+  entry = OverlayEntry(
+    builder: (_) => _Banner(
+      title: title,
+      body: body,
+      onTap: () {
+        close();
+        onOpen();
+      },
+      onDismiss: close,
+    ),
+  );
+  overlay.insert(entry);
+  SemanticsService.sendAnnouncement(
+    View.of(context),
+    '$title. $body',
+    Directionality.of(context),
+  );
+  Future<void>.delayed(const Duration(seconds: 5), close);
+}
+
+class _Banner extends StatelessWidget {
+  const _Banner({
+    required this.title,
+    required this.body,
+    required this.onTap,
+    required this.onDismiss,
+  });
+
+  final String title;
+  final String body;
+  final VoidCallback onTap;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = CupertinoColors.label.resolveFrom(context);
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        bottom: false,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: -1, end: 0),
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          builder: (_, dy, child) =>
+              FractionalTranslation(translation: Offset(0, dy), child: child),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+            child: Semantics(
+              button: true,
+              label: '$title. $body',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: onTap,
+                onVerticalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < 0) onDismiss();
+                },
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  decoration: BoxDecoration(
+                    color: CupertinoColors.secondarySystemGroupedBackground
+                        .resolveFrom(context)
+                        .withValues(alpha: 0.97),
+                    borderRadius: BorderRadius.circular(18),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 16,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: DefaultTextStyle(
+                    style: TextStyle(
+                      fontFamily: 'CupertinoSystemText',
+                      fontSize: 15,
+                      color: label,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          CupertinoIcons.check_mark_circled_solid,
+                          size: 24,
+                          color: CupertinoColors.systemGreen.resolveFrom(
+                            context,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(body),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Copies [text] and confirms it the platform way.

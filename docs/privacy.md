@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 15 December 2026 (updated for v0.40)_
+_Effective: 15 December 2026 (updated for v0.43)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -36,9 +36,10 @@ In its own settings on your phone, HopLens also stores:
 - the Bandwidth servers you saved with ☆: their kind and address, never a
   pre-shared key;
 - whether Path monitor draws its graphs on one scale or one per hop;
-- that you accepted the notice shown before the first scan, and on iOS that
-  it has already explained the Local Network permission (below), so neither
-  is repeated.
+- that you accepted the notice shown before the first scan, that it has
+  asked once whether to notify you when a measurement ends, and on iOS that
+  it has already explained the Local Network permission (below), so none of
+  these is repeated.
 
 None of this leaves your phone through HopLens. Android's backup excludes
 the app's data. On iOS the History folder is excluded from iCloud and
@@ -90,6 +91,21 @@ and network.
   Security › Local Network.
 - iOS: **Add to Photos** — asked only if you share a result image and
   choose Save Image; HopLens cannot read your photos.
+- **Notifications** (Android 13+: `POST_NOTIFICATIONS`; iOS) — optional.
+  HopLens asks the first time you leave a running measurement with Back,
+  after explaining why. If you allow it, a notification appears when a
+  measurement ends while the app is in the background, with what the
+  measurement's line shows: the tool, the host you entered and the result
+  (for example "Traceroute · example.com — 93.184.215.14 reached in 7
+  hops"). It is made on your phone: HopLens has no server and uses no push
+  service (no Firebase Cloud Messaging, no Apple Push Notification service),
+  so nothing about it leaves the phone. As with any notification, its text
+  may show on the lock screen, depending on your phone's settings. Change it
+  in About › When a measurement ends or the system settings; on Android 12
+  and older notifications are allowed unless you turn them off there.
+- iOS: while a measurement runs and you switch to another app, HopLens asks
+  iOS for the short time it gives an app to finish what you started (about
+  30 seconds), so the measurement can end in the background.
 - Ping, Path monitor and bandwidth tests keep the screen from turning off
   while they run (no permission needed), so the phone does not pause them.
 

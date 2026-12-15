@@ -37,6 +37,9 @@ class _HomeShellState extends State<HomeShell> {
   late int _tab = widget.initialTab;
   late final _iosTabs = CupertinoTabController(initialIndex: widget.initialTab);
 
+  /// iOS: the Overview tab's own navigation stack.
+  final _overview = GlobalKey<NavigatorState>();
+
   @override
   void dispose() {
     _iosTabs.dispose();
@@ -55,9 +58,20 @@ class _HomeShellState extends State<HomeShell> {
     children: [
       _tabs(context),
       // Measurements left with Back keep running here, off screen.
-      const Positioned.fill(child: LiveHost()),
+      Positioned.fill(child: LiveHost(showOverview: _showOverview)),
     ],
   );
+
+  /// Overview, where measurements left with Back are listed, and the
+  /// navigator to reopen one in.
+  NavigatorState? _showOverview() {
+    if (isApple(context)) {
+      _iosTabs.index = 0;
+      return _overview.currentState;
+    }
+    if (_tab != 0) setState(() => _tab = 0);
+    return Navigator.of(context);
+  }
 
   Widget _tabs(BuildContext context) {
     if (isApple(context)) {
@@ -84,6 +98,7 @@ class _HomeShellState extends State<HomeShell> {
         // Each tab keeps its own navigation stack, as iOS apps do.
         // The root titles label the Back button of pages pushed above them.
         tabBuilder: (_, i) => CupertinoTabView(
+          navigatorKey: i == 0 ? _overview : null,
           defaultTitle: const ['HopLens', 'History', 'Tools'][i],
           builder: (_) => _page(i),
         ),

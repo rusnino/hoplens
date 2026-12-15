@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'adaptive.dart';
+import 'notify.dart';
 
 /// Measurements that keep running after their screen is left with Back
 /// (docs/running.md).
@@ -16,6 +18,10 @@ import 'adaptive.dart';
 /// [LiveHost] that keeps it alive off screen (a `GlobalKey` reparents it,
 /// so nothing restarts). [LiveStrip], at the top of Overview, lists what
 /// runs there; a tap moves the subtree back into a new page.
+///
+/// When a measurement ends by itself (not stopped from the strip), the host
+/// says so: a banner if it was left with Back and the app is on screen, a
+/// local notification if the app is in the background ([MeasurementNotices]).
 class LiveMeasurements extends ChangeNotifier {
   LiveMeasurements._();
 
@@ -23,6 +29,21 @@ class LiveMeasurements extends ChangeNotifier {
 
   final List<LivePageController> _away = [];
   int _hosts = 0;
+
+  /// Every tool screen that exists, on a page or left.
+  final Set<LiveTool> _all = {};
+  bool _anyRunning = false;
+
+  /// Stopped from the strip: ending is no news.
+  final Set<LiveTool> _quiet = {};
+
+  /// Notifications posted, by id, for a tap to find their tool.
+  final Map<int, LiveTool> _posted = {};
+  int _nextId = 1;
+
+  /// Set by the host.
+  void Function(LiveTool tool)? _onEnded;
+  void Function()? _onLeft;
 
   /// Pages left while measuring, oldest first.
   List<LivePageController> get away => List.unmodifiable(_away);
@@ -37,6 +58,46 @@ class LiveMeasurements extends ChangeNotifier {
   /// measurement as it used to.
   bool get canKeep => _hosts > 0;
 
+  /// Whether any measurement runs, left or on screen.
+  bool get anyRunning => _anyRunning;
+
+  /// A tool started or ended (seen in its `setState`).
+  void _runningChanged(LiveTool tool, bool running) {
+    if (!running && !_quiet.remove(tool)) _onEnded?.call(tool);
+    _updateAny();
+    notifyListeners();
+  }
+
+  void _updateAny() {
+    final any = _all.any((t) => t.liveRunning);
+    if (any == _anyRunning) return;
+    _anyRunning = any;
+    unawaited(MeasurementNotices.measuring(any));
+  }
+
+  /// Stop from the strip: the user ended it, so nothing tells them.
+  void stop(LiveTool tool) {
+    _quiet.add(tool);
+    tool.liveStop();
+    notifyListeners();
+  }
+
+  int _post(LiveTool tool) {
+    final id = _nextId++;
+    _posted[id] = tool;
+    return id;
+  }
+
+  void _forget(LiveTool tool) {
+    _all.remove(tool);
+    _quiet.remove(tool);
+    _posted.removeWhere((_, t) => t == tool);
+    _updateAny();
+  }
+
+  LivePageController? _pageOf(LiveTool tool) =>
+      _away.where((p) => p.watched.contains(tool)).firstOrNull;
+
   void _detach(LivePageController page) {
     page.watched
       ..clear()
@@ -49,6 +110,7 @@ class LiveMeasurements extends ChangeNotifier {
       _away.remove(done);
     }
     notifyListeners();
+    _onLeft?.call();
   }
 
   void _attach(LivePageController page) {
@@ -73,6 +135,10 @@ class LiveMeasurements extends ChangeNotifier {
   @visibleForTesting
   void reset() {
     _away.clear();
+    _all.clear();
+    _quiet.clear();
+    _posted.clear();
+    _anyRunning = false;
     notifyListeners();
   }
 }
@@ -81,6 +147,7 @@ class LiveMeasurements extends ChangeNotifier {
 /// and how far it got; and how to stop it.
 mixin LiveTool<T extends StatefulWidget> on State<T> {
   LivePageController? _page;
+  bool _wasRunning = false;
 
   bool get liveRunning;
 
@@ -94,9 +161,21 @@ mixin LiveTool<T extends StatefulWidget> on State<T> {
   /// the screen's own Stop is pressed.
   void liveStop();
 
+  /// Every change a screen shows goes through here, so starting and ending
+  /// are seen without the screens saying so.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    final running = liveRunning;
+    if (running == _wasRunning) return;
+    _wasRunning = running;
+    LiveMeasurements.instance._runningChanged(this, running);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    LiveMeasurements.instance._all.add(this);
     final page = _LiveScope.maybeOf(context);
     if (page != _page) {
       _page?._tools.remove(this);
@@ -107,6 +186,7 @@ mixin LiveTool<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     final page = _page?.._tools.remove(this);
+    LiveMeasurements.instance._forget(this);
     super.dispose();
     if (page != null && page.watched.contains(this)) {
       // Not while the tree is being torn down.
@@ -216,21 +296,34 @@ class _Leaving extends StatelessWidget {
 /// Keeps the pages left while measuring alive, off screen. One sits in the
 /// app's shell, under its tabs.
 class LiveHost extends StatefulWidget {
-  const LiveHost({super.key});
+  const LiveHost({super.key, required this.showOverview});
+
+  /// Switches to the Overview tab and returns the navigator a page left
+  /// with Back reopens in (a banner's Open, a tapped notification).
+  final NavigatorState? Function() showOverview;
 
   @override
   State<LiveHost> createState() => _LiveHostState();
 }
 
+/// Whether HopLens has offered notifications once (on the first Back from a
+/// running measurement).
+const _offeredKey = 'notificationsOffered';
+
 class _LiveHostState extends State<LiveHost> {
   final _live = LiveMeasurements.instance;
   Timer? _tick;
+  bool _offering = false;
 
   @override
   void initState() {
     super.initState();
     _live._hosts++;
     _live.addListener(_changed);
+    _live._onEnded = _ended;
+    _live._onLeft = _offer;
+    MeasurementNotices.onTap = _tapped;
+    MeasurementNotices.listen();
     _retick();
   }
 
@@ -238,8 +331,71 @@ class _LiveHostState extends State<LiveHost> {
   void dispose() {
     _live._hosts--;
     _live.removeListener(_changed);
+    if (_live._onEnded == _ended) _live._onEnded = null;
+    if (_live._onLeft == _offer) _live._onLeft = null;
+    if (MeasurementNotices.onTap == _tapped) MeasurementNotices.onTap = null;
     _tick?.cancel();
     super.dispose();
+  }
+
+  /// A measurement ended by itself: a notification if the app is in the
+  /// background (whatever screen it was on), a banner if it was left with
+  /// Back and the app is on screen.
+  void _ended(LiveTool tool) {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused) {
+      unawaited(
+        MeasurementNotices.post(
+          id: _live._post(tool),
+          title: tool.liveLabel,
+          body: tool.liveStatus,
+        ),
+      );
+      return;
+    }
+    final page = _live._pageOf(tool);
+    if (page == null || !mounted) return;
+    showBanner(
+      context,
+      title: tool.liveLabel,
+      body: 'Done · ${tool.liveStatus}',
+      action: 'Open',
+      onOpen: () => _open(page),
+    );
+  }
+
+  void _tapped(int id) {
+    final tool = _live._posted.remove(id);
+    final page = tool == null ? null : _live._pageOf(tool);
+    if (page != null && mounted) _open(page);
+  }
+
+  void _open(LivePageController page) {
+    if (!_live._away.contains(page)) return;
+    final navigator = widget.showOverview();
+    if (navigator != null) _reopen(navigator, page, apple: isApple(context));
+  }
+
+  /// After the first Back from a running measurement: may HopLens tell
+  /// when one ends in the background? Asked once, before the system asks.
+  Future<void> _offer() async {
+    if (_offering) return;
+    _offering = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_offeredKey) ?? false) return;
+      final permission = await MeasurementNotices.permission();
+      if (permission != NotifyPermission.undetermined) return;
+      // The page slides away first.
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      if (!mounted) return;
+      await prefs.setBool(_offeredKey, true);
+      if (!mounted) return;
+      if (await _askToNotify(context)) await MeasurementNotices.request();
+    } finally {
+      _offering = false;
+    }
   }
 
   /// While something left runs, the strip and badge move every second;
@@ -316,20 +472,9 @@ class _LiveStripState extends State<LiveStrip> {
   }
 
   void _open(LiveTool tool) {
-    final page = _live.away.where((p) => p.watched.contains(tool)).firstOrNull;
+    final page = _live._pageOf(tool);
     if (page == null) return;
-    final apple = isApple(context);
-    // The host lets go of the page in the frame the new route first
-    // builds it: the subtree moves, nothing restarts.
-    _live._attach(page);
-    Navigator.of(context).push(
-      apple
-          ? CupertinoPageRoute<void>(
-              title: page.title,
-              builder: (_) => LivePage.reopen(page),
-            )
-          : MaterialPageRoute<void>(builder: (_) => LivePage.reopen(page)),
-    );
+    _reopen(Navigator.of(context), page, apple: isApple(context));
   }
 
   @override
@@ -352,10 +497,7 @@ class _LiveStripState extends State<LiveStrip> {
             trailing: t.liveRunning
                 ? AdaptiveTextButton(
                     label: 'Stop',
-                    onPressed: () {
-                      t.liveStop();
-                      _live.changed();
-                    },
+                    onPressed: () => _live.stop(t),
                   )
                 : AdaptiveAction(
                     label: 'Clear ${t.liveLabel}',
@@ -368,4 +510,72 @@ class _LiveStripState extends State<LiveStrip> {
       ],
     );
   }
+}
+
+/// Shows a page left with Back again in [navigator]. The host lets go of it
+/// in the frame the new route first builds it: the subtree moves, nothing
+/// restarts.
+void _reopen(
+  NavigatorState navigator,
+  LivePageController page, {
+  required bool apple,
+}) {
+  LiveMeasurements.instance._attach(page);
+  navigator.push(
+    apple
+        ? CupertinoPageRoute<void>(
+            title: page.title,
+            builder: (_) => LivePage.reopen(page),
+          )
+        : MaterialPageRoute<void>(builder: (_) => LivePage.reopen(page)),
+  );
+}
+
+/// "Tell you when it ends?" — true for Allow.
+Future<bool> _askToNotify(BuildContext context) async {
+  const title = 'Tell you when it ends?';
+  const body =
+      'If HopLens is in the background when a measurement you started ends, '
+      'a notification can show its result. It is made on this phone; '
+      'nothing is sent anywhere.';
+  final bool? yes;
+  if (isApple(context)) {
+    yes = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: const Text(title),
+        content: const Text(body),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not now'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+  } else {
+    yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(title),
+        content: const Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not now'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Allow'),
+          ),
+        ],
+      ),
+    );
+  }
+  return yes ?? false;
 }

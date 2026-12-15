@@ -18,7 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
 import 'widget_test.dart'
-    show both, field, goBack, openTool, pumpApp, scrollToolsTo;
+    show FakeNotices, both, field, goBack, openTool, pumpApp, scrollToolsTo;
 
 const _tools = [
   'Ping',
@@ -168,6 +168,8 @@ Future<void> _leaveTwo(WidgetTester tester) async {
   await tester.pump(const Duration(seconds: 2));
   await goBack(tester);
   await tester.pump(const Duration(seconds: 10)); // the 10-s test ends
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 7)); // its notice goes
   await tester.tap(find.text('Overview'));
   await tester.pumpAndSettle();
   expect(find.textContaining('Done · '), findsOneWidget);
@@ -181,6 +183,7 @@ Future<void> _stopLeft(WidgetTester tester) async {
   await tester.tap(find.text('Stop'));
   await tester.pump(const Duration(seconds: 2));
   await tester.pumpAndSettle();
+  await tester.pump(const Duration(seconds: 7)); // a notice goes
 }
 
 /// Two traceroutes to compare: the path changed at hop 3, a hop went silent.
@@ -304,6 +307,29 @@ void main() {
       await tester.tap(find.text('Club router'));
       await tester.pumpAndSettle();
       expect(find.text('Name this favourite'), findsOneWidget);
+    }, variant: both);
+
+    testWidgets('A measurement left with Back: the offer and the notice', (
+      tester,
+    ) async {
+      FakeNotices(tester, permission: 'undetermined');
+      await openTool(tester, 'Bandwidth');
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await tester.enterText(field.first, '192.168.1.10');
+      await tester.ensureVisible(find.text('Start test'));
+      await tester.tap(find.text('Start test'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await goBack(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(find.text('Tell you when it ends?'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 7)); // the notice goes
     }, variant: both);
 
     testWidgets('Overview › measurements left with Back', (tester) async {
@@ -457,6 +483,7 @@ void main() {
 
   testWidgets('History, a saved result and About', (tester) async {
     final semantics = tester.ensureSemantics();
+    FakeNotices(tester, permission: 'denied'); // About › Notifications
     await openTool(tester, 'Ping');
     await _run(tester, 'Ping'); // Stop saves it to History
     await tester.binding.handlePopRoute();
@@ -474,7 +501,37 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('action:About HopLens')));
     await tester.pumpAndSettle();
+    expect(find.text('When a measurement ends'), findsOneWidget);
     await _checkGuidelines(tester);
+    semantics.dispose();
+  }, variant: both);
+
+  testWidgets('A measurement left with Back: the offer and the notice', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    FakeNotices(tester, permission: 'undetermined');
+    await openTool(tester, 'Bandwidth');
+    await tester.enterText(field.first, '192.168.1.10');
+    await tester.tap(find.text('Start test'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await goBack(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Tell you when it ends?'), findsOneWidget);
+    await _checkGuidelines(tester);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(RegExp(r'^xfr · 192\.168\.1\.10')),
+      findsWidgets,
+    );
+    await _checkGuidelines(tester);
+    await tester.pump(const Duration(seconds: 7)); // the notice goes
     semantics.dispose();
   }, variant: both);
 

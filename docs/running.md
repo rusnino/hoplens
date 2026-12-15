@@ -33,8 +33,9 @@ measurements can keep running while the user looks elsewhere.
   its screen is closed.
 - At most six screens are kept; past that, the oldest one whose measurement
   ended goes first.
-- In the background, iOS suspends the app within seconds and Android
-  without a foreground service soon after; the monitor marks the time away
+- In the background, iOS suspends the app within seconds (with about 30
+  seconds' grace while a measurement runs, since v0.43) and Android without
+  a foreground service soon after; the monitor marks the time away
   in its graphs when the app returns. Ping, Monitor and bandwidth tests keep
   the screen on while they run, also when they were left with Back.
 - Measurements share the network: a bandwidth test raises the monitor's
@@ -58,22 +59,42 @@ screenshot tests) have no host and close on Back as before.
 The sessions stay in the screens' `State` rather than in an app-level
 registry: moving the subtree keeps every tool working unchanged.
 
+### When a measurement ends (since v0.43)
+
+A measurement that ends by itself — a trace, an MTU test, a scan or a
+bandwidth test finishing, or any of them failing — says so when the user
+is not looking at it. Ending it with Stop (on its screen or its line on
+Overview) says nothing more.
+
+- **In the app**, for a measurement left with Back: a notice with its result
+  — an M3 snackbar with **Open** on Android, a banner from the top on iOS
+  that opens it when tapped (swipe up to dismiss) — and VoiceOver / TalkBack
+  read it out. Open switches to Overview and shows the measurement's screen.
+- **In the background**, for any measurement (left with Back or still on its
+  screen): a **local notification** with the tool, host and result
+  ("Traceroute · example.com — 93.184.215.14 reached in 7 hops"). A tap
+  brings HopLens back and, for one left with Back, opens it. The phone makes
+  it itself: HopLens has no server and uses no push service.
+- **Permission.** The first time a running measurement is left with Back,
+  HopLens asks "Tell you when it ends?" and, on Allow, the system asks
+  (`POST_NOTIFICATIONS` on Android 13+, `UNUserNotificationCenter` on iOS;
+  Android 12 and older allow them by default). It asks once; About ›
+  When a measurement ends shows the answer and allows it later or opens the
+  system settings.
+- **Time in the background.** iOS suspends an app within seconds of leaving
+  the screen. While a measurement runs, HopLens asks iOS for the time it
+  gives an app to finish what the user started (`beginBackgroundTask`,
+  about 30 seconds), so a trace or a 10-second bandwidth test can end — and
+  notify — after the user switches apps; a longer one waits until the app
+  returns, and then says so in the app. Android keeps the app running for a
+  while without a foreground service and may stop it later.
+
+Code: `app/lib/ui/notify.dart` (channel `hoplens/notify`),
+`LiveMeasurements` / `LiveHost` in `app/lib/ui/live.dart` (a tool's
+`setState` reports when it starts and ends), `MeasurementNotices.kt` and
+`AppDelegate.swift`.
+
 ## Planned (backlog)
-
-### When a measurement ends
-
-- In the app: a notice with the verdict ("Trace to example.com: reached in
-  7 hops, no loss"), which opens the result.
-- With the app in the background: a **local notification** (HopLens has no
-  server, so no push service is involved). It needs the notification
-  permission — `UNUserNotificationCenter` on iOS, `POST_NOTIFICATIONS` on
-  Android 13+ — asked the first time with an explanation, and a line in the
-  privacy policy.
-- iOS suspends the app soon after it leaves the screen, so there a
-  measurement can only finish in the background within that short time
-  (a trace, a 10-second bandwidth test); a longer one waits until the app
-  returns and notifies in the app. On Android, the same without a foreground
-  service.
 
 ### Android foreground service
 

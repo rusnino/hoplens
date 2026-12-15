@@ -1,6 +1,7 @@
 import Flutter
 import Network
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -8,6 +9,9 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Taps on notifications of ended measurements (lib/ui/notify.dart).
+    UNUserNotificationCenter.current().delegate = MeasurementNotices.shared
+    BackgroundWork.observe()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -51,6 +55,13 @@ import UIKit
         result(FlutterMethodNotImplemented)
       }
     }
+    // Notifications when a measurement ends in the background, and the time
+    // iOS gives an app to finish what the user started (lib/ui/notify.dart).
+    let notify = FlutterMethodChannel(
+      name: "hoplens/notify",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    MeasurementNotices.shared.attach(notify)
     // The DNS servers iOS uses now, for lookups on networks that block
     // public resolvers (lib/lookup).
     let net = FlutterMethodChannel(
@@ -233,5 +244,125 @@ final class NearbyBrowser {
     let list = Array(found.values)
     done(list, list.isEmpty ? error : nil)
     NearbyBrowser.running.removeAll { $0 === self }
+  }
+}
+
+/// Local notifications when a measurement ends while the app is in the
+/// background (lib/ui/notify.dart, docs/running.md): made on the phone, no
+/// server, no push service. Also the delegate that hears taps on them.
+final class MeasurementNotices: NSObject, UNUserNotificationCenterDelegate {
+  static let shared = MeasurementNotices()
+
+  private var channel: FlutterMethodChannel?
+
+  func attach(_ channel: FlutterMethodChannel) {
+    self.channel = channel
+    channel.setMethodCallHandler { call, result in
+      let center = UNUserNotificationCenter.current()
+      switch call.method {
+      case "permission":
+        center.getNotificationSettings { settings in
+          let answer: String
+          switch settings.authorizationStatus {
+          case .notDetermined: answer = "undetermined"
+          case .denied: answer = "denied"
+          default: answer = "allowed"
+          }
+          DispatchQueue.main.async { result(answer) }
+        }
+      case "request":
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+          DispatchQueue.main.async { result(granted) }
+        }
+      case "post":
+        let args = call.arguments as? [String: Any]
+        let id = args?["id"] as? Int ?? 0
+        let content = UNMutableNotificationContent()
+        content.title = args?["title"] as? String ?? "HopLens"
+        content.body = args?["body"] as? String ?? ""
+        content.sound = .default
+        content.userInfo = ["hoplens": id]
+        // No trigger: shown now. Without permission iOS drops it.
+        center.add(
+          UNNotificationRequest(identifier: "measurement-\(id)", content: content, trigger: nil)
+        )
+        result(nil)
+      case "measuring":
+        BackgroundWork.setMeasuring((call.arguments as? Bool) ?? false)
+        result(nil)
+      case "openSettings":
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+          UIApplication.shared.open(url)
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if let id = response.notification.request.content.userInfo["hoplens"] as? Int {
+      channel?.invokeMethod("tapped", arguments: id)
+    }
+    completionHandler()
+  }
+
+  // Back on screen before iOS showed it: the app's own banner says it.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([])
+  }
+}
+
+/// While a measurement runs, leaving the screen asks iOS for the time it
+/// gives an app to finish what the user started (about 30 seconds), so a
+/// trace or a 10-second bandwidth test can end, and say so, in the
+/// background. Ended when nothing runs, the app returns, or iOS calls time.
+enum BackgroundWork {
+  private static var measuring = false
+  private static var task: UIBackgroundTaskIdentifier = .invalid
+
+  static func observe() {
+    let center = NotificationCenter.default
+    center.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+    ) { _ in
+      if measuring { begin() }
+    }
+    center.addObserver(
+      forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+    ) { _ in
+      end()
+    }
+  }
+
+  static func setMeasuring(_ on: Bool) {
+    measuring = on
+    guard !on else { return }
+    // A moment for the notification just posted to reach iOS.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+      if !measuring { end() }
+    }
+  }
+
+  private static func begin() {
+    guard task == .invalid else { return }
+    task = UIApplication.shared.beginBackgroundTask(withName: "HopLens measurement") {
+      end()
+    }
+  }
+
+  private static func end() {
+    guard task != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(task)
+    task = .invalid
   }
 }

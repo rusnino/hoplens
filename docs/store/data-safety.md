@@ -32,6 +32,11 @@ collection — confirm this exemption still applies when filling the form.
   the active network's DNS servers for Lookup › DNS server › This network.
   Normal permission, no prompt; nothing is collected or sent to the
   developer.
+- Android: `android.permission.POST_NOTIFICATIONS` (since v0.43) — optional;
+  local notifications when a measurement ends in the background, made on the
+  phone (no push service, no server). iOS: the same through
+  `UNUserNotificationCenter`, asked with the same explanation. Nothing is
+  collected or sent to the developer.
 - iOS: Local Network (`NSLocalNetworkUsageDescription`) — prompt shown before reaching LAN addresses.
 - iOS: Add to Photos (`NSPhotoLibraryAddUsageDescription`, since v0.10) — only
   when the user shares a result image and picks Save Image; add-only access.
