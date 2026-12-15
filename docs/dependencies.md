@@ -92,7 +92,10 @@ and no stored data.
    Check its release notes and cargokit's for **Swift Package Manager**
    support: the iOS bridge waits for it ([ios-swiftpm.md](ios-swiftpm.md));
    also note whether Flutter's "do not support Swift Package Manager"
-   warning in the iOS build log has turned into an error.
+   warning in the iOS build log has turned into an error. Flutter moved its
+   default `targetSdkVersion` to 37 (`FlutterExtension.kt`)? Then the
+   Android 17 local-network permission is due
+   ([scanning.md](scanning.md), Platform notes).
 5. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
    hmac, sha2): update [store/encryption.md](store/encryption.md). A new
    algorithm or protocol may need an updated ANSSI declaration.

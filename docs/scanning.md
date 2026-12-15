@@ -133,6 +133,13 @@ starts by itself (the Ports tab waits for Scan).
   question is open fail, so the very first scan can end with "Local Network
   access is off"; scanning again after allowing works.
 - **Android 17**: apps targeting API 37 need the `ACCESS_LOCAL_NETWORK`
-  runtime permission for any traffic to the local network. HopLens targets
-  API 36, where apps with `INTERNET` keep implicit access; moving to 37
-  means declaring and requesting it (backlog).
+  runtime permission (in the Nearby devices group) for any traffic to the
+  local network: blocked UDP sends fail with `EPERM`, blocked TCP connects
+  time out. HopLens targets API 36 (Flutter 3.50's default), where apps
+  with `INTERNET` keep implicit access, and Google asks apps not to declare
+  or request the permission before they target 37
+  ([guide](https://developer.android.com/privacy-and-security/local-network-permission)).
+  So the work waits for the move to 37: declare it, ask before the first
+  local-network probe (with the explanation the iOS question already has),
+  name the `EPERM` / timeout in errors as on iOS, and add an API 37
+  emulator to the device tests (backlog).

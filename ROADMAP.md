@@ -57,9 +57,10 @@ Play review if left undone. UX items come from the
 
 **Platform guidelines and store readiness**
 
-- [ ] Android 17: declare and request `ACCESS_LOCAL_NETWORK` before moving
-      to target API 37 (until then apps with `INTERNET` keep implicit local
-      network access); every LAN probe depends on it —
+- [ ] Android 17: with the move to target API 37 (Flutter's default is 36),
+      declare and request `ACCESS_LOCAL_NETWORK`, explain `EPERM` / timeouts
+      as on iOS, add an API 37 emulator to the device tests. Not before:
+      Google asks apps targeting 36 not to declare or request it —
       [docs/scanning.md](docs/scanning.md)
 - [ ] On a real iPhone: the first LAN scan while the Local Network question
       is still open, and names via mDNS — [docs/scanning.md](docs/scanning.md)
