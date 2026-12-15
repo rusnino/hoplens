@@ -444,6 +444,25 @@ class FakeNetEngine implements NetEngine {
     );
   }
 
+  /// xfr servers announcing themselves on the fake network.
+  List<NearbyServer> nearby = const [
+    NearbyServer(name: 'nas', host: '192.168.1.10', port: 5201),
+    NearbyServer(name: 'lab-box (2)', host: '192.168.1.60', port: 5202),
+  ];
+
+  /// Service types looked for, in order.
+  final browsed = <String>[];
+
+  @override
+  Future<List<NearbyServer>> nearbyServers(
+    String type, {
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    browsed.add(type);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return nearby;
+  }
+
   /// No Wi-Fi or Ethernet subnet (mobile data only).
   bool noLan = false;
 
@@ -680,7 +699,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.39.0';
+  String get appVersion => '0.40.0';
 
   @override
   List<String> get dnsRecordTypes => const [

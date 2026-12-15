@@ -16,6 +16,7 @@ import '../ui/numbers.dart';
 import '../ui/chart_semantics.dart';
 import '../ui/adaptive.dart';
 import '../ui/keep_awake.dart';
+import 'nearby_servers.dart';
 import 'public_server_picker.dart';
 import 'saved_servers.dart';
 import 'public_servers.dart';
@@ -128,11 +129,31 @@ class _BandwidthScreenState extends State<BandwidthScreen>
     });
   }
 
-  /// Public servers (iperf3), "Save this server" and the saved ones.
+  /// An xfr server that announced itself on this network.
+  Future<void> _findNearby() async {
+    final s = await pickNearbyServer(context, engine: widget.engine);
+    if (s == null || !mounted) return;
+    setState(() {
+      _kind = BwServer.xfr;
+      _server.text = s.address;
+    });
+  }
+
+  /// Public servers (iperf3), servers nearby (xfr) and the saved ones.
   Widget _servers(BuildContext context, {required bool iperf3}) {
     final saved = SavedServers.instance;
     final apple = isApple(context);
     final tiles = [
+      if (!iperf3)
+        AdaptiveTile(
+          icon: const AdaptiveIcon(
+            Icons.wifi_find,
+            CupertinoIcons.antenna_radiowaves_left_right,
+          ),
+          title: 'Servers nearby',
+          subtitle: 'xfr servers on this network',
+          onTap: _running ? null : _findNearby,
+        ),
       if (iperf3)
         AdaptiveTile(
           icon: const AdaptiveIcon(Icons.public, CupertinoIcons.globe),

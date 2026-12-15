@@ -47,6 +47,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.37 ✅ | Traceroute over UDP on Android: Paris flows by source port to port 33434, single path and all paths; the target's Port Unreachable is its reply — [docs/probing.md](docs/probing.md) |
 | v0.38 ✅ | iperf3 on Android: TCP RTT under load and the phone's own retransmits from `TCP_INFO`, also sent to the server — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.39 ✅ | LAN scan: VPN subnets (WireGuard, NetBird, Tailscale) after the local networks, and a wider range for subnets larger than a /24 (the /22 around the device, or the whole /23) — [docs/scanning.md](docs/scanning.md) |
+| v0.40 ✅ | Bandwidth › Servers nearby: xfr servers that announce themselves over DNS-SD (`_xfr._tcp`; NWBrowser on iOS, NsdManager on Android) — [docs/bandwidth.md](docs/bandwidth.md) |
 
 ## Backlog
 
@@ -64,6 +65,9 @@ Play review if left undone. UX items come from the
       [docs/scanning.md](docs/scanning.md)
 - [ ] On a real iPhone: the first LAN scan while the Local Network question
       is still open, and names via mDNS — [docs/scanning.md](docs/scanning.md)
+- [ ] On real phones: Bandwidth › Servers nearby finds an `xfr serve` on the
+      same Wi-Fi (iOS and Android), and says so when Local Network is off —
+      [docs/bandwidth.md](docs/bandwidth.md)
 
 - [ ] Test on a real IPv6-only network with NAT64 (macOS Internet Sharing
       "Create NAT64 Network" reproduces App Review's setup) and confirm iOS
@@ -99,8 +103,6 @@ Play review if left undone. UX items come from the
 - [ ] Bandwidth: keep an xfr pre-shared key in the iOS Keychain / Android
       Keystore (needs a decision: platform encryption and the export
       declarations) — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] Bandwidth: xfr server discovery over mDNS (`NWBrowser` on iOS,
-      `MulticastLock` on Android) — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] Public iperf3 servers: refresh the list in the app between releases
       (its host would see the user's IP: update the privacy policy) —
       [docs/bandwidth.md](docs/bandwidth.md)

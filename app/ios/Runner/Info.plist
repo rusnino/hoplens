@@ -73,6 +73,10 @@
 	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>HopLens saves a result image to your photos only when you share it and choose Save Image.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_xfr._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>HopLens finds the devices on your local network and pings, traces, scans or speed-tests them, such as your router or an xfr server, only when you ask it to.</string>
 </dict>

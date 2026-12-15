@@ -94,6 +94,28 @@ Live: throughput per interval. Result: average (per direction for Both),
 bytes, duration, and TCP RTT / retransmits (measured on the phone on
 Android, below) or UDP loss / jitter.
 
+## Servers nearby (xfr)
+
+`xfr serve` announces itself over DNS-SD as `_xfr._tcp` unless started with
+`--no-mdns`. **Servers nearby** (under the xfr server field, since v0.40)
+looks for them for 4 seconds and lists each with its name and address; a
+tap fills the field. Raw multicast is out of reach for apps (iOS grants it
+only with an entitlement), so the system browses:
+
+- **iOS**: `NWBrowser` for `_xfr._tcp`, which `NSBonjourServices` in
+  Info.plist declares (iOS refuses undeclared types); the Local Network
+  question comes first, with HopLens' explanation. NWBrowser gives a
+  service, not an address: a TCP connection over IPv4 to it (closed as soon
+  as it is ready) gives the address. Local Network turned off is named as
+  such.
+- **Android**: `NsdManager` (`discoverServices`, then `resolveService` one
+  at a time, which works from API 24); the system service does the
+  multicast, so no `MulticastLock`. An IPv4 address is preferred.
+
+Code: `app/lib/bandwidth/nearby_servers.dart`, `NetEngine.nearbyServers`,
+the `browse` method of the `hoplens/net` channel (`NearbyBrowser` in
+`MainActivity`'s package and in `AppDelegate.swift`).
+
 ## Saved servers
 
 ☆ in the toolbar saves the server in the field: its kind (xfr or iperf3)
@@ -161,11 +183,10 @@ needed for any of these.
   server side generates certificates; `core/bandwidth` pins `rcgen = 0.14.10`
   (what xfr itself locks) so the in-process test server works. Worth
   reporting upstream.
-- **Server discovery (mDNS `_xfr._tcp`) is not included.** On iOS, raw
-  multicast needs an entitlement Apple grants on request — Bonjour must go
-  through `NWBrowser` with `NSBonjourServices`. On Android, apps need a
-  `WifiManager.MulticastLock`. Both need platform code, so servers are
-  entered by hand for now.
+- **Servers nearby** finds xfr servers by DNS-SD only on this network
+  segment: a router that drops multicast, or a server on another network,
+  needs the address typed in. Not yet tried on a real phone (the device
+  tests only check the call returns).
 - **iperf3, TCP on iOS**: RTT is the time to open the connection, and
   retransmits are shown only for Download and Both, as the server reports
   them (Linux servers do): iOS has no public `TCP_INFO`. Android reads it,

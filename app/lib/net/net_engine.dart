@@ -10,6 +10,7 @@ import '../src/rust/api/monitor.dart' as monitor;
 import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
 import '../src/rust/api/scan.dart' as scan;
+import 'nearby.dart';
 
 export '../src/rust/api/bandwidth.dart'
     show BwDirection, BwEvent, BwProgress, BwProtocol, BwServer, BwSummary;
@@ -18,6 +19,7 @@ export '../src/rust/api/lookup.dart'
 export '../src/rust/api/monitor.dart'
     show MonitorEvent, MonitorHop, MonitorSnapshot;
 export '../src/rust/api/netinfo.dart' show IfAddress, NetInterface, PublicIp;
+export 'nearby.dart';
 export '../src/rust/api/scan.dart'
     show LanEvent, LanHost, LanNetwork, LanPhase, OpenPort, PortScanEvent;
 export '../src/rust/api/probe.dart'
@@ -131,6 +133,14 @@ abstract class NetEngine {
   /// The DNS servers of the network the phone is on, as the system has
   /// them (link-local addresses left out); empty when unknown.
   Future<List<String>> systemDnsServers();
+
+  /// Servers of DNS-SD service [type] (such as `_xfr._tcp`) that announce
+  /// themselves on the local network, looked for during [timeout]:
+  /// `NWBrowser` on iOS, `NsdManager` on Android.
+  Future<List<NearbyServer>> nearbyServers(
+    String type, {
+    Duration timeout = const Duration(seconds: 4),
+  });
 
   /// Origin AS of a public IP; `null` for private or unannounced addresses.
   Future<lookup.AsnResult?> asn(String ip);
@@ -332,6 +342,26 @@ class RustNetEngine implements NetEngine {
       return const [];
     } on PlatformException {
       return const [];
+    }
+  }
+
+  @override
+  Future<List<NearbyServer>> nearbyServers(
+    String type, {
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    try {
+      final found =
+          await const MethodChannel('hoplens/net').invokeListMethod<Object?>(
+            'browse',
+            {'type': type, 'timeoutMs': timeout.inMilliseconds},
+          ) ??
+          const [];
+      return {...found.map(NearbyServer.fromMap).nonNulls}.toList();
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException catch (e) {
+      throw Exception(e.message ?? 'cannot look for servers on this network');
     }
   }
 

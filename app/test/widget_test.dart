@@ -208,7 +208,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.39.0'), findsOneWidget);
+    expect(find.text('Version 0.40.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1332,7 +1332,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.39.0 · Ping · example.com'),
+      startsWith('HopLens 0.40.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1657,7 +1657,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.39.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.40.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1775,7 +1775,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.39.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.40.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2534,7 +2534,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.39.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.40.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
@@ -2626,6 +2626,33 @@ void main() {
     await tester.pumpAndSettle();
   }, variant: both);
 
+  testWidgets('bandwidth: an xfr server found on this network', (tester) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Bandwidth', engine: engine);
+    await tester.tap(find.text('Servers nearby'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      find.text('Looking for xfr servers on this network…'),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+    expect(engine.browsed, ['_xfr._tcp']);
+    expect(find.text('2 xfr servers on this network'), findsOneWidget);
+    expect(find.text('192.168.1.60:5202'), findsOneWidget);
+    await tester.tap(find.text('lab-box (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('192.168.1.60:5202'), findsOneWidget); // in the field
+    expect(find.text('Start test'), findsOneWidget);
+
+    // None announced: what to do instead.
+    engine.nearby = const [];
+    await tester.tap(find.text('Servers nearby'));
+    await tester.pumpAndSettle();
+    expect(find.text('No xfr server announced itself'), findsOneWidget);
+    expect(find.textContaining('--no-mdns'), findsOneWidget);
+  }, variant: both);
+
   testWidgets('path monitor keeps the screen on, marks the background', (
     tester,
   ) async {
@@ -2667,6 +2694,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Average'), findsOneWidget);
     expect(figure('856 Mbit/s'), findsOneWidget);
+    await scrollTo(tester, find.text('Retransmits'));
     expect(find.text('Retransmits'), findsOneWidget);
     expect(find.text('Start test'), findsOneWidget);
 

@@ -1,4 +1,5 @@
 import Flutter
+import Network
 import UIKit
 
 @main
@@ -60,6 +61,19 @@ import UIKit
       switch call.method {
       case "dnsServers":
         result(systemDnsServers())
+      case "browse":
+        // Servers announcing themselves over DNS-SD (xfr's _xfr._tcp), for
+        // Bandwidth › Servers nearby.
+        let args = call.arguments as? [String: Any]
+        let type = args?["type"] as? String ?? "_xfr._tcp"
+        let ms = args?["timeoutMs"] as? Int ?? 4000
+        NearbyBrowser.run(type: type, timeout: Double(ms) / 1000) { found, error in
+          if let error {
+            result(FlutterError(code: "browse", message: error, details: nil))
+          } else {
+            result(found)
+          }
+        }
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -113,4 +127,111 @@ private func systemDnsServers() -> [String] {
     servers.append(String(cString: text))
   }
   return servers
+}
+
+/// Servers of one DNS-SD type (such as `_xfr._tcp`) that announce themselves
+/// on the local network, looked for during a timeout (lib/net/nearby.dart).
+/// NWBrowser finds the services; a TCP connection over IPv4 to each one
+/// gives its address (it opens and closes again at once). The type must be
+/// listed under NSBonjourServices in Info.plist.
+final class NearbyBrowser {
+  /// Browsers still running: nothing else holds them.
+  private static var running: [NearbyBrowser] = []
+
+  private let browser: NWBrowser
+  private let done: ([[String: Any]], String?) -> Void
+  private var connections: [NWConnection] = []
+  private var asked: Set<String> = []
+  private var found: [String: [String: Any]] = [:]
+  private var finished = false
+
+  /// kDNSServiceErr_PolicyDenied: the user turned Local Network off.
+  private static let policyDenied: Int32 = -65570
+
+  static func run(
+    type: String,
+    timeout: TimeInterval,
+    done: @escaping ([[String: Any]], String?) -> Void
+  ) {
+    let b = NearbyBrowser(type: type, done: done)
+    running.append(b)
+    b.start(timeout: timeout)
+  }
+
+  private init(type: String, done: @escaping ([[String: Any]], String?) -> Void) {
+    browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: .tcp)
+    self.done = done
+  }
+
+  private func start(timeout: TimeInterval) {
+    browser.stateUpdateHandler = { [weak self] state in
+      switch state {
+      case .failed(let error):
+        self?.finish(error: error.localizedDescription)
+      case .waiting(let error):
+        if case .dns(let code) = error, code == NearbyBrowser.policyDenied {
+          self?.finish(
+            error: "Local Network access is off for HopLens, so iOS hides the "
+              + "servers on this network. Turn it on in Settings › Privacy & "
+              + "Security › Local Network.")
+        }
+      default:
+        break
+      }
+    }
+    browser.browseResultsChangedHandler = { [weak self] results, _ in
+      for r in results { self?.resolve(r.endpoint) }
+    }
+    browser.start(queue: .main)
+    DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+      self?.finish(error: nil)
+    }
+  }
+
+  private func resolve(_ endpoint: NWEndpoint) {
+    guard case .service(let name, _, _, _) = endpoint else { return }
+    let key = "\(endpoint)"
+    guard !finished, !asked.contains(key) else { return }
+    asked.insert(key)
+    let params = NWParameters.tcp
+    if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
+      ip.version = .v4
+    }
+    let connection = NWConnection(to: endpoint, using: params)
+    connections.append(connection)
+    connection.stateUpdateHandler = { [weak self, weak connection] state in
+      guard let self, let connection else { return }
+      switch state {
+      case .ready:
+        if case .hostPort(let host, let port)? = connection.currentPath?.remoteEndpoint {
+          let address: String
+          switch host {
+          case .ipv4(let a): address = "\(a)"
+          case .ipv6(let a): address = "\(a)"
+          case .name(let n, _): address = n
+          @unknown default: address = "\(host)"
+          }
+          self.found["\(name)|\(address)|\(port.rawValue)"] = [
+            "name": name, "host": address, "port": Int(port.rawValue),
+          ]
+        }
+        connection.cancel()
+      case .failed, .waiting:
+        connection.cancel()
+      default:
+        break
+      }
+    }
+    connection.start(queue: .main)
+  }
+
+  private func finish(error: String?) {
+    guard !finished else { return }
+    finished = true
+    browser.cancel()
+    connections.forEach { $0.cancel() }
+    let list = Array(found.values)
+    done(list, list.isEmpty ? error : nil)
+    NearbyBrowser.running.removeAll { $0 === self }
+  }
 }

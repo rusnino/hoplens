@@ -64,6 +64,14 @@ Future<void> _run(WidgetTester tester, String tool) async {
 }
 
 /// Scroll to the end, so lazily built rows are laid out too.
+/// Bandwidth › Servers nearby, with the fake network's two servers.
+Future<void> _openNearby(WidgetTester tester) async {
+  await openTool(tester, 'Bandwidth');
+  await tester.tap(find.text('Servers nearby'));
+  await tester.pumpAndSettle();
+  expect(find.text('2 xfr servers on this network'), findsOneWidget);
+}
+
 Future<void> _scrollAll(WidgetTester tester) async {
   final lists = find.byType(Scrollable).hitTestable();
   if (lists.evaluate().isEmpty) return;
@@ -238,6 +246,13 @@ void main() {
       await _scrollAll(tester);
     }, variant: both);
 
+    testWidgets('Bandwidth › Servers nearby', (tester) async {
+      await _openNearby(tester);
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await _scrollAll(tester);
+    }, variant: both);
+
     testWidgets('Compare two runs', (tester) async {
       await _openCompare(tester);
       _narrow(tester);
@@ -355,6 +370,13 @@ void main() {
     Navigator.of(tester.element(find.text('Club router'))).pop();
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Edit favourites'), findsOneWidget);
+    semantics.dispose();
+  }, variant: both);
+
+  testWidgets('Servers nearby: labels and contrast', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openNearby(tester);
+    await _checkGuidelines(tester);
     semantics.dispose();
   }, variant: both);
 

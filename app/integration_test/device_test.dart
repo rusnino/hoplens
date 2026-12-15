@@ -203,6 +203,17 @@ void main() {
       expect(hop.probes.map((p) => p.kind), everyElement(ProbeKind.echoReply));
     });
 
+    test('looking for xfr servers nearby returns', () async {
+      // NWBrowser / NsdManager through the platform channel. The emulator's
+      // and the simulator's networks have no xfr server announcing itself;
+      // the call has to come back, with whatever it found.
+      final found = await _engine.nearbyServers(
+        '_xfr._tcp',
+        timeout: const Duration(seconds: 2),
+      );
+      expect(found, isA<List<NearbyServer>>());
+    });
+
     test('UDP traces: Android only', () {
       // iOS gives UDP sockets no Time Exceeded.
       expect(_engine.udpTraceSupported, Platform.isAndroid);
