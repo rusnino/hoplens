@@ -58,6 +58,20 @@ belongs follows the section's width in the window, known before layout.
 Still to come: a target's hops beside the selected hop, and on Android
 pages opened from Overview still cover the rail.
 
+**Item 4 (resizing and multitasking), checked in v0.50.** Nothing in the
+app asks what device it runs on: every layout follows the window (its
+width from `MediaQuery`, the room it gets from its layout), so an iPad
+window in Stage Manager, Split View or Slide Over, an Android split screen
+or desktop window and a ChromeOS window get the layout of their size, and
+change it as they are resized. The tests drag a window across the 840 line
+frame by frame, and between phone and tablet sizes, with a measurement
+running beside the list; it keeps running and keeps its screen. iOS:
+`UIRequiresFullScreen` is not set, an iPad supports every orientation, and
+the app has one window (`UIApplicationSupportsMultipleScenes` false: a
+second HopLens window is not offered). Android: the activity handles size,
+layout and density changes itself (`configChanges`), so resizing does not
+restart it, and no orientation or aspect-ratio limit is declared.
+
 ## Think in window sizes, not devices
 
 A window is not a device: split screen, Slide Over, iPadOS 26 windows,
