@@ -58,6 +58,11 @@ class _LanScanScreenState extends State<LanScanScreen>
   void liveStop() => _stop();
   LanEvent? _progress;
   final Map<String, LanHost> _hosts = {};
+
+  /// What devices announce over Bonjour, by address, in the order their
+  /// names are preferred ([localServiceKinds]).
+  final Map<String, List<LocalService>> _services = {};
+  Future<void>? _bonjour;
   String? _router;
   String? _error;
   StreamSubscription<LanEvent>? _sub;
@@ -124,11 +129,19 @@ class _LanScanScreenState extends State<LanScanScreen>
     if (!mounted || run != _run) return;
     setState(() {
       _hosts.clear();
+      _services.clear();
       _progress = null;
       _router = null;
       _error = null;
       _phase = _Phase.running;
     });
+    // Names and kinds the devices announce, alongside the probes; when it
+    // is off (iOS's Local Network), the scan itself says so.
+    _bonjour = widget.engine
+        .localServices(localServiceKinds.keys.toList())
+        .then((found) {
+          if (mounted && run == _run) setState(() => _addServices(found));
+        }, onError: (_) {});
     // The first hop toward the internet is the router.
     probeFirstHop(widget.engine).then((hop) {
       final ip = hop.responders.firstOrNull;
@@ -151,7 +164,8 @@ class _LanScanScreenState extends State<LanScanScreen>
               _error = errorText(e);
             });
           },
-          onDone: () {
+          onDone: () async {
+            await _bonjour;
             if (mounted && run == _run && _phase == _Phase.running) {
               setState(() => _phase = _Phase.done);
               saveToHistory(_report(), engine: widget.engine);
@@ -184,9 +198,70 @@ class _LanScanScreenState extends State<LanScanScreen>
     _sub?.cancel();
     setState(() {
       _hosts.clear();
+      _services.clear();
       _progress = null;
       _phase = _Phase.idle;
     });
+  }
+
+  /// Bonjour answers from addresses in the scanned range. A device that
+  /// announces itself but ignores ping and TCP is listed too.
+  void _addServices(List<LocalService> found) {
+    final order = localServiceKinds.keys.toList();
+    for (final s in found) {
+      if (!_inRange(s.host)) continue;
+      (_services[s.host] ??= []).add(s);
+      _hosts[s.host] ??= LanHost(
+        address: s.host,
+        openPorts: const [],
+        isSelf: false,
+      );
+    }
+    for (final list in _services.values) {
+      list.sort(
+        (a, b) => order.indexOf(a.type).compareTo(order.indexOf(b.type)),
+      );
+    }
+  }
+
+  bool _inRange(String ip) {
+    final cidr = _cidr;
+    if (cidr == null || !_ipv4.hasMatch(ip)) return false;
+    final [base, bits] = cidr.split('/');
+    final prefix = int.tryParse(bits) ?? 32;
+    final mask = prefix == 0 ? 0 : (0xffffffff << (32 - prefix)) & 0xffffffff;
+    return _ipValue(ip) & mask == _ipValue(base) & mask;
+  }
+
+  static final _ipv4 = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$');
+
+  /// The device's name: the one it announces over Bonjour ("Living Room"),
+  /// else from DNS (or mDNS) when the network knows it, else the NetBIOS
+  /// name a Windows machine or Samba server gave itself.
+  String? _nameOf(LanHost h) {
+    for (final s in _services[h.address] ?? const <LocalService>[]) {
+      if (s.deviceName.isNotEmpty) return s.deviceName;
+    }
+    return h.name ?? h.netbiosName;
+  }
+
+  /// What it announces, the more telling first ("Apple device" last).
+  Set<String> _kinds(LanHost h) {
+    final kinds = [
+      for (final s in _services[h.address] ?? const <LocalService>[]) ?s.kind,
+    ];
+    return {
+      ...kinds.where((k) => k != 'Apple device'),
+      ...kinds.where((k) => k == 'Apple device'),
+    };
+  }
+
+  /// What it probably is: from its open ports, else from what it
+  /// announces ("AirPlay, Apple device").
+  String? _looksLike(LanHost h) {
+    if (h.hint != null) return h.hint;
+    final kinds = _kinds(h);
+    return kinds.isEmpty ? null : kinds.take(2).join(', ');
   }
 
   /// What the scan covers of the selected network, under the list.
@@ -274,8 +349,8 @@ class _LanScanScreenState extends State<LanScanScreen>
           for (final h in hosts)
             [
               h.isSelf ? '${h.address} (this device)' : h.address,
-              _displayName(h) ?? '',
-              h.hint ?? '',
+              _nameOf(h) ?? '',
+              _looksLike(h) ?? '',
               reportMs(h.pingMs),
               ports(h),
             ],
@@ -292,7 +367,12 @@ class _LanScanScreenState extends State<LanScanScreen>
               'name': h.name,
               if (h.netbiosName != null)
                 'netbios': {'name': h.netbiosName, 'workgroup': h.workgroup},
-              'hint': h.hint,
+              'hint': _looksLike(h),
+              if (_services[h.address] case final services?)
+                'bonjour': [
+                  for (final s in services)
+                    {'type': s.type, 'name': s.deviceName, 'port': s.port},
+                ],
               'this_device': h.isSelf,
               'ping_ms': jsonMs(h.pingMs),
               'tcp_ms': jsonMs(h.tcpMs),
@@ -398,6 +478,9 @@ class _LanScanScreenState extends State<LanScanScreen>
               for (final h in hosts)
                 _DeviceTile(
                   host: h,
+                  name: _nameOf(h),
+                  looksLike: _looksLike(h),
+                  kinds: _kinds(h),
                   router: h.address == _router,
                   onTap: () => openTarget(
                     context,
@@ -416,25 +499,35 @@ class _LanScanScreenState extends State<LanScanScreen>
 class _DeviceTile extends StatelessWidget {
   const _DeviceTile({
     required this.host,
+    required this.name,
+    required this.looksLike,
+    required this.kinds,
     required this.router,
     required this.onTap,
   });
 
   final LanHost host;
+  final String? name;
+  final String? looksLike;
+
+  /// What it announces over Bonjour.
+  final Set<String> kinds;
   final bool router;
   final VoidCallback onTap;
 
   (IconData, IconData) get _icon {
-    if (router || host.hint == 'Router' || host.hint == 'MikroTik router') {
+    final hint = host.hint;
+    if (router || hint == 'Router' || hint == 'MikroTik router') {
       return (
         Icons.router_outlined,
         CupertinoIcons.antenna_radiowaves_left_right,
       );
     }
-    if (host.isSelf || host.hint == 'iPhone or iPad') {
+    if (host.isSelf || hint == 'iPhone or iPad') {
       return (Icons.smartphone, CupertinoIcons.device_phone_portrait);
     }
-    return switch (host.hint) {
+    if (hint == null && kinds.isNotEmpty) return _announced;
+    return switch (hint) {
       'Printer' => (Icons.print_outlined, CupertinoIcons.printer),
       'Camera or media device' => (
         Icons.videocam_outlined,
@@ -451,20 +544,43 @@ class _DeviceTile extends StatelessWidget {
     };
   }
 
+  /// From what it announces: a Mac shares files or takes SSH, an Apple TV
+  /// takes AirPlay, an iPhone only says it is an Apple device.
+  (IconData, IconData) get _announced {
+    bool has(String k) => kinds.contains(k);
+    if (has('Printer')) return (Icons.print_outlined, CupertinoIcons.printer);
+    if (has('Home Assistant') || has('HomeKit accessory')) {
+      return (Icons.home_outlined, CupertinoIcons.house);
+    }
+    if (has('File sharing') || has('SSH')) {
+      return (Icons.computer, CupertinoIcons.desktopcomputer);
+    }
+    if (has('AirPlay') || has('Google Cast')) {
+      return (Icons.tv, CupertinoIcons.tv);
+    }
+    if (has('Spotify Connect')) {
+      return (Icons.speaker_outlined, CupertinoIcons.speaker_2);
+    }
+    if (has('Apple device')) {
+      return (Icons.smartphone, CupertinoIcons.device_phone_portrait);
+    }
+    return (Icons.devices_other, CupertinoIcons.device_desktop);
+  }
+
   @override
   Widget build(BuildContext context) {
     final h = host;
     final (icon, cupertino) = _icon;
     final ms = h.pingMs ?? h.tcpMs;
-    final name = _displayName(h);
     final subtitle = [
       if (name != null) h.address,
       if (h.name == null && h.workgroup != null) 'workgroup ${h.workgroup}',
       if (h.isSelf) 'This device',
-      if (router) 'Router' else if (h.hint != null) h.hint!,
+      if (router) 'Router' else ?looksLike,
       if (h.openPorts.isNotEmpty)
         'ports ${h.openPorts.map((p) => p.port).join(', ')}',
       if (h.pingMs == null && h.tcpMs != null) 'ignores ping',
+      if (h.pingMs == null && h.tcpMs == null) 'found by Bonjour',
     ].join(' · ');
     return AdaptiveTile(
       icon: AdaptiveIcon(icon, cupertino),
@@ -475,7 +591,3 @@ class _DeviceTile extends StatelessWidget {
     );
   }
 }
-
-/// A device's name: from DNS (or mDNS) when the network knows it, else the
-/// NetBIOS name a Windows machine or Samba server gave itself.
-String? _displayName(LanHost h) => h.name ?? h.netbiosName;

@@ -66,9 +66,10 @@ class MainActivity : FlutterActivity() {
                     // Servers announcing themselves over DNS-SD (xfr's
                     // _xfr._tcp), for Bandwidth › Servers nearby.
                     "browse" -> {
-                        val type = call.argument<String>("type") ?: "_xfr._tcp"
+                        val types = call.argument<List<String>>("types")
+                            ?: listOfNotNull(call.argument<String>("type"))
                         val timeoutMs = (call.argument<Int>("timeoutMs") ?: 4000).toLong()
-                        NearbyBrowser(this, type, timeoutMs) { found ->
+                        NearbyBrowser(this, types, timeoutMs) { found ->
                             result.success(found)
                         }.start()
                     }

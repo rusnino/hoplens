@@ -52,6 +52,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.42 ✅ | Leave a running measurement with Back: it goes on, listed under **Measuring** at the top of Overview (status every second, Stop, a tap reopens it, "Done" with the result) with a count on the Overview tab — all tools, iperf3 / xfr included — [docs/running.md](docs/running.md) |
 | v0.43 ✅ | When a measurement ends: a notice in the app (snackbar with Open / iOS banner) for one left with Back, a local notification with its result when the app is in the background (asked once, optional; no push service), and on iOS about 30 seconds of background time while one runs — [docs/running.md](docs/running.md) |
 | v0.44 ✅ | Report a problem into GitHub Issues: a bug form, opened from About and from Share on any result, prefilled with app version, system and phone model; the result copied to paste. No server — [docs/feedback.md](docs/feedback.md) |
+| v0.45 ✅ | LAN scan: names and kinds devices announce over Bonjour (AirPlay, Google Cast, printers, HomeKit, Home Assistant, file sharing, SSH, Apple devices); devices that only announce themselves are listed too — [docs/scanning.md](docs/scanning.md) |
 
 ## Backlog
 
@@ -125,9 +126,6 @@ Play review if left undone. UX items come from the
       of "Fragmentation Needed" / "Packet Too Big" to them; on an iPad or Mac
       with jumbo Ethernet, the link MTU read from `getifaddrs` —
       [docs/probing.md](docs/probing.md)
-- [ ] LAN scan: Bonjour / mDNS service names (`NWBrowser` with declared
-      types on iOS, `NsdManager` on Android) —
-      [docs/scanning.md](docs/scanning.md)
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
       iOS needs the multicast entitlement). Needs link-local addresses with
       their interface zone through the tools, and a way to match them to the

@@ -463,6 +463,72 @@ class FakeNetEngine implements NetEngine {
     return nearby;
   }
 
+  /// Services the simulated home's devices announce over Bonjour: the
+  /// router (no name), the NAS, the iPhone, the printer, Home Assistant,
+  /// an Apple TV that neither ping nor TCP finds, and a device outside the
+  /// /24 (another link's answer, left out).
+  List<LocalService> localServicesFound = const [
+    LocalService(
+      type: '_smb._tcp',
+      name: 'nas',
+      host: '192.168.1.10',
+      port: 445,
+    ),
+    LocalService(
+      type: '_companion-link._tcp',
+      name: "Ruslan's iPhone",
+      host: '192.168.1.42',
+      port: 49152,
+    ),
+    LocalService(
+      type: '_ipp._tcp',
+      name: 'HP LaserJet MFP M28w (1A2B3C)',
+      host: '192.168.1.50',
+      port: 631,
+    ),
+    LocalService(
+      type: '_home-assistant._tcp',
+      name: 'Home',
+      host: '192.168.1.64',
+      port: 8123,
+    ),
+    LocalService(
+      type: '_airplay._tcp',
+      name: 'Living Room',
+      host: '192.168.1.70',
+      port: 7000,
+    ),
+    LocalService(
+      type: '_companion-link._tcp',
+      name: 'Living Room',
+      host: '192.168.1.70',
+      port: 49153,
+    ),
+    LocalService(
+      type: '_googlecast._tcp',
+      name: 'Google-Nest-Mini-0123456789abcdef0123456789abcdef',
+      host: '10.0.0.5',
+      port: 8009,
+      friendlyName: 'Kitchen speaker',
+    ),
+  ];
+
+  /// Service types the LAN scan looked for, per call.
+  final localBrowses = <List<String>>[];
+
+  @override
+  Future<List<LocalService>> localServices(
+    List<String> types, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    localBrowses.add(types);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    return [
+      for (final s in localServicesFound)
+        if (types.contains(s.type)) s,
+    ];
+  }
+
   /// No Wi-Fi or Ethernet subnet (mobile data only).
   bool noLan = false;
 
@@ -699,7 +765,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.44.0';
+  String get appVersion => '0.45.0';
 
   @override
   List<String> get dnsRecordTypes => const [

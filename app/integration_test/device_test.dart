@@ -216,6 +216,17 @@ void main() {
       expect(found, isA<List<NearbyServer>>());
     });
 
+    test('looking for the LAN scan\'s Bonjour types returns', () async {
+      // Nine types at once: within Android's ten requests per app, and each
+      // declared for iOS (NSBonjourServices) — an undeclared one fails.
+      final found = await _engine.localServices(
+        localServiceKinds.keys.toList(),
+        timeout: const Duration(seconds: 3),
+      );
+      debugPrint('bonjour: ${found.length} services');
+      expect(found, isA<List<LocalService>>());
+    });
+
     test('UDP traces: Android only', () {
       // iOS gives UDP sockets no Time Exceeded.
       expect(_engine.udpTraceSupported, Platform.isAndroid);

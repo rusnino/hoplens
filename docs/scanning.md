@@ -64,13 +64,37 @@ Four phases, reported as the scan goes:
    Network as for the rest of the scan). Devices without NetBIOS stay
    silent or answer "port unreachable", which is ignored.
 
+5. **Bonjour** (since v0.45) — while the probes run, the system browses
+   for nine DNS-SD service types for 5 seconds (`NWBrowser` on iOS,
+   `NsdManager` on Android; `lib/net/nearby.dart`, `NearbyBrowser.kt`,
+   `AppDelegate.swift`), each resolved to an address:
+   `_companion-link._tcp` (Apple device), `_airplay._tcp`,
+   `_googlecast._tcp` (with its TXT name `fn`), `_spotify-connect._tcp`,
+   `_ipp._tcp` (printer), `_hap._tcp` (HomeKit accessory),
+   `_home-assistant._tcp`, `_smb._tcp` (file sharing), `_ssh._tcp`. The
+   name a device announces comes first ("Living Room", "Ruslan's iPhone",
+   "HP LaserJet MFP M28w"), cleaned of what is not a name (AirPlay's and
+   Sonos's "MAC@" prefix, Google Cast's hex id, avahi's "[MAC address]"),
+   then DNS, then NetBIOS. Its kinds say what it is when the ports gave no
+   hint ("AirPlay, Apple device"; Apple device last, it says least), and
+   choose the icon. A device that announces a service but drops ping and
+   TCP (an Apple TV asleep) is listed too, "found by Bonjour"; answers from
+   outside the scanned range are left out. JSON has them under `bonjour`
+   (type, name, port).
+   Nine types because Android allows an app ten NSD requests at once (nine
+   discoveries and one resolution at a time); iOS needs each one declared in
+   `Info.plist` (`NSBonjourServices`) — `app/test/bonjour_types_test.dart`
+   checks both. iOS resolves a service by opening a TCP connection to it,
+   closed at once, as for Servers nearby.
+
 The router is the first hop toward the internet (the TTL 1 probe the
 Overview already uses), and "this device" is any of the device's own
 addresses.
 
 What a mobile app cannot see: MAC addresses and vendors (iOS and Android
 hide the ARP table and randomise or redact hardware addresses), devices that
-drop both ping and TCP, and anything outside the scanned range.
+drop both ping and TCP and announce nothing over Bonjour, and anything
+outside the scanned range.
 
 IPv6 neighbours are not listed. An all-nodes ping (ff02::1) is possible on
 Android, but the answers come from link-local addresses (fe80::/10), which

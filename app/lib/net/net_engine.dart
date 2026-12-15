@@ -142,6 +142,14 @@ abstract class NetEngine {
     Duration timeout = const Duration(seconds: 4),
   });
 
+  /// Services of the DNS-SD [types] that devices on the local network
+  /// announce, looked for during [timeout], each resolved to an address:
+  /// the LAN scan's device names ([localServiceKinds]).
+  Future<List<LocalService>> localServices(
+    List<String> types, {
+    Duration timeout = const Duration(seconds: 5),
+  });
+
   /// Origin AS of a public IP; `null` for private or unannounced addresses.
   Future<lookup.AsnResult?> asn(String ip);
 
@@ -350,18 +358,34 @@ class RustNetEngine implements NetEngine {
     String type, {
     Duration timeout = const Duration(seconds: 4),
   }) async {
+    final found = await _browse([type], timeout);
+    return {...found.map(NearbyServer.fromMap).nonNulls}.toList();
+  }
+
+  @override
+  Future<List<LocalService>> localServices(
+    List<String> types, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final found = await _browse(types, timeout);
+    return {...found.map(LocalService.fromMap).nonNulls}.toList();
+  }
+
+  /// DNS-SD on the platform: `NWBrowser` on iOS, `NsdManager` on Android.
+  static Future<List<Object?>> _browse(
+    List<String> types,
+    Duration timeout,
+  ) async {
     try {
-      final found =
-          await const MethodChannel('hoplens/net').invokeListMethod<Object?>(
+      return await const MethodChannel('hoplens/net').invokeListMethod<Object?>(
             'browse',
-            {'type': type, 'timeoutMs': timeout.inMilliseconds},
+            {'types': types, 'timeoutMs': timeout.inMilliseconds},
           ) ??
           const [];
-      return {...found.map(NearbyServer.fromMap).nonNulls}.toList();
     } on MissingPluginException {
       return const [];
     } on PlatformException catch (e) {
-      throw Exception(e.message ?? 'cannot look for servers on this network');
+      throw Exception(e.message ?? 'cannot look for services on this network');
     }
   }
 

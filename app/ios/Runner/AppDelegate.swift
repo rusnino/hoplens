@@ -92,10 +92,12 @@ import UserNotifications
       case "browse":
         // Servers announcing themselves over DNS-SD (xfr's _xfr._tcp), for
         // Bandwidth › Servers nearby.
+        // Also the LAN scan's device names (_airplay._tcp, _ipp._tcp…). Each
+        // type must be declared in Info.plist (NSBonjourServices).
         let args = call.arguments as? [String: Any]
-        let type = args?["type"] as? String ?? "_xfr._tcp"
+        let types = args?["types"] as? [String] ?? [args?["type"] as? String ?? "_xfr._tcp"]
         let ms = args?["timeoutMs"] as? Int ?? 4000
-        NearbyBrowser.run(type: type, timeout: Double(ms) / 1000) { found, error in
+        NearbyBrowser.run(types: types, timeout: Double(ms) / 1000) { found, error in
           if let error {
             result(FlutterError(code: "browse", message: error, details: nil))
           } else {
@@ -178,57 +180,76 @@ final class NearbyBrowser {
   /// Browsers still running: nothing else holds them.
   private static var running: [NearbyBrowser] = []
 
-  private let browser: NWBrowser
+  private let browsers: [(type: String, browser: NWBrowser)]
   private let done: ([[String: Any]], String?) -> Void
   private var connections: [NWConnection] = []
   private var asked: Set<String> = []
   private var found: [String: [String: Any]] = [:]
   private var finished = false
+  /// Browsers that failed: when all have, nothing will be found.
+  private var failed = 0
 
   /// kDNSServiceErr_PolicyDenied: the user turned Local Network off.
   private static let policyDenied: Int32 = -65570
 
   static func run(
-    type: String,
+    types: [String],
     timeout: TimeInterval,
     done: @escaping ([[String: Any]], String?) -> Void
   ) {
-    let b = NearbyBrowser(type: type, done: done)
+    let b = NearbyBrowser(types: types, done: done)
     running.append(b)
     b.start(timeout: timeout)
   }
 
-  private init(type: String, done: @escaping ([[String: Any]], String?) -> Void) {
-    browser = NWBrowser(for: .bonjour(type: type, domain: nil), using: .tcp)
+  /// One browser per type, with TXT records (Google Cast's name is there).
+  private init(types: [String], done: @escaping ([[String: Any]], String?) -> Void) {
+    browsers = types.map { type in
+      (type: type, browser: NWBrowser(
+        for: .bonjourWithTXTRecord(type: type, domain: nil), using: .tcp))
+    }
     self.done = done
   }
 
   private func start(timeout: TimeInterval) {
-    browser.stateUpdateHandler = { [weak self] state in
-      switch state {
-      case .failed(let error):
-        self?.finish(error: error.localizedDescription)
-      case .waiting(let error):
-        if case .dns(let code) = error, code == NearbyBrowser.policyDenied {
-          self?.finish(
-            error: "Local Network access is off for HopLens, so iOS hides the "
-              + "servers on this network. Turn it on in Settings › Privacy & "
-              + "Security › Local Network.")
+    for (type, browser) in browsers {
+      browser.stateUpdateHandler = { [weak self] state in
+        guard let self else { return }
+        switch state {
+        case .failed(let error):
+          // A type iOS refuses (not declared) does not end the others.
+          self.failed += 1
+          if self.failed == self.browsers.count {
+            self.finish(error: error.localizedDescription)
+          }
+        case .waiting(let error):
+          if case .dns(let code) = error, code == NearbyBrowser.policyDenied {
+            self.finish(
+              error: "Local Network access is off for HopLens, so iOS hides the "
+                + "devices on this network. Turn it on in Settings › Privacy & "
+                + "Security › Local Network.")
+          }
+        default:
+          break
         }
-      default:
-        break
       }
+      browser.browseResultsChangedHandler = { [weak self] results, _ in
+        for r in results {
+          var txt: [String: String] = [:]
+          if case .bonjour(let record) = r.metadata, let fn = record["fn"] {
+            txt["fn"] = fn
+          }
+          self?.resolve(r.endpoint, type: type, txt: txt)
+        }
+      }
+      browser.start(queue: .main)
     }
-    browser.browseResultsChangedHandler = { [weak self] results, _ in
-      for r in results { self?.resolve(r.endpoint) }
-    }
-    browser.start(queue: .main)
     DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
       self?.finish(error: nil)
     }
   }
 
-  private func resolve(_ endpoint: NWEndpoint) {
+  private func resolve(_ endpoint: NWEndpoint, type: String, txt: [String: String]) {
     guard case .service(let name, _, _, _) = endpoint else { return }
     let key = "\(endpoint)"
     guard !finished, !asked.contains(key) else { return }
@@ -251,8 +272,9 @@ final class NearbyBrowser {
           case .name(let n, _): address = n
           @unknown default: address = "\(host)"
           }
-          self.found["\(name)|\(address)|\(port.rawValue)"] = [
-            "name": name, "host": address, "port": Int(port.rawValue),
+          self.found["\(type)|\(name)|\(address)|\(port.rawValue)"] = [
+            "type": type, "name": name, "host": address, "port": Int(port.rawValue),
+            "txt": txt,
           ]
         }
         connection.cancel()
@@ -268,7 +290,7 @@ final class NearbyBrowser {
   private func finish(error: String?) {
     guard !finished else { return }
     finished = true
-    browser.cancel()
+    browsers.forEach { $0.browser.cancel() }
     connections.forEach { $0.cancel() }
     let list = Array(found.values)
     done(list, list.isEmpty ? error : nil)

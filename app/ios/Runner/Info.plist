@@ -76,6 +76,15 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_xfr._tcp</string>
+		<string>_companion-link._tcp</string>
+		<string>_airplay._tcp</string>
+		<string>_googlecast._tcp</string>
+		<string>_spotify-connect._tcp</string>
+		<string>_ipp._tcp</string>
+		<string>_hap._tcp</string>
+		<string>_home-assistant._tcp</string>
+		<string>_smb._tcp</string>
+		<string>_ssh._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>HopLens finds the devices on your local network and pings, traces, scans or speed-tests them, such as your router or an xfr server, only when you ask it to.</string>

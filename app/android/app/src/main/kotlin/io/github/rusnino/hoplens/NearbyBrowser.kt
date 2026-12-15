@@ -10,36 +10,47 @@ import java.net.Inet4Address
 import java.net.InetAddress
 
 /**
- * Servers of one DNS-SD type (such as `_xfr._tcp`) that announce themselves
- * on the local network, looked for during [timeoutMs] (lib/net/nearby.dart).
- * NsdManager does the multicast itself, so the app needs no multicast lock.
- * Services are resolved one at a time: older Android versions refuse a
- * second resolution while one runs.
+ * Services of the DNS-SD [types] (`_xfr._tcp` for Bandwidth › Servers
+ * nearby; `_airplay._tcp`, `_ipp._tcp`… for the LAN scan's names) that
+ * announce themselves on the local network, looked for during [timeoutMs]
+ * (lib/net/nearby.dart). NsdManager does the multicast itself, so the app
+ * needs no multicast lock. One discovery per type, all at once (Android
+ * allows an app ten requests: the LAN scan asks for nine types); services
+ * are resolved one at a time, since older versions refuse a second
+ * resolution while one runs.
  */
 class NearbyBrowser(
     context: Context,
-    private val type: String,
+    private val types: List<String>,
     private val timeoutMs: Long,
     private val done: (List<Map<String, Any>>) -> Unit,
 ) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private val pending = ArrayDeque<NsdServiceInfo>()
+    private val pending = ArrayDeque<Pair<String, NsdServiceInfo>>()
     private val found = LinkedHashMap<String, Map<String, Any>>()
+    private val asked = HashSet<String>()
+    private val discoveries = ArrayList<NsdManager.DiscoveryListener>()
     private var resolving = false
     private var finished = false
 
-    private val discovery = object : NsdManager.DiscoveryListener {
+    private fun discovery(type: String) = object : NsdManager.DiscoveryListener {
         override fun onDiscoveryStarted(serviceType: String) {}
         override fun onDiscoveryStopped(serviceType: String) {}
         override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-            main.post { finish() }
+            main.post {
+                discoveries.remove(this)
+                if (discoveries.isEmpty()) finish()
+            }
         }
         override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         override fun onServiceFound(info: NsdServiceInfo) {
             main.post {
-                pending.addLast(info)
-                next()
+                // The same service seen again (another interface, a repeat).
+                if (asked.add("$type|${info.serviceName}")) {
+                    pending.addLast(type to info)
+                    next()
+                }
             }
         }
         override fun onServiceLost(info: NsdServiceInfo) {}
@@ -51,9 +62,16 @@ class NearbyBrowser(
             done(emptyList())
             return
         }
-        try {
-            manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, discovery)
-        } catch (e: IllegalArgumentException) {
+        for (type in types) {
+            val listener = discovery(type)
+            try {
+                manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
+                discoveries.add(listener)
+            } catch (e: IllegalArgumentException) {
+                // Not a valid type: the others still run.
+            }
+        }
+        if (discoveries.isEmpty()) {
             done(emptyList())
             return
         }
@@ -66,7 +84,7 @@ class NearbyBrowser(
     private fun next() {
         val manager = nsd ?: return
         if (resolving || finished) return
-        val info = pending.removeFirstOrNull() ?: return
+        val (type, info) = pending.removeFirstOrNull() ?: return
         resolving = true
         val listener = object : NsdManager.ResolveListener {
             override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) {
@@ -81,10 +99,12 @@ class NearbyBrowser(
                     resolving = false
                     val host = address(info)
                     if (host != null && info.port > 0) {
-                        found["${info.serviceName}|$host|${info.port}"] = mapOf(
+                        found["$type|${info.serviceName}|$host|${info.port}"] = mapOf(
+                            "type" to type,
                             "name" to info.serviceName,
                             "host" to host,
                             "port" to info.port,
+                            "txt" to names(info),
                         )
                     }
                     next()
@@ -106,14 +126,31 @@ class NearbyBrowser(
         return pick?.hostAddress?.substringBefore('%')
     }
 
+    /** The TXT keys that hold a device's own name (Google Cast's `fn`). */
+    private fun names(info: NsdServiceInfo): Map<String, String> {
+        val txt = info.attributes ?: return emptyMap()
+        return buildMap {
+            for (key in TXT_NAMES) {
+                val bytes = txt[key] ?: continue
+                put(key, String(bytes, Charsets.UTF_8))
+            }
+        }
+    }
+
     private fun finish() {
         if (finished) return
         finished = true
-        try {
-            nsd?.stopServiceDiscovery(discovery)
-        } catch (e: IllegalArgumentException) {
-            // Discovery never started.
+        for (listener in discoveries) {
+            try {
+                nsd?.stopServiceDiscovery(listener)
+            } catch (e: IllegalArgumentException) {
+                // Discovery never started.
+            }
         }
         done(found.values.toList())
+    }
+
+    private companion object {
+        val TXT_NAMES = listOf("fn")
     }
 }

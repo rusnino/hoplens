@@ -40,6 +40,7 @@ import 'package:hoplens/ui/notify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:hoplens/net/nearby.dart' show LocalService, localServiceKinds;
 import 'package:hoplens/net/net_engine.dart'
     show
         BlackHoleHops,
@@ -277,7 +278,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.44.0'), findsOneWidget);
+    expect(find.text('Version 0.45.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -351,7 +352,7 @@ void main() {
     expect(about.path, '/rusnino/hoplens/issues/new');
     expect(about.queryParameters, {
       'template': 'bug.yml',
-      'version': '0.44.0',
+      'version': '0.45.0',
       'system': 'Android 15 (API 35)',
       'device': 'Google Pixel 7',
     });
@@ -378,11 +379,11 @@ void main() {
     );
     await tester.tap(find.text('Open GitHub'));
     await tester.pumpAndSettle();
-    expect(copied, startsWith('HopLens 0.44.0 · Ping · example.com'));
+    expect(copied, startsWith('HopLens 0.45.0 · Ping · example.com'));
     final uri = opened.single;
     expect(uri.queryParameters['tool'], 'Ping');
     expect(uri.queryParameters['title'], 'Ping: ');
-    expect(uri.queryParameters['version'], '0.44.0');
+    expect(uri.queryParameters['version'], '0.45.0');
   }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
@@ -902,7 +903,8 @@ void main() {
     await tester.pumpAndSettle();
     await acceptScanNotice(tester);
 
-    expect(find.text('7 devices on 192.168.1.0/24'), findsOneWidget);
+    // Seven answer probes; an Apple TV only announces itself (Bonjour).
+    expect(find.text('8 devices on 192.168.1.0/24'), findsOneWidget);
     expect(find.text('openwrt.lan'), findsOneWidget);
     // The first hop marks the router.
     expect(
@@ -939,12 +941,89 @@ void main() {
     );
 
     // A device opens as a target, pinging it.
-    await scrollTo(tester, find.text('printer.lan'));
-    await tester.tap(find.text('printer.lan'));
+    final printer = find.text('HP LaserJet MFP M28w (1A2B3C)');
+    await scrollTo(tester, printer);
+    await tester.tap(printer);
     await tester.pumpAndSettle(const Duration(seconds: 1));
     expect(find.text('Ports'), findsOneWidget);
     expect(find.textContaining('192.168.1.50'), findsWidgets);
   }, variant: both);
+
+  testWidgets('LAN scan: the names and kinds devices announce (Bonjour)', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'LAN scan', engine: engine);
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    await acceptScanNotice(tester);
+    expect(engine.localBrowses.single, localServiceKinds.keys.toList());
+
+    // The announced name comes first; the ports' guess stays.
+    expect(find.text("Ruslan's iPhone"), findsOneWidget);
+    expect(
+      find.text('192.168.1.42 · iPhone or iPad · ports 62078 · ignores ping'),
+      findsOneWidget,
+    );
+    expect(find.text('Home'), findsOneWidget);
+    // Found only by what it announces: its kinds say what it is.
+    await scrollTo(tester, find.text('Living Room'));
+    expect(
+      find.text('192.168.1.70 · AirPlay, Apple device · found by Bonjour'),
+      findsOneWidget,
+    );
+    // Another network's answer is not this scan's.
+    expect(find.text('Kitchen speaker'), findsNothing);
+
+    await shareAs(tester, 'JSON file');
+    final hosts =
+        ((jsonDecode(shared.lastFileText) as Map<String, Object?>)['hosts']
+                as List)
+            .cast<Map>();
+    final tv = hosts.firstWhere((h) => h['address'] == '192.168.1.70');
+    expect(tv['hint'], 'AirPlay, Apple device');
+    expect(tv['ping_ms'], isNull);
+    expect(tv['bonjour'], [
+      {'type': '_companion-link._tcp', 'name': 'Living Room', 'port': 49153},
+      {'type': '_airplay._tcp', 'name': 'Living Room', 'port': 7000},
+    ]);
+    expect(
+      hosts.firstWhere((h) => h['address'] == '192.168.1.1')['bonjour'],
+      isNull,
+    );
+  }, variant: both);
+
+  test('Bonjour names: what a person would call the device', () {
+    LocalService s(String name, {String type = '_airplay._tcp', String? fn}) =>
+        LocalService(
+          type: type,
+          name: name,
+          host: '192.168.1.9',
+          port: 1,
+          friendlyName: fn,
+        );
+    expect(s('Living Room').deviceName, 'Living Room');
+    expect(s('A1B2C3D4E5F6@Kitchen').deviceName, 'Kitchen');
+    expect(s('raspberrypi [dc:a6:32:01:02:03]').deviceName, 'raspberrypi');
+    expect(
+      s('Google-Nest-Mini-0123456789abcdef0123456789abcdef').deviceName,
+      'Google-Nest-Mini',
+    );
+    expect(s('Chromecast-1234', fn: 'Bedroom TV').deviceName, 'Bedroom TV');
+    expect(s('x').kind, 'AirPlay');
+    expect(s('x', type: '_unknown._tcp').kind, isNull);
+
+    final parsed = LocalService.fromMap({
+      'type': '_googlecast._tcp.',
+      'name': 'Chromecast-1234',
+      'host': '192.168.1.30',
+      'port': 8009,
+      'txt': {'fn': 'Bedroom TV'},
+    });
+    expect(parsed?.type, '_googlecast._tcp');
+    expect(parsed?.deviceName, 'Bedroom TV');
+    expect(LocalService.fromMap({'name': 'x'}), isNull);
+  });
 
   testWidgets('LAN scan: a wider range of a large subnet, and a VPN', (
     tester,
@@ -1506,7 +1585,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.44.0 · Ping · example.com'),
+      startsWith('HopLens 0.45.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1831,7 +1910,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.44.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.45.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1949,7 +2028,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.44.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.45.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2708,7 +2787,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.44.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.45.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
