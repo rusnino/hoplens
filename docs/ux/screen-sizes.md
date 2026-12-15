@@ -1,0 +1,142 @@
+# Screen sizes: small and large phones, foldables, tablets
+
+What sizes HopLens has to work at, what breaks first, and what to build.
+The plan only: the items are in the ROADMAP backlog under **Screen sizes**.
+
+HopLens ships today as a universal iOS app (iPhone and iPad,
+`TARGETED_DEVICE_FAMILY = 1,2`, every orientation) and an Android app with no
+orientation lock. Its layouts are phone layouts: one column, bottom tabs, a
+bottom toolbar on iOS. Tests run at a 390 × 844 viewport (screenshots) and at
+375 pt with 200 % text (accessibility, `app/test/accessibility_test.dart`).
+On a tablet the same column stretches across the screen.
+
+## Think in window sizes, not devices
+
+A window is not a device: split screen, Slide Over, iPadOS 26 windows,
+Android desktop windowing and ChromeOS give HopLens any size, and it changes
+while the app runs. Layout decisions follow Material 3's width classes, which
+also map well onto iOS size classes:
+
+| Width class | Width | Where |
+|---|---|---|
+| Compact | < 600 dp | phones in portrait, Flip and Fold covers, narrow windows (iPad Slide Over, ⅓ split) |
+| Medium | 600–839 dp | small tablets and iPad mini in portrait, unfolded book foldables, ½ split on a tablet |
+| Expanded | 840–1199 dp | tablets in landscape, iPads in portrait, unfolded foldables in landscape |
+| Large | 1200–1599 dp | large tablets in landscape (iPad Pro 13", Galaxy Tab Ultra) |
+| Extra-large | ≥ 1600 dp | desktop windows, external displays |
+
+Height matters too: **compact height (< 480 dp) is nearly every phone in
+landscape**, where a bottom toolbar, a keyboard and a chart compete for
+about 350 dp.
+
+## Phones
+
+| Width (portrait) | Devices |
+|---|---|
+| **320** | the floor: a 360-dp Android phone at the largest Display size, an iPhone with Display Zoom (a 390-pt iPhone becomes 320 pt), iPad Slide Over |
+| **360** | the budget and mid-range Android baseline (Galaxy A, Redmi, Huawei Y9s-class; the exact figure depends on the Display size setting) |
+| **375** | iPhone SE (2nd and 3rd gen), iPhone 12/13 mini, larger iPhones with Display Zoom |
+| **390–393** | iPhone 12–16 and 16e (390, iPhone 13 Pro among them), Pixel 8/9, Galaxy S base models |
+| **402** | iPhone 16 Pro, iPhone 17, iPhone 17 Pro |
+| **412** | Pixel Pro, Galaxy Ultra |
+| **420** | iPhone Air |
+| **430–440** | iPhone Plus and Pro Max (17 Pro Max: 440 × 956) |
+
+In landscape the same phones are 320–440 dp high minus the status bar and,
+on iPhones with the Dynamic Island, side insets of about 60 pt.
+
+What breaks first at the small end: rows with a title, a figure and a
+button (strip rows, hop rows with RTT and loss), the segmented controls
+(Ping | Trace | Monitor | MTU | Ports; protocol and direction in Bandwidth),
+navigation bars with three actions (Bandwidth now has IP version, Save and
+Share), and anything at 200 % text. At the large end: nothing breaks, but
+rows get very wide and charts very short relative to their width.
+
+## Foldables
+
+- **Book foldables** (Galaxy Z Fold, Pixel Fold / Pro Fold): a phone-like
+  cover screen (narrow on older Folds) and an inner screen of medium or
+  expanded width. Unfolding resizes the window while a measurement runs.
+- **Flip phones**: a normal phone when open; the small cover screen runs
+  apps only if the user allows it there.
+- Tabletop posture (half folded): the fold crosses the window; nothing
+  interactive should sit on it.
+
+## Tablets
+
+| Device | Window (pt / dp) |
+|---|---|
+| iPad mini (8.3") | 744 × 1133 |
+| iPad (11") and iPad Air 11" | 820 × 1180 |
+| iPad Pro 11" (M4 and later) | 834 × 1210 |
+| iPad Air 13" | 1024 × 1366 |
+| iPad Pro 13" (M4 and later) | 1032 × 1376 |
+| Android 8–9" (Galaxy Tab A) | about 600 × 960 |
+| Android 10–11" (Pixel Tablet, Galaxy Tab S FE) | about 800 × 1280 |
+| Android 12–14.6" (Galaxy Tab S Ultra) | larger than 1200 wide in landscape |
+
+On both platforms the app gets less than this, and the size changes:
+
+- **iPadOS 26** has freely resizable windows, Stage Manager and the older
+  full-screen mode, chosen by the user. `UIRequiresFullScreen` is
+  deprecated there (Apple's TN3192), so an iPad app has to work at any
+  window size; a scene can only ask for a minimum size.
+- **Android 16** ignores orientation, aspect-ratio and resizability limits
+  for apps targeting API 36 when the display's smallest width is at least
+  600 dp (tablets, unfolded foldables, desktop windowing). HopLens targets
+  36 and never limited them, so nothing changes, but it confirms the
+  direction: every size, every orientation.
+- Split screen and desktop windows on Android tablets and ChromeOS;
+  external displays; a Mac with Apple silicon can run the iPad app in a
+  resizable window ("Designed for iPad").
+
+Tablets also bring a hardware keyboard and a pointer: Return to start,
+⌘/Ctrl shortcuts, hover, and a right click or two-finger click where
+phones use touch and hold (the hop menu).
+
+## What to build
+
+1. **A size matrix in the tests.** Widget tests and screenshots at 320,
+   360, 375, 402 and 440 wide, phones in landscape (compact height), and
+   medium and expanded widths. 200 % text at 320 dp, the hardest case.
+   Every screen lays out without overflow and keeps every control
+   reachable. A screen resized while a measurement runs (rotation,
+   unfolding, a window resized) keeps it running and its results.
+2. **Small phones and landscape.** Segmented controls that do not fit
+   become a menu or a scrolling row. Navigation-bar actions beyond two go
+   into a "More" menu on narrow widths. In landscape, the bottom toolbar
+   and charts share compact height: charts get a minimum height, and the
+   page scrolls instead of squeezing them.
+3. **Large windows (medium and up).**
+   - Navigation: a navigation rail on Android, a sidebar or the top tab
+     bar of iPadOS on iPad, instead of bottom tabs.
+   - List–detail: on a target, hops on one side and the selected hop (or
+     the graph and the charts) on the other; History, its list beside the
+     opened result; Tools, the list beside the tool.
+   - A readable maximum width (about 640–720 dp) for forms, lists and
+     notices, so rows do not stretch; charts take the width they get and
+     more height.
+4. **Resizing and multitasking.** iPad windows, Slide Over, Stage Manager,
+   Android split screen and desktop windowing: layouts follow the window,
+   not the device. Measurements already keep running across size changes
+   (Android handles `screenSize`, `smallestScreenSize` and `screenLayout`
+   in the activity; iOS resizes the scene); tests keep that true.
+5. **Keyboard and pointer.** Return starts, Esc stops, ⌘R / Ctrl+R runs
+   again; hover states; a secondary click opens the hop menu; tooltips for
+   icon buttons.
+6. **Store.** HopLens supports iPad, so App Store Connect needs iPad
+   screenshots (the 13" size) to submit: they come from the screenshot
+   tests at an iPad size once the layouts are ready. Google Play: 7" and
+   10" tablet screenshots, and the large-screen app quality checklist.
+7. **On real devices.** iPhone 13 Pro (390 pt), Huawei Y9s (Android 10,
+   about 360 dp), Display Zoom and the largest Display size on both, the
+   iPad app on the MacBook (Apple silicon), and in CI the iPad simulator
+   and the Pixel Tablet and Pixel Fold emulators beside the phone ones.
+
+## Sources
+
+- Android: [window size classes](https://developer.android.com/develop/adaptive-apps/guides/use-window-size-classes),
+  [orientation and resizability in Android 16](https://developer.android.com/develop/adaptive-apps/guides/app-orientation-aspect-ratio-resizability).
+- Apple: [TN3192, migrating from `UIRequiresFullScreen`](https://developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key),
+  WWDC25 "Elevate the design of your iPad app".
+- iPhone 17 sizes: [Use Your Loaf](https://useyourloaf.com/blog/iphone-17-screen-sizes/).

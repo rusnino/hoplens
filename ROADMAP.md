@@ -103,6 +103,34 @@ Play review if left undone. UX items come from the
       so the encryption inventory and the ANSSI declaration stay accurate —
       [docs/store/encryption.md](docs/store/encryption.md)
 
+**Screen sizes: small and large phones, foldables, tablets** —
+[docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
+
+- [ ] A size matrix in the tests: 320, 360, 375, 402 and 440 wide, phones
+      in landscape (compact height), medium and expanded widths; 200 % text
+      at 320 dp; a measurement keeps running and keeps its results when the
+      window is resized, rotated or unfolded
+- [ ] Small phones and landscape: segmented controls that do not fit become
+      a menu or a scrolling row; more than two navigation-bar actions go into
+      a "More" menu on narrow widths; charts keep a minimum height in
+      compact height and the page scrolls
+- [ ] Large windows (600 dp and up): a navigation rail on Android, a sidebar
+      or the iPadOS top tab bar on iPad; list–detail for a target (hops
+      beside the selected hop or the graph and charts), History and Tools; a
+      readable maximum width for forms and lists
+- [ ] Resizing and multitasking: iPadOS 26 windows, Slide Over, Stage
+      Manager, Android split screen and desktop windowing, ChromeOS; layouts
+      follow the window, never the device
+- [ ] Keyboard and pointer: Return starts, Esc stops, ⌘R / Ctrl+R runs
+      again; hover; a secondary click opens the hop menu
+- [ ] ⛔ App Store: iPad screenshots (13") — HopLens supports iPad, so App
+      Store Connect needs them; from the screenshot tests at an iPad size.
+      Google Play: 7" and 10" tablet screenshots and the large-screen
+      quality checklist
+- [ ] On real devices: iPhone 13 Pro and Huawei Y9s with Display Zoom /
+      the largest Display size; the iPad app on the MacBook (Apple silicon);
+      in CI the iPad simulator and Pixel Tablet / Pixel Fold emulators
+
 **Features**
 
 - [ ] Bandwidth: keep an xfr pre-shared key in the iOS Keychain / Android
