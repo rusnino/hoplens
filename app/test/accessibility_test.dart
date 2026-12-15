@@ -6,7 +6,8 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show Navigator, Scrollable, ValueKey;
+import 'package:flutter/widgets.dart'
+    show Navigator, Scrollable, Semantics, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/about/report_problem.dart';
@@ -509,6 +510,16 @@ void main() {
     await tester.tap(find.text('Tools'));
     await tester.pumpAndSettle();
     await _checkGuidelines(tester);
+    // The list beside the open tool: its row reads as selected.
+    await tester.tap(find.text('Ping'));
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
+    final row = tester.getSemantics(
+      find
+          .ancestor(of: find.text('Ping'), matching: find.byType(Semantics))
+          .first,
+    );
+    expect(row.flagsCollection.isSelected, Tristate.isTrue);
     semantics.dispose();
   }, variant: both);
 

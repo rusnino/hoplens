@@ -12,6 +12,7 @@ import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'list_detail.dart' show PaneRoot;
 import 'live.dart';
 
 /// True when the UI should follow Apple's Human Interface Guidelines.
@@ -278,6 +279,7 @@ class AdaptivePage extends StatelessWidget {
         navigationBar: largeTitle
             ? null
             : CupertinoNavigationBar(
+                automaticallyImplyLeading: !PaneRoot.of(context),
                 middle: _Title(title: title, subtitle: subtitle),
                 trailing: trailing,
               ),
@@ -303,6 +305,7 @@ class AdaptivePage extends StatelessWidget {
     }
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !PaneRoot.of(context),
         title: _Title(title: title, subtitle: subtitle),
         actions: barActions(context, actions),
       ),
@@ -908,6 +911,7 @@ class AdaptiveTile extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
+    this.selected = false,
   });
 
   final AdaptiveIcon? icon;
@@ -916,10 +920,16 @@ class AdaptiveTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
 
+  /// The row whose page is open beside the list (list_detail.dart).
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     if (isApple(context)) {
-      return CupertinoListTile(
+      final tile = CupertinoListTile(
+        backgroundColor: selected
+            ? CupertinoColors.systemFill.resolveFrom(context)
+            : null,
         leading: icon == null
             ? null
             : Icon(
@@ -945,6 +955,7 @@ class AdaptiveTile extends StatelessWidget {
         trailing: onTap == null ? null : const CupertinoListTileChevron(),
         onTap: onTap,
       );
+      return selected ? Semantics(selected: true, child: tile) : tile;
     }
     return ListTile(
       leading: icon == null ? null : Icon(icon!.material),
@@ -952,6 +963,10 @@ class AdaptiveTile extends StatelessWidget {
       subtitle: subtitle == null ? null : Text(subtitle!),
       trailing: trailing,
       onTap: onTap,
+      selected: selected,
+      selectedTileColor: selected
+          ? Theme.of(context).colorScheme.secondaryContainer
+          : null,
     );
   }
 }

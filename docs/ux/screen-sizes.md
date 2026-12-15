@@ -42,8 +42,21 @@ a rail or a sidebar gets its own window size, so its pages lay out for the
 width they have. Lists, forms and notices stay in a column at most 720
 wide, centred; the iOS main button at the bottom and the target's tool
 picker keep to that width too. Tabs, pages and their state stay when the
-window changes between these layouts. Still to come: list–detail, and on
-Android pages opened from a section still cover the rail.
+window changes between these layouts.
+
+**Since v0.50 (item 3, list–detail).** Where a section is at least 840
+wide, History and Tools show their list (320–360 wide, 420 with large text)
+beside the run or tool opened from it, as an iPad split view and Material's
+list–detail layout do; the row is marked as selected, and the pane says
+what to choose until then. The page beside the list has no Back on iOS;
+Android Back closes it. Opening another row replaces it, and a measurement
+running there keeps on (it is listed on Overview, as after Back). When the
+window narrows, the open page becomes a pushed page with Back to the list;
+when it widens, it goes back beside the list — the same page, still
+measuring. The shell is laid out for the room it gets; where the page
+belongs follows the section's width in the window, known before layout.
+Still to come: a target's hops beside the selected hop, and on Android
+pages opened from Overview still cover the rail.
 
 ## Think in window sizes, not devices
 

@@ -10,6 +10,7 @@ import '../share/report_image.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
 import '../ui/adaptive.dart';
+import '../ui/list_detail.dart';
 import 'compare.dart';
 import 'compare_screen.dart';
 import 'history_store.dart';
@@ -153,15 +154,20 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ),
         ),
       ),
-      onDismissed: (_) => HistoryStore.instance.delete(e.id),
+      onDismissed: (_) {
+        closeDetail(context, e.id);
+        HistoryStore.instance.delete(e.id);
+      },
       child: AdaptiveTile(
         icon: _icon(e.tool),
         title: '${e.title} · ${e.target}',
         // The network before the summary: one line, and the network is
         // what tells two evenings apart (the detail has the full summary).
         subtitle: [_time(e.time), ?e.network?.short, ?e.summary].join(' · '),
-        onTap: () => pushPage(
+        selected: detailShown(context, e.id),
+        onTap: () => openDetail(
           context,
+          id: e.id,
           title: e.title,
           builder: (_) => HistoryDetail(engine: engine, entry: e),
         ),
@@ -211,7 +217,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
       );
     }
-    if (ok == true) HistoryStore.instance.clear();
+    if (ok != true || !context.mounted) return;
+    closeDetail(context);
+    HistoryStore.instance.clear();
   }
 }
 

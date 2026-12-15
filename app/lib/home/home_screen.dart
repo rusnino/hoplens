@@ -17,6 +17,7 @@ import '../trace/traceroute_screen.dart';
 import '../history/history_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
+import '../ui/list_detail.dart';
 import '../ui/live.dart';
 import 'favourites_screen.dart';
 import 'saved_targets.dart';
@@ -57,8 +58,21 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _page(int i) => switch (i) {
     0 => OverviewScreen(engine: widget.engine),
-    1 => HistoryScreen(engine: widget.engine),
-    _ => ToolsScreen(engine: widget.engine),
+    // In a wide window, the list beside the opened run or tool.
+    1 => ListDetail(
+      list: HistoryScreen(engine: widget.engine),
+      empty: const EmptyPane(
+        icon: AdaptiveIcon(Icons.history, CupertinoIcons.clock),
+        text: 'Choose a run to see it here.',
+      ),
+    ),
+    _ => ListDetail(
+      list: ToolsScreen(engine: widget.engine),
+      empty: const EmptyPane(
+        icon: AdaptiveIcon(Icons.handyman_outlined, CupertinoIcons.wrench),
+        text: 'Choose a tool to open it here.',
+      ),
+    ),
   };
 
   static const _labels = ['Overview', 'History', 'Tools'];
@@ -67,7 +81,14 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      LayoutBuilder(builder: (context, c) => _tabs(context, c.maxWidth)),
+      // Laid out for the room it gets; the sections learn their width from
+      // the window before that (a page pushed over them moves by it).
+      SectionWidth(
+        width: _sectionWidth(context),
+        child: LayoutBuilder(
+          builder: (context, c) => _tabs(context, c.maxWidth),
+        ),
+      ),
       // Measurements left with Back keep running here, off screen.
       Positioned.fill(child: LiveHost(showOverview: _showOverview)),
     ],
@@ -97,31 +118,39 @@ class _HomeShellState extends State<HomeShell> {
 
   Widget _tabs(BuildContext context, double width) {
     if (isApple(context)) {
+      final i = _iosTabs.index;
+      // Every tab built, as on Android: the same tabs, with their pages and
+      // state, move between the tab bar and the sidebar.
+      final tabs = IndexedStack(
+        key: _pagesKey,
+        index: i,
+        children: [
+          for (var t = 0; t < 3; t++) _iosTab(t, sidebar: expandedWidth(width)),
+        ],
+      );
       if (expandedWidth(width)) {
-        final i = _iosTabs.index;
         return _Sidebar.layout(
           context,
           width: width,
           selected: i,
           onSelected: (n) => _iosTabs.index = n,
-          child: IndexedStack(
-            index: i,
-            children: [for (var t = 0; t < 3; t++) _iosTab(t, sidebar: true)],
-          ),
+          icon: (n) => _icon(n, selected: n == i),
+          child: tabs,
         );
       }
-      return CupertinoTabScaffold(
-        controller: _iosTabs,
+      return _IosTabScaffold(
         tabBar: CupertinoTabBar(
+          currentIndex: i,
+          onTap: (n) => _iosTabs.index = n,
           items: [
-            for (var i = 0; i < 3; i++)
+            for (var t = 0; t < 3; t++)
               BottomNavigationBarItem(
-                icon: _icon(i, selected: false),
-                label: _labels[i],
+                icon: _icon(t, selected: false),
+                label: _labels[t],
               ),
           ],
         ),
-        tabBuilder: (_, i) => _iosTab(i, sidebar: false),
+        child: tabs,
       );
     }
     final pages = IndexedStack(
@@ -131,12 +160,15 @@ class _HomeShellState extends State<HomeShell> {
     );
     void select(int i) => setState(() => _tab = i);
     if (mediumWidth(width)) {
+      final rail = _railWidth(context);
+      final inset = MediaQuery.paddingOf(context).left;
       return Scaffold(
         body: Row(
           children: [
             SafeArea(
               right: false,
               child: NavigationRail(
+                minWidth: rail,
                 selectedIndex: _tab,
                 onDestinationSelected: select,
                 labelType: NavigationRailLabelType.all,
@@ -151,7 +183,13 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
             // The rail keeps the left inset (a camera cutout on its side).
-            Expanded(child: _BesidePanel(sidebar: false, child: pages)),
+            Expanded(
+              child: _BesidePanel(
+                sidebar: false,
+                width: width - rail - inset,
+                child: pages,
+              ),
+            ),
           ],
         ),
       );
@@ -173,6 +211,35 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  /// A section's width in the window as it is now: the window less the
+  /// sidebar or the rail, as [_tabs] lays them out.
+  double _sectionWidth(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    if (isApple(context)) {
+      return expandedWidth(w) ? w - _Sidebar.widthFor(w) : w;
+    }
+    if (!mediumWidth(w)) return w;
+    return w - _railWidth(context) - MediaQuery.paddingOf(context).left;
+  }
+
+  /// The rail as wide as its longest label at the user's text size, and
+  /// known before layout (the section beside it lays out for the rest).
+  double _railWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(fontWeight: FontWeight.w700);
+    var widest = 0.0;
+    for (final label in _labels) {
+      final p = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      if (p.width > widest) widest = p.width;
+      p.dispose();
+    }
+    return widest + 32 > 80 ? widest + 32 : 80;
+  }
+
   Widget _icon(int i, {required bool selected}) {
     final apple = isApple(context);
     final icon = Icon(switch ((i, apple, selected)) {
@@ -190,13 +257,65 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+/// iOS on a phone (and an iPad up to 840 wide): the tabs above a tab bar,
+/// laid out as `CupertinoTabScaffold` does (a translucent bar the content
+/// scrolls under; the keyboard covers it). Unlike it, every tab is built
+/// from the start, so a tab keeps its pages when the window changes to the
+/// sidebar and back, even one never opened in this layout.
+class _IosTabScaffold extends StatelessWidget {
+  const _IosTabScaffold({required this.tabBar, required this.child});
+
+  final CupertinoTabBar tabBar;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    var inner = media.removeViewInsets(removeBottom: true);
+    var padding = EdgeInsets.only(bottom: media.viewInsets.bottom);
+    // Padded for the bar unless a keyboard already covers it.
+    if (tabBar.preferredSize.height > media.viewInsets.bottom) {
+      final bottom = tabBar.preferredSize.height + media.padding.bottom;
+      if (tabBar.opaque(context)) {
+        padding = EdgeInsets.only(bottom: bottom);
+        inner = inner.removePadding(removeBottom: true);
+      } else {
+        inner = inner.copyWith(padding: inner.padding.copyWith(bottom: bottom));
+      }
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CupertinoTheme.of(context).scaffoldBackgroundColor,
+      ),
+      child: Stack(
+        children: [
+          MediaQuery(
+            data: inner,
+            child: Padding(padding: padding, child: child),
+          ),
+          MediaQuery.withNoTextScaling(
+            child: Align(alignment: Alignment.bottomCenter, child: tabBar),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The open section beside a sidebar or a rail: its window is the part it
 /// gets (size, and no left inset, which the panel keeps), so its pages lay
 /// out for that width.
 class _BesidePanel extends StatelessWidget {
-  const _BesidePanel({required this.sidebar, required this.child});
+  const _BesidePanel({
+    required this.sidebar,
+    required this.width,
+    required this.child,
+  });
 
   final bool sidebar;
+
+  /// The section's width: the window's less the sidebar or the rail.
+  final double width;
   final Widget child;
 
   /// True on a page shown beside the iPad sidebar.
@@ -204,26 +323,24 @@ class _BesidePanel extends StatelessWidget {
       context.dependOnInheritedWidgetOfExactType<_SidebarShown>() != null;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) {
-      final media = MediaQuery.of(context);
-      final page = MediaQuery(
-        data: media
-            .removePadding(removeLeft: true)
-            .removeViewPadding(removeLeft: true)
-            .copyWith(size: Size(c.maxWidth, media.size.height)),
-        child: child,
-      );
-      // A semantics container of its own: the section's navigator blocks
-      // what was painted before it (its routes' barriers), and the sidebar
-      // or rail beside it has to stay readable.
-      return Semantics(
-        container: true,
-        explicitChildNodes: true,
-        child: sidebar ? _SidebarShown(child: page) : page,
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final page = MediaQuery(
+      data: media
+          .removePadding(removeLeft: true)
+          .removeViewPadding(removeLeft: true)
+          .copyWith(size: Size(width, media.size.height)),
+      child: child,
+    );
+    // A semantics container of its own: the section's navigator blocks
+    // what was painted before it (its routes' barriers), and the sidebar
+    // or rail beside it has to stay readable.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: sidebar ? _SidebarShown(child: page) : page,
+    );
+  }
 }
 
 class _SidebarShown extends InheritedWidget {
@@ -246,25 +363,35 @@ class _Sidebar extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final Widget Function(int i) icon;
 
+  /// The sidebar's width in a window [width] wide.
+  static double widthFor(double width) => width >= 1200 ? 320 : 280;
+
   static Widget layout(
     BuildContext context, {
     required double width,
     required int selected,
     required ValueChanged<int> onSelected,
+    required Widget Function(int i) icon,
     required Widget child,
   }) {
-    final shell = context.findAncestorStateOfType<_HomeShellState>();
+    final sidebar = widthFor(width);
     return Row(
       children: [
         SizedBox(
-          width: width >= 1200 ? 320 : 280,
+          width: sidebar,
           child: _Sidebar(
             selected: selected,
             onSelected: onSelected,
-            icon: (i) => shell!._icon(i, selected: i == selected),
+            icon: icon,
           ),
         ),
-        Expanded(child: _BesidePanel(sidebar: true, child: child)),
+        Expanded(
+          child: _BesidePanel(
+            sidebar: true,
+            width: width - sidebar,
+            child: child,
+          ),
+        ),
       ],
     );
   }
@@ -979,8 +1106,10 @@ class ToolsScreen extends StatelessWidget {
                 icon: AdaptiveIcon(t.icon, t.cupertinoIcon),
                 title: t.title,
                 subtitle: t.subtitle,
-                onTap: () => pushPage(
+                selected: detailShown(context, t.title),
+                onTap: () => openDetail(
                   context,
+                  id: t.title,
                   title: t.title,
                   builder: (_) => t.open(engine),
                 ),
@@ -996,8 +1125,10 @@ class ToolsScreen extends StatelessWidget {
               ),
               title: 'About HopLens',
               subtitle: 'Version, privacy policy, source code',
-              onTap: () => pushPage(
+              selected: detailShown(context, 'about'),
+              onTap: () => openDetail(
                 context,
+                id: 'about',
                 title: 'About',
                 builder: (_) => AboutScreen(engine: engine),
               ),

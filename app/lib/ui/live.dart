@@ -210,6 +210,14 @@ class LivePageController {
   final Set<LiveTool> watched = {};
 
   bool get running => _tools.any((t) => t.liveRunning);
+
+  /// The route showing the page now.
+  _LivePageState? _shownIn;
+
+  /// The page is about to move to another route (list_detail.dart): the
+  /// route it leaves lets go of it, so the page cannot be taken back there
+  /// if that route builds once more before it goes.
+  void release() => _shownIn?._release();
 }
 
 /// The page of a route pushed with [pushPage].
@@ -233,6 +241,11 @@ class LivePage extends StatefulWidget {
 class _LivePageState extends State<LivePage> {
   LivePageController? _page;
   bool _left = false;
+  bool _released = false;
+
+  void _release() {
+    if (mounted && !_released) setState(() => _released = true);
+  }
 
   LivePageController _controller(BuildContext context) => _page ??=
       widget.reopen ??
@@ -251,6 +264,8 @@ class _LivePageState extends State<LivePage> {
   @override
   Widget build(BuildContext context) {
     final page = _controller(context);
+    if (_released) return const SizedBox.shrink();
+    if (!_left) page._shownIn = this;
     return PopScope(
       onPopInvokedWithResult: _popped,
       child: _left
