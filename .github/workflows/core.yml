@@ -3,9 +3,9 @@ name: core
 on:
   push:
     branches: [main]
-    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", "app/assets/licenses/**", "app/tool/**", "docs/store/crypto-crates.txt", ".github/scripts/check-crypto-crates.py", ".github/workflows/core.yml"]
+    paths: ["core/**", "cli/**", "app/rust/**", "app/lib/src/rust/**", "app/assets/licenses/**", "app/tool/**", "docs/store/crypto-crates.txt", ".github/scripts/check-crypto-crates.py", ".github/workflows/core.yml"]
   pull_request:
-    paths: ["core/**", "app/rust/**", "app/lib/src/rust/**", "app/assets/licenses/**", "app/tool/**", "docs/store/crypto-crates.txt", ".github/scripts/check-crypto-crates.py", ".github/workflows/core.yml"]
+    paths: ["core/**", "cli/**", "app/rust/**", "app/lib/src/rust/**", "app/assets/licenses/**", "app/tool/**", "docs/store/crypto-crates.txt", ".github/scripts/check-crypto-crates.py", ".github/workflows/core.yml"]
   workflow_dispatch:
 
 permissions:
@@ -18,6 +18,8 @@ env:
   RUST_VERSION: "1.100.1"
 
 jobs:
+  # The workspace in core/ includes the `hoplens` CLI (cli/), so fmt, clippy
+  # and the tests below cover it too.
   rust:
     name: Rust core (${{ matrix.os }})
     strategy:

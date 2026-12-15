@@ -1,0 +1,125 @@
+# hoplens — the command-line tool
+
+`hoplens` runs the HopLens diagnostics from a terminal on macOS and Linux:
+the same Rust core as the app (`core/`), without the app. It is the first
+desktop piece of HopLens; the plan for the desktop apps (HopLens on a large
+screen in Flutter, a monitoring console) is in [ROADMAP.md](../ROADMAP.md).
+
+## Install
+
+```bash
+# macOS and Linux (Homebrew)
+brew install rusnino/tap/hoplens
+```
+
+Or download `hoplens-<version>-<target>.tar.gz` from the
+[GitHub Releases](https://github.com/rusnino/hoplens/releases) (with a
+`.sha256` beside it), unpack it and put `hoplens` on your `PATH`:
+
+| System | Target |
+|---|---|
+| macOS, Apple silicon | `aarch64-apple-darwin` |
+| macOS, Intel | `x86_64-apple-darwin` |
+| Linux, x86-64 (glibc 2.35+: Ubuntu 22.04, Debian 12 and newer) | `x86_64-unknown-linux-gnu` |
+| Linux, ARM64 | `aarch64-unknown-linux-gnu` |
+
+The macOS binaries are not signed: installed with Homebrew they run as they
+are; downloaded with a browser, clear the quarantine first
+(`xattr -d com.apple.quarantine hoplens`). Windows comes later — its ICMP
+works differently ([ROADMAP.md](../ROADMAP.md), backlog).
+
+From source: `cd core && cargo install --path ../cli` (the CLI is a member
+of the Rust workspace in `core/`).
+
+## Commands
+
+```text
+hoplens ping <host>      Echo Requests, loss and latency (-c count, -i interval, -t TTL)
+hoplens trace <host>     Traceroute report: all hops for -c rounds on one path, like mtr --report
+hoplens mtu <host>       Path MTU: the largest unfragmented packet, black holes located
+hoplens dns <name> [T]   DNS query (A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA, SRV); -s servers
+hoplens whois <query>    WHOIS for a domain, an IP address or AS13335, following referrals
+hoplens asn <ip>         Origin AS, prefix, country and registry (Team Cymru)
+hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for one)
+hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
+hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
+```
+
+Every probing command takes `-4` / `-6` to choose the IP version of a host
+name (`-6` reaches an IPv4-only host through the network's NAT64, as in the
+app) and `-W` for the wait. `hoplens <command> --help` lists all options.
+
+An example (shortened):
+
+```text
+$ hoplens trace -c 20 one.one.one.one
+hoplens trace to one.one.one.one (1.1.1.1): 20 rounds, Paris flow 45986, target at hop 7
+  #  Host                          AS                      Loss%  Sent    Last     Avg    Best   Worst   StDev
+  1  router.lan (192.168.1.1)                                0.0    20     1.1     1.3     0.9     2.4     0.3
+  2  ???                                                   100.0    20       -       -       -       -       -
+  …
+```
+
+How `trace` works: every round sends one Echo Request per TTL, all at once,
+on one Paris flow, so through per-flow load balancers each hop's statistics
+follow one router ([monitor.md](monitor.md)). Several routers at one TTL
+are listed under the hop; route changes and a changed path length are
+listed under the table. A hop that shows loss while the hops after it do
+not is usually a router that rate-limits ICMP, not a problem — judge the
+path by the target's loss.
+
+### JSON
+
+`--json` prints one JSON document on stdout instead of text, for scripts.
+Each has a `format` key:
+
+| Command | `format` |
+|---|---|
+| `trace` | `hoplens-monitor/1` — the app's path monitor export ([monitor.md](monitor.md)) plus `host` and `hosts` (reverse name and AS per address) |
+| `ping` | `hoplens-ping/1` — `probes` (seq, kind, from, rtt_ms, icmp_code) and `summary` |
+| `mtu` | `hoplens-mtu/1` |
+| `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
+
+Latencies are in milliseconds, sizes in bytes (IP header included).
+
+### Exit status
+
+0 — done; 1 — the target never answered (`ping`, `mtu`) or no public
+address was found (`myip`); 2 — an error (message on stderr).
+
+## Permissions
+
+`hoplens` needs no root and no setuid, like the app: ICMP goes through
+datagram ("ping") sockets and ports through plain `connect()`
+([probing.md](probing.md), [scanning.md](scanning.md)).
+
+- **Linux** allows ping sockets only to the groups in
+  `net.ipv4.ping_group_range`. Most systemd-based distributions open it to
+  everyone; where it is closed, `hoplens` says so and how to open it:
+  `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"` (and a file in
+  `/etc/sysctl.d/` to keep it).
+- **macOS** needs nothing. Local Network privacy does not apply to tools run
+  from Terminal or over SSH; if another app starts `hoplens` (an IDE, a
+  launch agent), probes to local devices need that app to have Local
+  Network access (System Settings › Privacy & Security › Local Network).
+
+What raw sockets would add (TCP SYN traceroute, LLDP/CDP) is not in the CLI
+yet; it would be a desktop-only option on top of the core, which stays free
+of anything a phone's sandbox forbids.
+
+## Scope of this first version
+
+In: the commands above, text and JSON. Not yet (backlog in
+[ROADMAP.md](../ROADMAP.md)): a live TUI (`ratatui`), ping until Ctrl-C,
+traceroute over UDP and all-paths (multipath) traces, LAN scan, bandwidth
+tests, Windows, `.deb` / AUR / Scoop packages, `hoplens mcp` and
+`hoplens agent`.
+
+## Releases
+
+The CLI has the version of the whole project (`[workspace.package]` in
+`core/Cargo.toml`) and is released with every `vX.Y.Z`: `tag-release`
+starts the `cli-release` workflow, which builds the four targets, attaches
+the archives to the GitHub Release and writes `Formula/hoplens.rb` in
+[rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) — see
+[release.md](release.md).

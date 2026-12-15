@@ -84,9 +84,13 @@ fi
 echo "Released $tag at ${commit:0:7}" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 # A tag pushed with the workflow token starts no workflow, but a dispatch
-# does: build the signed APK for the new release (release.yml attaches it).
-# Without the upload key the build would be debug-signed and attach nothing.
+# does: build the command-line tool (cli-release.yml attaches its archives
+# and updates the Homebrew formula; it needs no signing key) and the signed
+# APK (release.yml attaches it). Without the upload key the APK build would
+# be debug-signed and attach nothing.
 if [ "$new_release" = true ]; then
+  gh workflow run cli-release.yml --ref "$tag"
+  echo "Started the CLI release build for $tag" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
   if [ "${HAS_UPLOAD_KEY:-false}" = true ]; then
     gh workflow run release.yml --ref "$tag"
     echo "Started the release build for $tag" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

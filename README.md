@@ -2,7 +2,8 @@
 
 # HopLens
 
-Open-source network diagnostics for iOS and Android — ping, traceroute
+Open-source network diagnostics for iOS and Android — and, on the same
+core, the `hoplens` command-line tool for macOS and Linux — ping, traceroute
 (one path or every load-balanced path), path MTU discovery, LAN and port
 scans, continuous per-hop path monitoring, DNS/WHOIS/ASN lookups and
 bandwidth tests in one app.
@@ -12,7 +13,7 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.51.0. Ping, traceroute (Paris single path or all ECMP paths,
+> Status: v0.52.0. Ping, traceroute (Paris single path or all ECMP paths,
 > over ICMP or, on Android, UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
 > scan, continuous path monitoring, bandwidth tests against public iperf3
 > servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and
@@ -21,6 +22,10 @@ is not affiliated with any of them.
 > IPv6, tested in CI against real Linux routers, real iperf3 and xfr servers
 > and the live internet; not yet tried on a physical phone. The UI follows
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
+>
+> New in v0.52: `hoplens` in a terminal — `brew install rusnino/tap/hoplens`
+> ([docs/cli.md](docs/cli.md)). Plans for the desktop:
+> [docs/desktop.md](docs/desktop.md).
 
 <p align="center">
   <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="23%">
@@ -63,6 +68,7 @@ core/           Rust workspace — networking engine shared by both platforms
   netinfo/      local interfaces (getifaddrs) and address scopes
   monitor/      continuous per-hop monitoring, route-change events, JSON export
   bandwidth/    throughput tests: own iperf3 client, xfr library
+cli/            `hoplens` command-line tool (macOS, Linux), a member of the core workspace
 docs/           design notes
 ```
 
@@ -85,8 +91,9 @@ Shipped releases, the backlog and the dependency policy:
 ## Building
 
 ```bash
-# Rust core
+# Rust core (and the CLI, a member of its workspace)
 cd core && cargo test
+cd core && cargo run -p hoplens-cli -- trace example.com
 
 # App (needs Rust; cargokit compiles the bridge during the build)
 cd app && flutter pub get && flutter run

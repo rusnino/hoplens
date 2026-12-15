@@ -1,11 +1,13 @@
 # HopLens — notes for coding agents
 
-Mobile network diagnostics app: Flutter UI (`app/`) + Rust networking core (`core/`).
+Mobile network diagnostics app: Flutter UI (`app/`) + Rust networking core
+(`core/`), plus the `hoplens` command-line tool (`cli/`, macOS / Linux) on the
+same core — `docs/cli.md`; desktop plans in `docs/desktop.md`.
 
 ## Commands
 
 ```bash
-cd core && cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test
+cd core && cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test   # includes ../cli
 cd app/rust && cargo clippy -- -D warnings
 cd app && flutter analyze && flutter test
 ```
@@ -23,9 +25,10 @@ licenses data and commit it: `python3 app/tool/rust_licenses.py` (needs
 on drift). A crate whose licence cargo-about cannot read needs a `clarify`
 entry in `app/rust/about.toml`; never add GPL or AGPL to its accepted list.
 Security advisories for the shipped crates:
-`cargo deny --manifest-path app/rust/Cargo.toml check advisories` (daily in
-CI). Triage by exposure and every `ignore` in `app/rust/deny.toml` needs a
-reason — `docs/dependencies.md`.
+`cargo deny --manifest-path app/rust/Cargo.toml check advisories`, and for the
+CLI `cargo deny --manifest-path cli/Cargo.toml --config cli/deny.toml check
+advisories` (daily in CI). Triage by exposure and every `ignore` in a
+`deny.toml` needs a reason — `docs/dependencies.md`.
 
 Run both before every commit. CI (`.github/workflows/`) runs the same checks
 plus Android APK and unsigned iOS builds on GitHub-hosted runners.
@@ -33,8 +36,10 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
 ## Rules
 
 - No raw sockets and nothing that needs root: the code must work inside an
-  iOS/Android app sandbox. Read `docs/probing.md` before touching `core/probe`
-  and `docs/scanning.md` before touching `core/scan`.
+  iOS/Android app sandbox. This is about `core/`: the CLI (`cli/`) is a thin
+  adapter over it like `app/rust`, and anything desktop-only that needs
+  privileges stays out of `core/`. Read `docs/probing.md` before touching
+  `core/probe` and `docs/scanning.md` before touching `core/scan`.
 - Keep `core/` free of Flutter/mobile dependencies. `app/rust` (bridge crate)
   only adapts types; networking logic belongs in `core/`.
 - UI talks to the network only through `NetEngine` (`app/lib/net/`), so
@@ -74,12 +79,13 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   and dependency updates that ship bump the patch; the build number comes
   from CI — `docs/dependencies.md`) in all three places together — `app/pubspec.yaml`
   (`version:`; keep `+1`, CI sets the build number), `core/Cargo.toml`
-  (`[workspace.package] version`) and `app/rust/Cargo.toml`. Mark the feature
-  in `ROADMAP.md`. Write the release notes in the same commit:
+  (`[workspace.package] version`, which the CLI inherits) and
+  `app/rust/Cargo.toml`. Mark the feature in `ROADMAP.md`. Write the release notes in the same commit:
   `docs/releases/vX.Y.Z.md` (Added / Changed / Known limits). When CI is
-  green on that commit, the `tag-release` workflow tags it and publishes the
-  GitHub Release automatically (agent sessions cannot push tags or create
-  releases themselves) — see `docs/release.md`. Check that run after pushing.
+  green on that commit, the `tag-release` workflow tags it, publishes the
+  GitHub Release and starts the CLI build (`cli-release`) automatically
+  (agent sessions cannot push tags or create releases themselves) — see
+  `docs/release.md`. Check that run after pushing.
 - Ideas and follow-ups that come up while working (limitations, "later",
   "possible follow-up") go into the **Backlog** of `ROADMAP.md` as checklist items,
   with a link to the doc that explains them — not only into `docs/`. When a

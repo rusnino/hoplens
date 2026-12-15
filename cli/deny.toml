@@ -1,0 +1,20 @@
+# cargo-deny: RustSec advisories for the crates in the `hoplens` command-line
+# tool (core/Cargo.lock). Run from the repository root:
+#   cargo deny --manifest-path cli/Cargo.toml --config cli/deny.toml check advisories
+# Daily in CI (workflow "advisories"); triage rules in docs/dependencies.md.
+
+[graph]
+# What ships: the release targets of the CLI (docs/cli.md), no dev-dependencies.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+exclude-dev = true
+
+[advisories]
+unmaintained = "workspace"
+yanked = "warn"
+# Each entry: why the CLI is not exposed, and when it goes away.
+ignore = []

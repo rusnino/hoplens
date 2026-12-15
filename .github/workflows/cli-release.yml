@@ -1,0 +1,133 @@
+name: cli-release
+
+# Builds the `hoplens` command-line tool for macOS and Linux and, for a
+# version tag, attaches the archives to its GitHub Release and updates the
+# Homebrew formula in rusnino/homebrew-tap. See docs/cli.md and
+# docs/release.md.
+#
+# Started by tag-release for every new version (a tag pushed with the
+# workflow token starts no workflow), by pushing a v* tag, or by hand —
+# from a branch it only builds the archives (artifacts).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write # attach the archives to the GitHub Release
+
+# Pinned toolchains: bumped together in all workflows by the monthly
+# dependency release (docs/dependencies.md).
+env:
+  RUST_VERSION: "1.100.1"
+  TAP_REPO: rusnino/homebrew-tap
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          # 22.04: binaries that run on glibc 2.35 and newer.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          key: ${{ matrix.target }}
+
+      - name: Version
+        run: |
+          version=$(sed -nE 's/^version = "([^"]+)"/\1/p' core/Cargo.toml | head -1)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::core/Cargo.toml says $version, the tag $GITHUB_REF_NAME"; exit 1; }
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: core
+        run: cargo build --release --locked -p hoplens-cli --target ${{ matrix.target }}
+
+      - name: Check the binary runs (native targets)
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: core/target/${{ matrix.target }}/release/hoplens --version
+
+      # Same version as app/tool/rust_licenses.py.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Package
+        run: |
+          name="hoplens-$VERSION-${{ matrix.target }}"
+          mkdir -p "dist/$name"
+          cp "core/target/${{ matrix.target }}/release/hoplens" LICENSE-MIT LICENSE-APACHE "dist/$name/"
+          python3 .github/scripts/cli-licenses.py > "dist/$name/THIRD-PARTY-LICENSES.md"
+          cp docs/cli.md "dist/$name/README.md"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          cat "dist/$name.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hoplens-cli-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.sha256
+          retention-days: 30
+
+  publish:
+    name: Attach to the release, update Homebrew
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: hoplens-cli-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach the archives to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          # tag-release creates the release (with its notes) before it starts
+          # this workflow; for a tag pushed by hand, wait for it briefly.
+          for _ in 1 2 3 4 5 6; do
+            gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
+            sleep 20
+          done
+          gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sha256 --clobber
+
+      - name: Update the formula in the Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret: the formula in $TAP_REPO is not updated (docs/release.md)"
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          python3 .github/scripts/homebrew-formula.py "$version" dist > hoplens.rb
+          path=Formula/hoplens.rb
+          # Through the contents API: GitHub makes the commit; nothing is
+          # pushed from the runner.
+          sha=$(gh api "repos/$TAP_REPO/contents/$path" --jq .sha 2>/dev/null || true)
+          args=(-f message="hoplens $version" -f content="$(base64 -w0 hoplens.rb)")
+          [ -n "$sha" ] && args+=(-f sha="$sha")
+          gh api -X PUT "repos/$TAP_REPO/contents/$path" "${args[@]}" --jq .commit.html_url
+          echo "Formula hoplens $version in $TAP_REPO" | tee -a "$GITHUB_STEP_SUMMARY"

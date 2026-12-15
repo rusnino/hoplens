@@ -56,8 +56,9 @@ one a day. Counted with today's crate list against the RustSec database.
 **Detection**
 
 - Workflow `advisories`, daily and on every dependency change:
-  `cargo deny check advisories` on the shipped crate graph
-  (`app/rust/deny.toml`) and OSV-Scanner on `app/pubspec.lock`. A scheduled
+  `cargo deny check advisories` on the shipped crate graphs — the app's
+  (`app/rust/deny.toml`) and the `hoplens` CLI's (`cli/deny.toml`, from
+  `core/Cargo.lock`) — and OSV-Scanner on `app/pubspec.lock`. A scheduled
   run that finds something opens an issue per ecosystem — the channel for
   agents, whose GitHub tokens cannot read Dependabot alerts.
 - Dependabot alerts (on since 13 December 2026): Cargo, pub and GitHub
@@ -84,8 +85,10 @@ and no stored data.
 
 1. `cd core && cargo update`, `cd app/rust && cargo update`,
    `cd app && flutter pub upgrade`.
-2. `cargo deny --manifest-path app/rust/Cargo.toml check advisories`; drop
-   `deny.toml` ignores that the update fixed (cargo-deny warns about them).
+2. `cargo deny --manifest-path app/rust/Cargo.toml check advisories` and
+   `cargo deny --manifest-path cli/Cargo.toml --config cli/deny.toml check advisories`;
+   drop `deny.toml` ignores that the update fixed (cargo-deny warns about
+   them).
 3. Licences screen data: `python3 app/tool/rust_licenses.py` (CI fails
    without it).
 4. flutter_rust_bridge moved: `cd app && flutter_rust_bridge_codegen generate`.

@@ -60,6 +60,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.49 ✅ | Large windows: a navigation rail on Android from 600 dp, a sidebar on iPad from 840 pt, a readable column (720) for lists and forms — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.50 ✅ | List–detail in large windows: History and Tools show their list beside the opened run or tool; the open page moves between the pane and a pushed page when the window changes, still measuring. Resizing and multitasking (iPad windows, Stage Manager, split screen, desktop windows): every layout follows the window, tested frame by frame — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.51 ✅ | Keyboard and pointer: ⌘R / Ctrl+R runs the page's main action, Esc stops it, a secondary click opens a hop's actions or a saved target's menu — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
+| v0.52 ✅ | `hoplens` command-line tool for macOS and Linux on the same core: ping, traceroute report (one Paris flow, mtr-style, names and AS per hop), path MTU with black holes, DNS, WHOIS, ASN, public IP, interfaces, port scan — text or JSON; release archives for 4 targets and `brew install rusnino/tap/hoplens` — [docs/cli.md](docs/cli.md) |
 
 ## Backlog
 
@@ -150,6 +151,39 @@ Play review if left undone. UX items come from the
       ports (sends a request, unlike today's passive banners) —
       [docs/scanning.md](docs/scanning.md)
 
+**Desktop and command line** — plan and decisions:
+[docs/desktop.md](docs/desktop.md); the CLI: [docs/cli.md](docs/cli.md)
+
+- [ ] Spike: the monitoring console's screen in Tauri 2 and in egui
+      (size, RAM / CPU with 10 targets, start-up, tray, ease for agents) —
+      the winner becomes the console; Flutter desktop traceroute and monitor
+      screens on macOS and Windows — [docs/desktop.md](docs/desktop.md)
+- [ ] Windows probe backend: `IcmpSendEcho2` without admin (ping, ICMP
+      traceroute), raw sockets with UAC for UDP / Paris, check
+      `TCP_ICMP_ERROR_INFO` for a TCP trace without admin; then the CLI for
+      Windows in Scoop (`rusnino/scoop-bucket`) and winget —
+      [docs/desktop.md](docs/desktop.md)
+- [ ] CLI: a live TUI for `trace` and `ping` (ratatui), ping until Ctrl-C
+      with its summary, UDP and all-paths traces, LAN scan and bandwidth
+      commands; `.deb` and AUR packages — [docs/cli.md](docs/cli.md)
+- [ ] `hoplens mcp` (the diagnostics as tools for AI agents) and
+      `hoplens agent` (a remote vantage point for reverse traces) —
+      [docs/cli.md](docs/cli.md)
+- [ ] HopLens desktop: the Flutter app on macOS and Windows (macos_ui /
+      fluent_ui, tray, launch at login); macOS via Developer ID +
+      notarization → cask in `rusnino/homebrew-tap`, Mac App Store later;
+      Windows via MSIX → Microsoft Store — [docs/desktop.md](docs/desktop.md)
+- [ ] Monitoring console (macOS, Windows): tray / menu bar, background
+      monitoring of several targets, history in SQLite, alerts (notification,
+      webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
+- [ ] HelpDesk: "why doesn't it work" layered check with a ticket report;
+      corporate service profiles (ports, TLS, clock skew, proxy / PAC, TLS
+      interception); which process holds a connection or port; hosts file
+      check — [docs/desktop.md](docs/desktop.md)
+- [ ] Desktop-only probing that needs privileges (TCP SYN traceroute,
+      LLDP / CDP neighbours): an option of the desktop tools, never in
+      `core/` — [docs/desktop.md](docs/desktop.md)
+
 **Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
 
 - [x] RustSec advisories in CI: `cargo deny check advisories` on the
@@ -216,5 +250,5 @@ Play review if left undone. UX items come from the
       (12 testers × 14 days), automated uploads via a service account
 - [ ] iOS: Apple Developer Program, signing with `fastlane match`, TestFlight
 
-Not planned: TCP SYN traceroute (needs raw sockets, unavailable to mobile
-apps).
+Not planned in the app: TCP SYN traceroute (needs raw sockets, unavailable to
+mobile apps); on the desktop it is in the backlog above.
