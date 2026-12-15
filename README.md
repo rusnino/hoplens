@@ -23,22 +23,22 @@ is not affiliated with any of them.
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
 
 <p align="center">
-  <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="200">
+  <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="23%">
   &nbsp;
-  <img src="docs/screenshots/ios/trace-all-paths-light.png" alt="iOS: traceroute, all paths: both routers of a load-balanced hop with their share of flows" width="200">
+  <img src="docs/screenshots/ios/trace-all-paths-light.png" alt="iOS: traceroute, all paths: both routers of a load-balanced hop with their share of flows" width="23%">
   &nbsp;
-  <img src="docs/screenshots/ios/lan-scan-light.png" alt="iOS: LAN scan with the router, a NAS, an iPhone that ignores ping, a printer and Home Assistant" width="200">
+  <img src="docs/screenshots/ios/lan-scan-light.png" alt="iOS: LAN scan with the router, a NAS, an iPhone that ignores ping, a printer and Home Assistant" width="23%">
   &nbsp;
-  <img src="docs/screenshots/ios/monitor-dark.png" alt="iOS: path monitor, dark theme" width="200">
+  <img src="docs/screenshots/ios/monitor-dark.png" alt="iOS: path monitor, dark theme" width="23%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/android/overview-light.png" alt="Android: Overview with this network and quick checks" width="200">
+  <img src="docs/screenshots/android/overview-light.png" alt="Android: Overview with this network and quick checks" width="23%">
   &nbsp;
-  <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="200">
+  <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="23%">
   &nbsp;
-  <img src="docs/screenshots/android/mtu-black-hole-light.png" alt="Android: Path MTU black hole: packets over 1428 bytes vanish without a report, located between hop 2 and hop 4" width="200">
+  <img src="docs/screenshots/android/mtu-black-hole-light.png" alt="Android: Path MTU black hole: packets over 1428 bytes vanish without a report, located between hop 2 and hop 4" width="23%">
   &nbsp;
-  <img src="docs/screenshots/android/compare-dark.png" alt="Android: two traceroutes compared: the path changed at hop 3 and the target got slower, dark theme" width="200">
+  <img src="docs/screenshots/android/compare-dark.png" alt="Android: two traceroutes compared: the path changed at hop 3 and the target got slower, dark theme" width="23%">
 </p>
 
 iOS on top (HIG: navigation bar, segmented control, context menu),
