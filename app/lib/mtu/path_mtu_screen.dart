@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
 import '../target/target_screen.dart';
+import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 
@@ -41,11 +42,23 @@ class PathMtuScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _PathMtuScreenState extends State<PathMtuScreen> {
+class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
   _Phase _phase = _Phase.idle;
+
+  @override
+  bool get liveRunning => _phase == _Phase.running;
+
+  @override
+  String get liveLabel => 'Path MTU · ${_host.text.trim()}';
+
+  @override
+  String get liveStatus => _status;
+
+  @override
+  void liveStop() => _stop();
   String? _target;
   String? _error;
   final List<MtuProbe> _probes = [];

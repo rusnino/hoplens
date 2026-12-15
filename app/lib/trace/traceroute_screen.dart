@@ -10,6 +10,7 @@ import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'path_graph.dart';
@@ -71,7 +72,7 @@ class TracerouteScreen extends StatefulWidget {
 enum _Phase { idle, running, done, stopped, failed }
 
 class _TracerouteScreenState extends State<TracerouteScreen>
-    with RecordsNetwork {
+    with RecordsNetwork, LiveTool {
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -91,6 +92,18 @@ class _TracerouteScreenState extends State<TracerouteScreen>
   /// Reverse DNS + ASN per responding address, filled in asynchronously.
   final Map<String, HopInfo> _info = {};
   final Set<String> _asked = {};
+
+  @override
+  bool get liveRunning => _phase == _Phase.running;
+
+  @override
+  String get liveLabel => 'Traceroute · ${_host.text.trim()}';
+
+  @override
+  String get liveStatus => _status;
+
+  @override
+  void liveStop() => _stop();
 
   @override
   void initState() {

@@ -9,6 +9,7 @@ import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'scan_notice.dart';
@@ -50,7 +51,8 @@ class PortScanScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _PortScanScreenState extends State<PortScanScreen> with RecordsNetwork {
+class _PortScanScreenState extends State<PortScanScreen>
+    with RecordsNetwork, LiveTool {
   late final TextEditingController _host = TextEditingController(
     text: widget.initialHost,
   );
@@ -59,6 +61,18 @@ class _PortScanScreenState extends State<PortScanScreen> with RecordsNetwork {
   );
   late PortSet _set = widget.initialSet;
   _Phase _phase = _Phase.idle;
+
+  @override
+  bool get liveRunning => _phase == _Phase.running;
+
+  @override
+  String get liveLabel => 'Port scan · ${_host.text.trim()}';
+
+  @override
+  String get liveStatus => _status;
+
+  @override
+  void liveStop() => _stop();
   String? _target;
   String? _error;
   int _total = 0;

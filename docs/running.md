@@ -7,49 +7,58 @@ measurements can keep running while the user looks elsewhere.
 
 - Probes run in the Rust core on background threads: the UI never waits for
   the network.
-- A measurement belongs to the screen it was started on and runs as long as
-  that screen exists:
-  - each bottom tab (Overview, History, Tools) keeps its own stack of
-    screens, so a monitor started from Overview keeps running while the user
-    is in Tools › LAN scan; both run at once;
+- A measurement belongs to the screen it was started on:
   - on a target's screen, switching between Ping, Trace, Monitor, MTU and
     Ports keeps the ones already running;
   - a screen opened on top (a hop › Ping this hop) leaves the one below
-    running.
-- **Back** closes the screen and ends its measurement (a monitor session is
-  saved to History first).
+    running;
+  - on iOS each bottom tab (Overview, History, Tools) keeps its own stack of
+    screens, so a monitor started from Overview runs on while the user is in
+    Tools. On Android a tool's screen covers the tab bar (Material: one
+    stack), so before v0.42 the only way out of it was Back.
+- **Back while it runs** (since v0.42) closes the screen, not the
+  measurement: Ping, Traceroute, Path monitor, Path MTU, port and LAN scans,
+  and the iperf3 / xfr bandwidth tests. The same on a target's screen: the
+  tools that were running there go on.
+- **Measuring**, at the top of Overview, lists what was left that way: the
+  tool and host ("Path monitor · 1.1.1.1"), its status updated every second
+  ("Round 34 · target 18 ms, 0% loss", "4 of 10 s · 94.2 Mbit/s") and
+  **Stop**. A tap reopens the screen as it was. A measurement that ends
+  stays as "Done · …" with its result until it is opened or cleared (✕).
+  The Overview tab shows how many still run in a badge ("2 measuring" to
+  screen readers).
+- Back from a screen whose measurement has ended, or was never started,
+  closes it as before; Stop on the screen works as before. A monitor
+  session is saved to History when it is paused, stopped from the line or
+  its screen is closed.
+- At most six screens are kept; past that, the oldest one whose measurement
+  ended goes first.
 - In the background, iOS suspends the app within seconds and Android
   without a foreground service soon after; the monitor marks the time away
   in its graphs when the app returns. Ping, Monitor and bandwidth tests keep
-  the screen on while they run.
-- Nothing shows that a measurement is running in another tab: a monitor left
-  in Overview's stack is easy to forget.
+  the screen on while they run, also when they were left with Back.
 - Measurements share the network: a bandwidth test raises the monitor's
   latency and loss while it runs.
 
+### How it works
+
+Every page pushed with `pushPage` sits in a `LivePage`
+(`app/lib/ui/live.dart`). Tool screens mix in `LiveTool` (running, label,
+status, stop) and register with the page they are on. When the page is
+popped while one of them runs, its whole subtree — the screen's `State`,
+its streams and timers — moves under `LiveHost`, an `Offstage` layer in the
+app's shell, by a `GlobalKey`: nothing restarts, nothing is copied. The
+host keeps it laid out but not painted, hit-tested, focused, read by screen
+readers or animated, and keeps its heroes (a FAB) from flying. A tap on
+its line in `LiveStrip` moves the subtree back into a new page in the
+Overview tab. Clearing a finished line lets the subtree go (its screen's
+`dispose` runs as on Back before). Screens shown without the shell (the
+screenshot tests) have no host and close on Back as before.
+
+The sessions stay in the screens' `State` rather than in an app-level
+registry: moving the subtree keeps every tool working unchanged.
+
 ## Planned (backlog)
-
-### Indicator of running measurements
-
-Every measurement that runs: Ping, Traceroute, Path monitor, Path MTU, port
-and LAN scans, and the iperf3 / xfr bandwidth tests.
-
-- A line at the top of Overview per running measurement ("Monitor →
-  1.1.1.1 · 12 min", "Bandwidth · xfr · 7 s left"), with a badge on the tab
-  the measurement runs in; a tap returns to its screen.
-- iOS: a compact line under the navigation bar, as Apple's own apps show a
-  call or a timer in progress; Android: the same line, Material styling.
-- Screen readers announce a measurement that starts and ends.
-
-### Leave with Back, keep measuring
-
-- Back from a running measurement's screen closes the screen, not the
-  measurement; the indicator above stays until it ends or is stopped there.
-- Needs the measurements to move out of the screens' `State` into an
-  app-level registry of sessions (one per measurement, holding its stream,
-  results and History record); a screen shows a session and can reopen it
-  from the indicator. Today `dispose` ends it.
-- Stop stays where it is (the screen, and the indicator's line).
 
 ### When a measurement ends
 

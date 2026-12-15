@@ -13,10 +13,12 @@ import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/share/report.dart';
+import 'package:hoplens/ui/live.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
-import 'widget_test.dart' show both, field, openTool, pumpApp;
+import 'widget_test.dart'
+    show both, field, goBack, openTool, pumpApp, scrollToolsTo;
 
 const _tools = [
   'Ping',
@@ -148,6 +150,39 @@ Future<void> _openFavourites(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Overview with two measurements left with Back: a bandwidth test done
+/// since and a path monitor still running.
+Future<void> _leaveTwo(WidgetTester tester) async {
+  await openTool(tester, 'Bandwidth');
+  await tester.enterText(field.first, '192.168.1.10');
+  await tester.tap(find.text('Start test'));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await goBack(tester);
+  await scrollToolsTo(tester, 'Path monitor');
+  await tester.tap(find.text('Path monitor'));
+  await tester.pumpAndSettle();
+  await tester.enterText(field, '192.0.2.1');
+  await tester.tap(find.text('Start'));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 2));
+  await goBack(tester);
+  await tester.pump(const Duration(seconds: 10)); // the 10-s test ends
+  await tester.tap(find.text('Overview'));
+  await tester.pumpAndSettle();
+  expect(find.textContaining('Done · '), findsOneWidget);
+  expect(find.text('Stop'), findsOneWidget);
+}
+
+/// Stops the monitor left running, so no round is still waiting.
+Future<void> _stopLeft(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Stop'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Stop'));
+  await tester.pump(const Duration(seconds: 2));
+  await tester.pumpAndSettle();
+}
+
 /// Two traceroutes to compare: the path changed at hop 3, a hop went silent.
 Future<void> _openCompare(WidgetTester tester) async {
   Report trace(int minute, List<String?> hops, double avg) => Report(
@@ -200,6 +235,7 @@ void main() {
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
+    LiveMeasurements.instance.reset();
     SharedPreferences.setMockInitialValues({
       'localNetworkExplained': true,
       'scanNoticeAccepted': true,
@@ -270,6 +306,13 @@ void main() {
       expect(find.text('Name this favourite'), findsOneWidget);
     }, variant: both);
 
+    testWidgets('Overview › measurements left with Back', (tester) async {
+      await _leaveTwo(tester);
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      await _stopLeft(tester);
+    }, variant: both);
+
     testWidgets('Overview, History and the target screen', (tester) async {
       await pumpApp(tester, FakeNetEngine());
       _narrow(tester);
@@ -301,6 +344,15 @@ void main() {
         semantics.dispose();
       }, variant: both);
     }
+
+    testWidgets('Overview › measurements left with Back', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _leaveTwo(tester);
+      await _checkGuidelines(tester);
+      expect(find.bySemanticsLabel(RegExp('1 measuring')), findsWidgets);
+      await _stopLeft(tester);
+      semantics.dispose();
+    }, variant: both);
 
     testWidgets('Overview and the target screen', (tester) async {
       final semantics = tester.ensureSemantics();

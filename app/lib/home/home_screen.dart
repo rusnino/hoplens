@@ -17,6 +17,7 @@ import '../trace/traceroute_screen.dart';
 import '../history/history_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
+import '../ui/live.dart';
 import 'favourites_screen.dart';
 import 'saved_targets.dart';
 
@@ -49,14 +50,25 @@ class _HomeShellState extends State<HomeShell> {
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      _tabs(context),
+      // Measurements left with Back keep running here, off screen.
+      const Positioned.fill(child: LiveHost()),
+    ],
+  );
+
+  Widget _tabs(BuildContext context) {
     if (isApple(context)) {
       return CupertinoTabScaffold(
         controller: _iosTabs,
         tabBar: CupertinoTabBar(
           items: const [
             BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.dot_radiowaves_left_right),
+              icon: _LiveBadge(
+                child: Icon(CupertinoIcons.dot_radiowaves_left_right),
+              ),
               label: 'Overview',
             ),
             BottomNavigationBarItem(
@@ -84,8 +96,8 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.radar_outlined),
-            selectedIcon: Icon(Icons.radar),
+            icon: _LiveBadge(child: Icon(Icons.radar_outlined)),
+            selectedIcon: _LiveBadge(child: Icon(Icons.radar)),
             label: 'Overview',
           ),
           NavigationDestination(
@@ -102,6 +114,32 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
+}
+
+/// The number of measurements left running with Back, on the Overview tab
+/// where they are listed.
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: LiveMeasurements.instance,
+    builder: (context, _) {
+      final n = LiveMeasurements.instance.running;
+      final apple = isApple(context);
+      return Badge(
+        isLabelVisible: n > 0,
+        backgroundColor: apple
+            ? CupertinoColors.systemRed.resolveFrom(context)
+            : null,
+        textColor: apple ? CupertinoColors.white : null,
+        label: Text('$n', semanticsLabel: '$n measuring'),
+        child: child,
+      );
+    },
+  );
 }
 
 /// Target-first start screen: enter a host once, see this network at a
@@ -311,6 +349,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
         ),
       ],
       children: [
+        // Measurements left with Back, while there are any.
+        const LiveStrip(),
         AdaptiveTextField(
           controller: _target,
           label: 'Host, IP address or AS number',

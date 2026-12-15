@@ -10,6 +10,7 @@ import '../net/run_network.dart';
 import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/live.dart';
 import '../ui/chart_axis.dart';
 import '../ui/numbers.dart';
 import '../ui/chart_semantics.dart';
@@ -44,7 +45,7 @@ class PingScreen extends StatefulWidget {
 }
 
 class _PingScreenState extends State<PingScreen>
-    with KeepsScreenOn, RecordsNetwork {
+    with KeepsScreenOn, RecordsNetwork, LiveTool {
   static const _interval = Duration(seconds: 1);
   static const _maxKept = 300;
 
@@ -70,6 +71,25 @@ class _PingScreenState extends State<PingScreen>
   bool get _running => _timer != null;
 
   @override
+  bool get liveRunning => _running;
+
+  @override
+  String get liveLabel => 'Ping · ${_host.text.trim()}';
+
+  @override
+  String get liveStatus {
+    final s = widget.engine.summarize([
+      for (final r in _results) r.kind == ProbeKind.echoReply ? r.rttMs : null,
+    ]);
+    if (s.sent == BigInt.zero) return 'Starting';
+    return '$_received probes · avg ${msText(s.avgMs)} · '
+        '${lossText(s.lossPct)} loss';
+  }
+
+  @override
+  void liveStop() => _stop();
+
+  @override
   void initState() {
     super.initState();
     _background; // starts watching
@@ -84,7 +104,7 @@ class _PingScreenState extends State<PingScreen>
   void dispose() {
     // Leaving the screen ends the run: keep what it measured.
     if (_running && _results.isNotEmpty) {
-      saveToHistory(_report(), engine: widget.engine);
+      saveToHistoryLater(_report(), engine: widget.engine);
     }
     _timer?.cancel();
     _background.dispose();

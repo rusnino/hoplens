@@ -11,6 +11,7 @@ import '../net/net_engine.dart';
 import '../history/history_store.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/live.dart';
 import '../ui/chart_axis.dart';
 import '../ui/numbers.dart';
 import '../ui/chart_semantics.dart';
@@ -50,7 +51,7 @@ class BandwidthScreen extends StatefulWidget {
 }
 
 class _BandwidthScreenState extends State<BandwidthScreen>
-    with KeepsScreenOn, RecordsNetwork {
+    with KeepsScreenOn, RecordsNetwork, LiveTool {
   late final _server = TextEditingController(text: widget.initialServer);
   final _bitrate = TextEditingController(text: '100');
   final _psk = TextEditingController();
@@ -83,6 +84,41 @@ class _BandwidthScreenState extends State<BandwidthScreen>
   );
 
   bool get _running => _run != null;
+
+  @override
+  bool get liveRunning => _running;
+
+  @override
+  String get liveLabel =>
+      '${_kind == BwServer.iperf3 ? 'iperf3' : 'xfr'} · ${_server.text.trim()}';
+
+  /// "4 of 10 s · 94.2 Mbit/s", then the result.
+  @override
+  String get liveStatus {
+    final r = _result;
+    if (!_running && r != null) {
+      if (r.recvMbps != null || r.sendMbps != null) {
+        return [
+          if (r.recvMbps != null) '↓ ${_mbps(r.recvMbps!)}',
+          if (r.sendMbps != null) '↑ ${_mbps(r.sendMbps!)}',
+        ].join(' · ');
+      }
+      final arrow = switch (_direction) {
+        BwDirection.download => '↓ ',
+        BwDirection.upload => '↑ ',
+        BwDirection.bidir => '',
+      };
+      return '$arrow${_mbps(r.mbps)}';
+    }
+    if (!_running && _error != null) return 'Failed';
+    final last = _samples.lastOrNull;
+    if (last == null) return 'Connecting';
+    final s = (last.elapsedMs / 1000).round();
+    return '$s of $_seconds s · ${_mbps(last.mbps)}';
+  }
+
+  @override
+  void liveStop() => _run?.cancel();
 
   @override
   void initState() {

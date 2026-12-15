@@ -11,6 +11,8 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'live.dart';
+
 /// True when the UI should follow Apple's Human Interface Guidelines.
 bool isApple(BuildContext context) => switch (Theme.of(context).platform) {
   TargetPlatform.iOS || TargetPlatform.macOS => true,
@@ -359,9 +361,11 @@ Future<T?> pushPage<T>(
   required String title,
   required WidgetBuilder builder,
 }) {
+  // A measurement on the page keeps running when it is left (live.dart).
+  Widget page(BuildContext _) => LivePage(title: title, builder: builder);
   final route = isApple(context)
-      ? CupertinoPageRoute<T>(title: title, builder: builder)
-      : MaterialPageRoute<T>(builder: builder);
+      ? CupertinoPageRoute<T>(title: title, builder: page)
+      : MaterialPageRoute<T>(builder: page);
   return Navigator.of(context).push(route);
 }
 

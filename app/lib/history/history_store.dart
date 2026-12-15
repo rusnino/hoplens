@@ -10,6 +10,11 @@ import '../share/report.dart';
 import '../share/report_image.dart';
 import '../net/run_network.dart';
 
+/// [saveToHistory] from a `dispose`: the tree is being taken down then, and
+/// History's lists can rebuild only once it is done.
+void saveToHistoryLater(Report report, {NetEngine? engine}) =>
+    scheduleMicrotask(() => saveToHistory(report, engine: engine));
+
 /// Keeps a finished run in the history; a full disk only loses the entry.
 /// The network is the report's, noted when the run started; without it and
 /// with [engine], it is looked up and added once known (a lookup can take a

@@ -49,6 +49,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.39 ✅ | LAN scan: VPN subnets (WireGuard, NetBird, Tailscale) after the local networks, and a wider range for subnets larger than a /24 (the /22 around the device, or the whole /23) — [docs/scanning.md](docs/scanning.md) |
 | v0.40 ✅ | Bandwidth › Servers nearby: xfr servers that announce themselves over DNS-SD (`_xfr._tcp`; NWBrowser on iOS, NsdManager on Android) — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.41 ✅ | iOS app icon: dark and tinted Home Screen appearances (iOS 18+) — [docs/store/listing.md](docs/store/listing.md) |
+| v0.42 ✅ | Leave a running measurement with Back: it goes on, listed under **Measuring** at the top of Overview (status every second, Stop, a tap reopens it, "Done" with the result) with a count on the Overview tab — all tools, iperf3 / xfr included — [docs/running.md](docs/running.md) |
 
 ## Backlog
 
@@ -110,13 +111,6 @@ Play review if left undone. UX items come from the
 - [ ] Public iperf3 servers: refresh the list in the app between releases
       (its host would see the user's IP: update the privacy policy) —
       [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] Indicator of running measurements — Ping, Traceroute, Path monitor,
-      Path MTU, port and LAN scans, iperf3 / xfr bandwidth tests: a line at
-      the top of Overview and a badge on the tab, a tap returns to the
-      measurement — [docs/running.md](docs/running.md)
-- [ ] Leave a running measurement with Back: the screen closes, the
-      measurement goes on (sessions move out of the screens into an app-level
-      registry) and stays in the indicator — [docs/running.md](docs/running.md)
 - [ ] When a measurement ends: a notice in the app with its verdict, or a
       local notification if the app is in the background (notification
       permission, privacy policy) — [docs/running.md](docs/running.md)

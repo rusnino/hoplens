@@ -10,6 +10,7 @@ import '../net/net_engine.dart';
 import '../target/target_screen.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
 import 'scan_notice.dart';
@@ -35,13 +36,26 @@ class LanScanScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
+class _LanScanScreenState extends State<LanScanScreen>
+    with RecordsNetwork, LiveTool {
   List<LanNetwork>? _networks;
   int _selected = 0;
 
   /// The wider range of a subnet larger than a /24 (a /22 at most).
   bool _wide = false;
   _Phase _phase = _Phase.idle;
+
+  @override
+  bool get liveRunning => _phase == _Phase.running;
+
+  @override
+  String get liveLabel => ['LAN scan', ?_cidr].join(' · ');
+
+  @override
+  String get liveStatus => _status;
+
+  @override
+  void liveStop() => _stop();
   LanEvent? _progress;
   final Map<String, LanHost> _hosts = {};
   String? _router;

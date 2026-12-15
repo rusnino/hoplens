@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoButton, CupertinoIcons;
+    show CupertinoButton, CupertinoIcons, CupertinoNavigationBarBackButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/target/target_screen.dart' show HopPreview;
@@ -34,6 +34,7 @@ import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/share/share_report.dart';
 import 'package:hoplens/ui/adaptive.dart' show AdaptiveSection;
 import 'package:hoplens/ui/links.dart';
+import 'package:hoplens/ui/live.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -118,6 +119,16 @@ Future<void> tapAction(WidgetTester tester, String label) async {
   await tester.tap(find.byKey(ValueKey('action:$label')));
 }
 
+/// The navigation bar's Back button.
+Future<void> goBack(WidgetTester tester) async {
+  if (apple) {
+    await tester.tap(find.byType(CupertinoNavigationBarBackButton).last);
+  } else {
+    await tester.pageBack();
+  }
+  await tester.pumpAndSettle();
+}
+
 /// Share → [format] ("Text", "Image", "JSON file").
 Future<void> shareAs(WidgetTester tester, String format) async {
   await tapAction(tester, 'Share');
@@ -193,6 +204,7 @@ void main() {
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
+    LiveMeasurements.instance.reset();
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -208,7 +220,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.41.0'), findsOneWidget);
+    expect(find.text('Version 0.42.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1332,7 +1344,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.41.0 · Ping · example.com'),
+      startsWith('HopLens 0.42.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1657,7 +1669,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.41.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.42.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1775,7 +1787,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.41.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.42.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2534,7 +2546,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.41.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.42.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(
@@ -3099,6 +3111,153 @@ void main() {
     File('${dir.path}/index.json').deleteSync(); // rebuilt from the files
     store.open(dir);
     expect(store.entries.firstWhere((e) => e.id == id).network?.kind, 'Wi-Fi');
+  });
+
+  group('left with Back', () {
+    /// The Overview tab's badge: how many measurements run off screen.
+    Finder badge(String n) =>
+        find.descendant(of: find.byType(Badge), matching: find.text(n));
+
+    Future<void> overview(WidgetTester tester) async {
+      await tester.tap(find.text('Overview'));
+      await tester.pumpAndSettle();
+    }
+
+    /// "Round 7 · …" in the Overview strip → 7.
+    int round(WidgetTester tester) {
+      final text = tester
+          .widget<Text>(find.textContaining(RegExp(r'^(Done · )?Round \d+')))
+          .data!;
+      return int.parse(RegExp(r'Round (\d+)').firstMatch(text)!.group(1)!);
+    }
+
+    testWidgets('a path monitor keeps measuring, listed on Overview', (
+      tester,
+    ) async {
+      await openTool(tester, 'Path monitor');
+      await tester.enterText(field, 'example.com');
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+
+      await goBack(tester);
+      await overview(tester);
+      expect(find.text('Path monitor · example.com'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp(r'^Round \d+ · target \d+ ms, 0% loss$')),
+        findsOneWidget,
+      );
+      expect(badge('1'), findsWidgets);
+      expect(HistoryStore.instance.entries, isEmpty); // not ended
+
+      // Rounds go on off screen.
+      final before = round(tester);
+      await tester.pump(const Duration(seconds: 3));
+      expect(round(tester), greaterThanOrEqualTo(before + 2));
+
+      // A tap returns to the same session, still running.
+      final now = round(tester);
+      await tester.tap(find.text('Path monitor · example.com'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pause'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp('Round ${now + 0}|Round ${now + 1}')),
+        findsOneWidget,
+      );
+      expect(LiveMeasurements.instance.away, isEmpty);
+
+      // Left again, then stopped from the strip: paused and saved.
+      await goBack(tester);
+      expect(find.text('Path monitor · example.com'), findsOneWidget);
+      await tester.tap(find.text('Stop'));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.textContaining(RegExp(r'^Done · Round \d+')), findsOneWidget);
+      expect(badge('1'), findsNothing);
+      expect(HistoryStore.instance.entries.single.tool, 'monitor');
+
+      // Cleared once looked at.
+      await tapAction(tester, 'Clear Path monitor · example.com');
+      await tester.pumpAndSettle();
+      expect(find.text('Path monitor · example.com'), findsNothing);
+      expect(LiveMeasurements.instance.away, isEmpty);
+    }, variant: both);
+
+    testWidgets('a bandwidth test finishes off screen', (tester) async {
+      await openTool(tester, 'Bandwidth');
+      await tester.enterText(field.first, '192.168.1.10');
+      await tester.tap(find.text('5 s'));
+      await tester.tap(find.text('Start test'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+
+      await goBack(tester);
+      await overview(tester);
+      expect(find.text('xfr · 192.168.1.10'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d of 5 s · ')), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Done · ↓'), findsOneWidget);
+      expect(HistoryStore.instance.entries.single.tool, 'bandwidth');
+
+      // Its result is still there; leaving it now ends it.
+      await tester.tap(find.text('xfr · 192.168.1.10'));
+      await tester.pumpAndSettle();
+      expect(find.text('Average'), findsOneWidget);
+      await goBack(tester);
+      expect(find.text('xfr · 192.168.1.10'), findsNothing);
+      expect(LiveMeasurements.instance.away, isEmpty);
+    }, variant: both);
+
+    testWidgets('a ping that is not running closes as before', (tester) async {
+      await openTool(tester, 'Ping');
+      await tester.enterText(field, 'example.com');
+      await tester.tap(find.text('Start'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.tap(find.text('Stop'));
+      await tester.pumpAndSettle();
+
+      await goBack(tester);
+      expect(LiveMeasurements.instance.away, isEmpty);
+      await overview(tester);
+      expect(find.textContaining('Ping · '), findsNothing);
+    }, variant: both);
+
+    testWidgets('the target screen keeps the tool that runs', (tester) async {
+      await pumpApp(tester, FakeNetEngine());
+      await tester.enterText(field, 'example.com');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle(); // the trace, done
+      await tester.tap(find.text('Ping'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+
+      await goBack(tester);
+      // Only what was running is listed.
+      expect(find.text('Ping · example.com'), findsOneWidget);
+      expect(find.textContaining('Traceroute · '), findsNothing);
+      expect(
+        find.textContaining(RegExp(r'^\d+ probes · avg ')),
+        findsOneWidget,
+      );
+
+      // Back to the same screen and tool, still pinging (its spinner turns,
+      // so the page never settles).
+      await tester.tap(find.text('Ping · example.com'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Stop'), findsOneWidget);
+      await tester.tap(find.text('Stop'));
+      await tester.pumpAndSettle();
+      await goBack(tester);
+      expect(find.text('Ping · example.com'), findsNothing);
+      expect(
+        HistoryStore.instance.entries.map((e) => e.tool),
+        contains('ping'),
+      );
+    }, variant: both);
   });
 }
 

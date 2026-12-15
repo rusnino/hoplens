@@ -16,6 +16,7 @@ import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../ui/live.dart';
 import '../ui/chart_axis.dart';
 import '../ui/chart_semantics.dart';
 import '../ui/numbers.dart';
@@ -56,7 +57,7 @@ class PathMonitorScreen extends StatefulWidget {
 }
 
 class _PathMonitorScreenState extends State<PathMonitorScreen>
-    with KeepsScreenOn, RecordsNetwork {
+    with KeepsScreenOn, RecordsNetwork, LiveTool {
   static const _intervals = [1, 2, 5];
 
   late final TextEditingController _host = TextEditingController(
@@ -69,6 +70,30 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
   String? _error;
   bool _running = false;
   int _run = 0;
+
+  @override
+  bool get liveRunning => _running;
+
+  @override
+  String get liveLabel => 'Path monitor · ${_host.text.trim()}';
+
+  /// "Round 34 · target 18 ms, 0% loss".
+  @override
+  String get liveStatus {
+    final snap = _snap;
+    if (snap == null || snap.rounds == 0) return 'Starting';
+    final target = snap.hops.where((h) => h.ttl == snap.targetTtl).firstOrNull;
+    return [
+      'Round ${snap.rounds}',
+      if (target != null)
+        'target ${msText(target.avgMs)}, ${lossText(target.lossPct)} loss'
+      else
+        'target not answering',
+    ].join(' · ');
+  }
+
+  @override
+  void liveStop() => _pause();
 
   /// The host the session runs for; Resume continues it only while the
   /// field still says the same.
@@ -118,7 +143,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
   @override
   void dispose() {
     // Leaving the screen ends the session: keep what it measured.
-    _save();
+    _save(later: true);
     _run++;
     _session?.dispose();
     _background.dispose();
@@ -162,9 +187,12 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
   }
 
   /// Keeps the session in History; saving it again replaces the entry.
-  void _save() {
+  void _save({bool later = false}) {
     if (_session == null || (_snap?.rounds ?? 0) == 0) return;
-    saveToHistory(_report(), engine: widget.engine);
+    (later ? saveToHistoryLater : saveToHistory)(
+      _report(),
+      engine: widget.engine,
+    );
   }
 
   /// A new session: the last one is kept in History, then forgotten.

@@ -97,10 +97,12 @@ Shared reports carry the verdict in their facts, notes and JSON
 
 ## Platform notes
 
-- Runs while the screen is open, also while the user is in another tab.
-  iOS suspends apps in the background. Planned: leaving with Back while it
-  keeps measuring, an indicator of running measurements, and (waiting for a
-  decision) an Android foreground service — [running.md](running.md).
+- Runs while the screen is open, and since v0.42 also after Back: the
+  session goes on, listed under **Measuring** at the top of Overview with its
+  round and the target's latency and loss; a tap reopens it, Stop pauses and
+  saves it. iOS suspends apps in the background. Planned: a notice when a
+  measurement ends and (waiting for a decision) an Android foreground
+  service — [running.md](running.md).
 - One ICMP socket per session (before v0.27, up to 30 per round).
 
 ## JSON export (`hoplens-monitor/1`)
