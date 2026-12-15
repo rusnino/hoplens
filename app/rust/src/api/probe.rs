@@ -533,6 +533,7 @@ mod tests {
 
     #[test]
     fn a_chosen_ip_version_says_where_to_change_it() {
+        crate::errors::test_init();
         let e = resolve_host("2001:db8::1".into(), IpFamily::V4).unwrap_err();
         assert_eq!(
             e.to_string(),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/net_engine.dart';
 import '../net/network_verdict.dart';
+import '../net/path_verdict.dart';
 import '../target/target_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
@@ -52,7 +53,9 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
     super.dispose();
   }
 
-  void _refresh() {
+  /// Loads everything again; completes when all of it has answered (pull
+  /// to refresh waits for that).
+  Future<void> _refresh() async {
     final run = ++_run;
     setState(() {
       _v4 = const _Load.loading();
@@ -61,23 +64,34 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
       _ifaces = const _Load.loading();
     });
 
-    void track<T>(Future<T> f, void Function(_Load<T>) set) {
-      f
-          .then(
-            (v) => _Load<T>.data(v),
-            onError: (Object e) => _Load<T>.error(errorText(e)),
-          )
-          .then((v) {
-            if (mounted && run == _run) setState(() => set(v));
-          });
-    }
+    Future<void> track<T>(Future<T> f, void Function(_Load<T>) set) => f
+        .then(
+          (v) => _Load<T>.data(v),
+          onError: (Object e) => _Load<T>.error(errorText(e)),
+        )
+        .then((v) {
+          if (mounted && run == _run) setState(() => set(v));
+        });
 
     final e = widget.engine;
-    track(e.publicIp(ipv6: false), (v) => _v4 = v);
-    track(e.publicIp(ipv6: true), (v) => _v6 = v);
-    track(e.interfaces(), (v) => _ifaces = v);
-    track(_firstHop(), (v) => _hop = v);
+    await Future.wait([
+      track(e.publicIp(ipv6: false), (v) => _v4 = v),
+      track(e.publicIp(ipv6: true), (v) => _v6 = v),
+      track(e.interfaces(), (v) => _ifaces = v),
+      track(_firstHop(), (v) => _hop = v),
+    ]);
+    if (!mounted || run != _run) return;
+    final v = _judge();
+    verdictHaptic(context, [v.ipv4.severity, v.ipv6.severity]);
   }
+
+  ({PathVerdict ipv4, PathVerdict ipv6}) _judge() => judgeNetwork(
+    v4: _v4.data,
+    v6: _v6.data,
+    interfaces: _ifaces.data ?? const [],
+    hop1: _hop.data?.hop.responders.firstOrNull,
+    hop2: _hop.data?.next,
+  );
 
   Future<_FirstHop> _firstHop() async {
     final e = widget.engine;
@@ -101,13 +115,7 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
   List<Widget> _verdict() {
     final loads = [_v4.loading, _v6.loading, _hop.loading, _ifaces.loading];
     if (loads.any((l) => l)) return const [_Spinner()];
-    final v = judgeNetwork(
-      v4: _v4.data,
-      v6: _v6.data,
-      interfaces: _ifaces.data ?? const [],
-      hop1: _hop.data?.hop.responders.firstOrNull,
-      hop2: _hop.data?.next,
-    );
+    final v = _judge();
     return [VerdictCard(v.ipv4), VerdictCard(v.ipv6)];
   }
 
@@ -116,6 +124,7 @@ class _NetworkInfoScreenState extends State<NetworkInfoScreen> {
     final theme = Theme.of(context);
     return AdaptivePage(
       title: 'Network info',
+      onRefresh: _refresh,
       actions: [
         AdaptiveAction(
           label: 'Refresh',

@@ -10,6 +10,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
+import 'package:hoplens/target/target_screen.dart' show HopPreview;
 import 'package:hoplens/net/network_verdict.dart';
 import 'package:hoplens/net/figures.dart';
 import 'package:hoplens/ping/ping_screen.dart';
@@ -206,7 +207,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.34.0'), findsOneWidget);
+    expect(find.text('Version 0.35.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -364,11 +365,94 @@ void main() {
     expect(find.text('Start'), findsOneWidget);
   }, variant: both);
 
+  testWidgets('overview and network info: pull down to refresh', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await pumpApp(tester, engine);
+    await tester.pumpAndSettle();
+    final before = engine.publicIpCalls;
+    await tester.fling(find.text('Router'), const Offset(0, 600), 1500);
+    await tester.pumpAndSettle();
+    expect(engine.publicIpCalls, before + 2); // IPv4 and IPv6 again
+
+    await tester.tap(find.text('Network details'));
+    await tester.pumpAndSettle();
+    final opened = engine.publicIpCalls;
+    await tester.fling(find.text('Connection'), const Offset(0, 600), 1500);
+    await tester.pumpAndSettle();
+    expect(engine.publicIpCalls, opened + 2);
+  }, variant: both);
+
+  testWidgets('iOS: verdicts come with a haptic, Android stays still', (
+    tester,
+  ) async {
+    final haptics = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add('${call.arguments}');
+        }
+        return null;
+      },
+    );
+    await pumpApp(tester, FakeNetEngine());
+    await tester.enterText(field, 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('93.184.215.14 reached in 7 hops'), findsOneWidget);
+    expect(
+      haptics.where((h) => h.contains('Notification')),
+      apple ? ['HapticFeedbackType.successNotification'] : isEmpty,
+    );
+  }, variant: both);
+
+  testWidgets('hops: long-press for the AS preview (iOS) or the actions', (
+    tester,
+  ) async {
+    await pumpApp(tester, FakeNetEngine());
+    await tester.enterText(field, 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    // Held long enough for iOS's context menu to open, not just a long
+    // press.
+    final hold = await tester.startGesture(
+      tester.getCenter(find.text('198.51.100.17')),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    await hold.up();
+    await tester.pumpAndSettle();
+    if (apple) {
+      // The preview: who runs the hop, with the hop actions below it.
+      Finder preview(String text) => find.descendant(
+        of: find.byType(HopPreview),
+        matching: find.text(text),
+      );
+      expect(preview('AS64500 · EXAMPLE-TRANSIT'), findsOneWidget);
+      expect(preview('Hop 4'), findsOneWidget);
+      expect(preview('ae1.core1.ala.example.net'), findsOneWidget);
+    } else {
+      expect(
+        find.textContaining('Hop 4 · ae1.core1.ala.example.net'),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.text('Ping this hop'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('ae1.core1.ala.example.net'), findsOneWidget);
+    expect(find.text('Stop'), findsOneWidget);
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+  }, variant: both);
+
   testWidgets('overview shows this network and quick checks', (tester) async {
     await pumpApp(tester, FakeNetEngine());
     await tester.pumpAndSettle();
 
-    expect(find.text('HopLens'), findsOneWidget);
+    // iOS: a large title, and the same title for the bar once scrolled.
+    expect(find.text('HopLens'), apple ? findsNWidgets(2) : findsOneWidget);
     expect(find.text('Overview'), findsOneWidget); // tab / navigation bar
     expect(find.textContaining('203.0.113.77 · AS'), findsOneWidget);
     expect(find.text('Router'), findsOneWidget);
@@ -1208,7 +1292,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.34.0 · Ping · example.com'),
+      startsWith('HopLens 0.35.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1533,7 +1617,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.34.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.35.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1651,7 +1735,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.34.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.35.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2333,7 +2417,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.34.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.35.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

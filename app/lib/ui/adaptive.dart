@@ -121,6 +121,8 @@ class AdaptivePage extends StatelessWidget {
     required this.children,
     this.primary,
     this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 16),
+    this.largeTitle = false,
+    this.onRefresh,
   });
 
   final String title;
@@ -130,28 +132,64 @@ class AdaptivePage extends StatelessWidget {
   final PrimaryAction? primary;
   final EdgeInsets padding;
 
+  /// iOS: a large title that shrinks into the bar on scroll
+  /// (`CupertinoSliverNavigationBar`), as on the root page of each tab.
+  /// Android keeps its top app bar. No [subtitle] with a large title.
+  final bool largeTitle;
+
+  /// Pull to refresh: `CupertinoSliverRefreshControl` on iOS,
+  /// `RefreshIndicator` on Android. The page keeps any Refresh action too.
+  final Future<void> Function()? onRefresh;
+
   @override
   Widget build(BuildContext context) {
     final apple = isApple(context);
     final embedded = EmbeddedPage.of(context);
     final fabSpace = !apple && primary != null ? 88.0 : 0.0;
-
-    Widget list = ListView(
-      padding: padding.copyWith(bottom: padding.bottom + fabSpace),
-      children: [
-        if (embedded && actions.isNotEmpty)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [for (final a in actions) a.build(context)],
-            ),
+    final listPadding = padding.copyWith(bottom: padding.bottom + fabSpace);
+    final items = [
+      if (embedded && actions.isNotEmpty)
+        Align(
+          alignment: Alignment.centerRight,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [for (final a in actions) a.build(context)],
           ),
-        ...children,
-      ],
-    );
+        ),
+      ...children,
+    ];
+    final refresh = onRefresh;
+    // Short pages still pull down to refresh.
+    final physics = refresh == null
+        ? null
+        : const AlwaysScrollableScrollPhysics();
+    final trailing = actions.isEmpty
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [for (final a in actions) a.build(context)],
+          );
 
     if (apple) {
+      final slivers = !embedded && (largeTitle || refresh != null);
+      Widget list = slivers
+          ? CustomScrollView(
+              physics: physics,
+              slivers: [
+                if (largeTitle)
+                  CupertinoSliverNavigationBar(
+                    largeTitle: Text(title),
+                    trailing: trailing,
+                  ),
+                if (refresh != null)
+                  CupertinoSliverRefreshControl(onRefresh: refresh),
+                SliverPadding(
+                  padding: listPadding,
+                  sliver: SliverList.list(children: items),
+                ),
+              ],
+            )
+          : ListView(physics: physics, padding: listPadding, children: items);
       list = Material(type: MaterialType.transparency, child: list);
       final body = Column(
         children: [
@@ -162,19 +200,25 @@ class AdaptivePage extends StatelessWidget {
       if (embedded) return body;
       return CupertinoPageScaffold(
         backgroundColor: CupertinoColors.systemGroupedBackground,
-        navigationBar: CupertinoNavigationBar(
-          middle: _Title(title: title, subtitle: subtitle),
-          trailing: actions.isEmpty
-              ? null
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [for (final a in actions) a.build(context)],
-                ),
-        ),
-        child: SafeArea(bottom: false, child: body),
+        navigationBar: largeTitle
+            ? null
+            : CupertinoNavigationBar(
+                middle: _Title(title: title, subtitle: subtitle),
+                trailing: trailing,
+              ),
+        // The large title's bar pads for the status bar itself.
+        child: SafeArea(top: !largeTitle, bottom: false, child: body),
       );
     }
 
+    Widget list = ListView(
+      physics: physics,
+      padding: listPadding,
+      children: items,
+    );
+    if (refresh != null) {
+      list = RefreshIndicator(onRefresh: refresh, child: list);
+    }
     final fab = primary == null ? null : _Fab(action: primary!);
     if (embedded) {
       return Scaffold(
@@ -1005,7 +1049,9 @@ void showNotice(BuildContext context, String text, {bool error = false}) {
       ..showSnackBar(SnackBar(content: Text(text)));
     return;
   }
-  error ? HapticFeedback.heavyImpact() : HapticFeedback.mediumImpact();
+  error
+      ? HapticFeedback.errorNotification()
+      : HapticFeedback.successNotification();
   final overlay = Overlay.of(context);
   late final OverlayEntry entry;
   entry = OverlayEntry(

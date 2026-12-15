@@ -290,6 +290,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
 
     return AdaptivePage(
       title: 'HopLens',
+      largeTitle: true,
+      onRefresh: _refresh,
       actions: [
         AdaptiveAction(
           label: 'About HopLens',
@@ -673,6 +675,7 @@ class ToolsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return AdaptivePage(
       title: 'Tools',
+      largeTitle: true,
       children: [
         AdaptiveSection(
           children: [

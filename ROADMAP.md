@@ -42,6 +42,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.32 ✅ | Bandwidth: saved servers — ☆ keeps a server's kind and address (not its key) on the phone, a tap uses it again — [docs/bandwidth.md](docs/bandwidth.md) |
 | v0.33 ✅ | LAN scan: NetBIOS names and workgroups of Windows machines and Samba servers (unicast UDP 137) — [docs/scanning.md](docs/scanning.md) |
 | v0.34 ✅ | IP version per target: Automatic, IPv4 or IPv6 for a host name, remembered; NAT64 prefixes of every RFC 6052 length — [docs/probing.md](docs/probing.md) |
+| v0.35 ✅ | iOS polish: large titles on Overview, History and Tools; pull to refresh on Overview and Network info (both platforms); touch and hold a hop for a context menu with its AS; notification haptics on verdicts — [docs/accessibility.md](docs/accessibility.md) |
 
 ## Backlog
 
@@ -59,14 +60,12 @@ Play review if left undone. UX items come from the
 - [ ] On a real iPhone: the first LAN scan while the Local Network question
       is still open, and names via mDNS — [docs/scanning.md](docs/scanning.md)
 
-- [ ] iOS polish on top of v0.4 (§6, §9): large titles
-      (`CupertinoSliverNavigationBar`), pull-to-refresh on Overview and
-      Network info, long-press context menu with ASN preview on hops,
-      haptics on verdicts
 - [ ] Test on a real IPv6-only network with NAT64 (macOS Internet Sharing
       "Create NAT64 Network" reproduces App Review's setup) and confirm iOS
       delivers ICMPv6 Time Exceeded to datagram sockets —
       [docs/probing.md](docs/probing.md)
+- [ ] Touch and hold for the AS preview also on All paths routers (list and
+      Paths graph) and Path MTU hops — [docs/accessibility.md](docs/accessibility.md)
 - [ ] IP version for Bandwidth servers and the Tools-tab screens (today
       Automatic there; the target screen has the choice, or type an address)
       — [docs/probing.md](docs/probing.md)

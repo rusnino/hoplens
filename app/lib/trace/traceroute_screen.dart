@@ -178,6 +178,8 @@ class _TracerouteScreenState extends State<TracerouteScreen>
       if (mounted && run == _run) {
         setState(() => _phase = _Phase.done);
         saveToHistory(_report(), engine: widget.engine);
+        final verdict = _verdict();
+        if (verdict != null) verdictHaptic(context, [verdict.severity]);
       }
     } catch (e) {
       if (!mounted || run != _run) return;
@@ -525,17 +527,24 @@ class _TracerouteScreenState extends State<TracerouteScreen>
         if (verdict != null) VerdictCard(verdict),
         if (_mode == TraceMode.single)
           for (final hop in _hops)
-            _HopTile(
-              hop: hop,
-              info: _info,
-              limited: verdict?.of(hop.ttl) == HopLoss.limited,
-              onTap: hop.responders.isEmpty
-                  ? null
-                  : () => _actions(
-                      hop.ttl,
-                      hop.responders.first,
-                      paths: hop.responders.length,
-                    ),
+            HopMenu(
+              engine: widget.engine,
+              ttl: hop.ttl,
+              ip: hop.responders.firstOrNull,
+              info: _info[hop.responders.firstOrNull],
+              paths: hop.responders.length,
+              child: _HopTile(
+                hop: hop,
+                info: _info,
+                limited: verdict?.of(hop.ttl) == HopLoss.limited,
+                onTap: hop.responders.isEmpty
+                    ? null
+                    : () => _actions(
+                        hop.ttl,
+                        hop.responders.first,
+                        paths: hop.responders.length,
+                      ),
+              ),
             )
         else ...[
           if (graph != null && graph.branches)

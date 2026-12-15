@@ -579,7 +579,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.34.0';
+  String get appVersion => '0.35.0';
 
   @override
   List<String> get dnsRecordTypes => const [
@@ -755,8 +755,12 @@ class FakeNetEngine implements NetEngine {
   /// Set to simulate a network without IPv6.
   bool noIpv6 = false;
 
+  /// How often the public address was asked for (both versions count).
+  int publicIpCalls = 0;
+
   @override
   Future<PublicIp> publicIp({required bool ipv6}) async {
+    publicIpCalls++;
     if (ipv6 && noIpv6) throw Exception('no IPv6 connectivity');
     if (!ipv6 && noIpv4) throw Exception('no IPv4 connectivity');
     return ipv6

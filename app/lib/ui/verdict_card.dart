@@ -1,8 +1,25 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../net/path_verdict.dart';
 import 'adaptive.dart';
+
+/// iOS: a notification haptic as a finished run's verdict appears — success
+/// when all is well, warning or error for the worst of [severities]. Notes
+/// and unfinished runs stay silent, and so does Android (Material keeps
+/// haptics to direct touch).
+void verdictHaptic(BuildContext context, Iterable<Severity> severities) {
+  if (!isApple(context)) return;
+  final all = severities.toSet();
+  if (all.contains(Severity.problem)) {
+    HapticFeedback.errorNotification();
+  } else if (all.contains(Severity.warning)) {
+    HapticFeedback.warningNotification();
+  } else if (all.contains(Severity.good)) {
+    HapticFeedback.successNotification();
+  }
+}
 
 /// A verdict in a sentence: the path above the hops, the connection in
 /// Network info.

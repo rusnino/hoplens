@@ -73,6 +73,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
       }
       return AdaptivePage(
         title: 'History',
+        largeTitle: true,
         actions: [
           if (networks.length > 1)
             AdaptiveAction(

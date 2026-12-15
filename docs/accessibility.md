@@ -34,12 +34,19 @@ Design 3 and Android's accessibility guidance on Android
   an unlabelled parent — docs/sharing.md § Favourites.
 - The iOS Back button shows the previous screen's title (HopLens, History,
   Tools), as iOS apps do.
+- **Long-press is never the only way**: touching and holding a hop opens a
+  context menu with its AS on iOS (`HopMenu`), the hop actions on Android;
+  a tap opens the same actions as a sheet, which is what a screen reader's
+  double tap does. Pull to refresh likewise keeps its Refresh button.
 
 ## Touch targets and contrast
 
 - Android: every tap target is at least 48 × 48 dp and text meets WCAG AA
   contrast (Flutter's `androidTapTargetGuideline`, `textContrastGuideline`).
   The DNS record-type chips use the standard density for this.
+- iOS: a finished trace and Network info end with a notification haptic
+  (success, warning or error, by the verdict's severity); the verdict card
+  says the same in words. Android keeps haptics to touches.
 - iOS: Apple's own controls (sliding segmented control, the text field's
   clear button) and colours (section headers, inactive tabs) follow the HIG
   and are left as they are; the result line under each tool uses the full

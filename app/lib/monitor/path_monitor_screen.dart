@@ -408,30 +408,39 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
           const SizedBox(height: 10),
         ],
         for (final h in hops)
-          _HopRow(
-            hop: h,
+          HopMenu(
+            engine: widget.engine,
+            ttl: h.ttl,
+            ip: h.address,
             info: h.address == null ? null : _info[h.address!],
-            isTarget: h.ttl == snap?.targetTtl,
-            topMs: _scale == _Scale.shared
-                ? sharedTop
-                : niceCeiling(
-                    math.max(
-                      1.0,
-                      h.historyMs.whereType<double>().fold<double>(0, math.max),
+            child: _HopRow(
+              hop: h,
+              info: h.address == null ? null : _info[h.address!],
+              isTarget: h.ttl == snap?.targetTtl,
+              topMs: _scale == _Scale.shared
+                  ? sharedTop
+                  : niceCeiling(
+                      math.max(
+                        1.0,
+                        h.historyMs.whereType<double>().fold<double>(
+                          0,
+                          math.max,
+                        ),
+                      ),
                     ),
-                  ),
-            offset: shown - h.historyMs.length,
-            limited: verdict?.of(h.ttl) == HopLoss.limited,
-            gaps: gaps,
-            onTap: h.address == null
-                ? null
-                : () => showHopActions(
-                    context,
-                    engine: widget.engine,
-                    ttl: h.ttl,
-                    ip: h.address!,
-                    info: _info[h.address!],
-                  ),
+              offset: shown - h.historyMs.length,
+              limited: verdict?.of(h.ttl) == HopLoss.limited,
+              gaps: gaps,
+              onTap: h.address == null
+                  ? null
+                  : () => showHopActions(
+                      context,
+                      engine: widget.engine,
+                      ttl: h.ttl,
+                      ip: h.address!,
+                      info: _info[h.address!],
+                    ),
+            ),
           ),
         if (shown > 0) _TimeAxis(times: _times(shown)),
         if (snap != null && snap.events.isNotEmpty) ...[

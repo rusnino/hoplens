@@ -77,6 +77,49 @@ String ipFamilyLabel(IpFamily f) => switch (f) {
   IpFamily.v6 => 'IPv6',
 };
 
+/// What can be done with a hop: ping it, monitor or measure the path to it,
+/// look it up, copy it.
+List<SheetAction> hopActions(
+  BuildContext context, {
+  required NetEngine engine,
+  required String ip,
+}) {
+  void open(TargetTool t) =>
+      openTarget(context, engine: engine, host: ip, tool: t);
+  return [
+    SheetAction(
+      label: 'Ping this hop',
+      icon: Icons.network_ping,
+      cupertinoIcon: CupertinoIcons.waveform_path,
+      onPressed: () => open(TargetTool.ping),
+    ),
+    SheetAction(
+      label: 'Monitor path to this hop',
+      icon: Icons.timeline,
+      cupertinoIcon: CupertinoIcons.chart_bar_alt_fill,
+      onPressed: () => open(TargetTool.monitor),
+    ),
+    SheetAction(
+      label: 'Path MTU to this hop',
+      icon: Icons.straighten,
+      cupertinoIcon: CupertinoIcons.arrow_left_right,
+      onPressed: () => open(TargetTool.mtu),
+    ),
+    SheetAction(
+      label: 'ASN and WHOIS',
+      icon: Icons.language,
+      cupertinoIcon: CupertinoIcons.globe,
+      onPressed: () => openHostInfo(context, engine: engine, host: ip),
+    ),
+    SheetAction(
+      label: 'Copy IP address',
+      icon: Icons.copy,
+      cupertinoIcon: CupertinoIcons.doc_on_doc,
+      onPressed: () => copyWithNotice(context, ip),
+    ),
+  ];
+}
+
 /// Actions on a hop from a traceroute, the path monitor or the first-hop
 /// row: action sheet on iOS, modal bottom sheet on Android.
 Future<void> showHopActions(
@@ -95,45 +138,164 @@ Future<void> showHopActions(
       'AS${asn.asn}${asn.asName == null ? '' : ' ${asn.asName}'}',
     if (paths > 1) '$paths paths',
   ].join(' · ');
-  void open(TargetTool t) =>
-      openTarget(context, engine: engine, host: ip, tool: t);
   return showActionSheet(
     context,
     title: ip,
     message: detail,
-    actions: [
-      SheetAction(
-        label: 'Ping this hop',
-        icon: Icons.network_ping,
-        cupertinoIcon: CupertinoIcons.waveform_path,
-        onPressed: () => open(TargetTool.ping),
-      ),
-      SheetAction(
-        label: 'Monitor path to this hop',
-        icon: Icons.timeline,
-        cupertinoIcon: CupertinoIcons.chart_bar_alt_fill,
-        onPressed: () => open(TargetTool.monitor),
-      ),
-      SheetAction(
-        label: 'Path MTU to this hop',
-        icon: Icons.straighten,
-        cupertinoIcon: CupertinoIcons.arrow_left_right,
-        onPressed: () => open(TargetTool.mtu),
-      ),
-      SheetAction(
-        label: 'ASN and WHOIS',
-        icon: Icons.language,
-        cupertinoIcon: CupertinoIcons.globe,
-        onPressed: () => openHostInfo(context, engine: engine, host: ip),
-      ),
-      SheetAction(
-        label: 'Copy IP address',
-        icon: Icons.copy,
-        cupertinoIcon: CupertinoIcons.doc_on_doc,
-        onPressed: () => copyWithNotice(context, ip),
-      ),
-    ],
+    actions: hopActions(context, engine: engine, ip: ip),
   );
+}
+
+/// Long-press on a hop row ([child]). iOS: a context menu lifts the hop
+/// into a preview of who runs it (AS number and name, prefix, country,
+/// registry) above the hop actions, as iOS apps preview links. Android: the
+/// hop actions, as a tap opens them. A silent hop ([ip] null) has none.
+class HopMenu extends StatelessWidget {
+  const HopMenu({
+    super.key,
+    required this.engine,
+    this.ttl,
+    required this.ip,
+    this.info,
+    this.paths = 1,
+    required this.child,
+  });
+
+  final NetEngine engine;
+  final int? ttl;
+  final String? ip;
+  final HopInfo? info;
+  final int paths;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ip = this.ip;
+    if (ip == null) return child;
+    if (!isApple(context)) {
+      // The tap already gives screen readers the same actions.
+      return GestureDetector(
+        excludeFromSemantics: true,
+        onLongPress: () => showHopActions(
+          context,
+          engine: engine,
+          ttl: ttl,
+          ip: ip,
+          info: info,
+          paths: paths,
+        ),
+        child: child,
+      );
+    }
+    return CupertinoContextMenu.builder(
+      actions: [
+        for (final a in hopActions(context, engine: engine, ip: ip))
+          CupertinoContextMenuAction(
+            trailingIcon: a.cupertinoIcon,
+            onPressed: () {
+              Navigator.of(context, rootNavigator: true).pop();
+              a.onPressed();
+            },
+            child: Text(a.label),
+          ),
+      ],
+      // The row while pressed; the preview once the menu is open. The menu
+      // first places the preview in the row's frame, so it scales down there
+      // and takes its own size when the menu settles.
+      builder: (context, animation) =>
+          animation.value <= CupertinoContextMenu.animationOpensAt
+          ? child
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: HopPreview(ttl: ttl, ip: ip, info: info, paths: paths),
+            ),
+    );
+  }
+}
+
+/// The hop as the context menu shows it: address, name, and its AS.
+class HopPreview extends StatelessWidget {
+  const HopPreview({
+    super.key,
+    this.ttl,
+    required this.ip,
+    this.info,
+    this.paths = 1,
+  });
+
+  final int? ttl;
+  final String ip;
+  final HopInfo? info;
+  final int paths;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = CupertinoTheme.of(context).textTheme.textStyle;
+    final secondary = base.copyWith(
+      fontSize: 15,
+      color: CupertinoColors.secondaryLabel.resolveFrom(context),
+    );
+    final asn = info?.asn;
+    final hostname = info?.hostname;
+    Widget row(String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: '$label  ', style: secondary),
+            TextSpan(text: value),
+          ],
+        ),
+      ),
+    );
+    final where = [
+      if (ttl != null) 'Hop $ttl',
+      if (paths > 1) '$paths paths',
+    ].join(' · ');
+    return DefaultTextStyle(
+      style: base.copyWith(fontSize: 15),
+      child: Container(
+        width: 320,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+            context,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (where.isNotEmpty) Text(where, style: secondary),
+            Text(
+              ip,
+              style: base.copyWith(fontSize: 20, fontWeight: FontWeight.w600),
+            ),
+            if (hostname != null) Text(hostname, style: secondary),
+            const SizedBox(height: 12),
+            if (asn == null)
+              Text(
+                info == null
+                    ? 'Looking up who runs this address…'
+                    : 'No AS announces this address (a private or '
+                          'local one).',
+                style: secondary,
+              )
+            else ...[
+              Text(
+                'AS${asn.asn}${asn.asName == null ? '' : ' · ${asn.asName}'}',
+                style: base.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
+              ),
+              if (asn.prefix.isNotEmpty) row('Prefix', asn.prefix),
+              if (asn.country.isNotEmpty) row('Country', asn.country),
+              if (asn.registry.isNotEmpty) row('Registry', asn.registry),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// One target, several tools: Ping | Trace | Monitor | MTU | Ports, and its
