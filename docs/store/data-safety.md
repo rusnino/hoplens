@@ -40,6 +40,9 @@ collection — confirm this exemption still applies when filling the form.
 - iOS: Local Network (`NSLocalNetworkUsageDescription`) — prompt shown before reaching LAN addresses.
 - iOS: Add to Photos (`NSPhotoLibraryAddUsageDescription`, since v0.10) — only
   when the user shares a result image and picks Save Image; add-only access.
+- Report a problem (since v0.44) opens a GitHub issue form in the browser,
+  prefilled with the app version, OS version and phone model; the user
+  reviews it and submits it to GitHub themselves. The app sends nothing.
 - Share (since v0.10) sends a result only to the app the user picks in the
   system share sheet, at the user's direction — not collection or sharing by
   the developer.

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../about/report_problem.dart';
 import '../ui/adaptive.dart';
 import 'report.dart';
 import 'report_image.dart';
@@ -122,6 +123,13 @@ Future<void> shareReport(BuildContext context, Report report) {
             origin: origin,
           ),
         ),
+      ),
+      SheetAction(
+        label: 'Report a problem',
+        icon: Icons.bug_report_outlined,
+        cupertinoIcon: CupertinoIcons.exclamationmark_bubble,
+        onPressed: () =>
+            reportProblem(context, version: report.appVersion, result: report),
       ),
     ],
   );

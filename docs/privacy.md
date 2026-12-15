@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 15 December 2026 (updated for v0.43)_
+_Effective: 15 December 2026 (updated for v0.44)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -111,6 +111,16 @@ and network.
 
 Links in the app (this policy, the source code, issue reports) open in your
 browser; the app itself does not load web pages.
+
+**Reporting a problem.** About › Report a problem, and Share › Report a
+problem on a result, open a new report (an issue) on GitHub in your browser
+with the HopLens version, your system's version (for example "Android 15")
+and the phone's model (for example "Pixel 7" or "iPhone14,2", not anything
+that identifies your phone) filled in. From a result, the result is also
+copied to the clipboard for you to paste. Nothing is sent until you submit
+the report on GitHub, where you can change or remove anything first. Reports
+there are public and need a GitHub account; GitHub handles them under its
+own privacy policy.
 
 The app does not access your location, contacts, files, camera, microphone,
 or hardware identifiers (MAC addresses are not read).

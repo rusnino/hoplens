@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Navigator, Scrollable, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/history/compare_screen.dart';
+import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
@@ -239,6 +240,8 @@ void main() {
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
     LiveMeasurements.instance.reset();
+    // No platform side in tests: a call to it would never return.
+    readDevice = () async => (system: 'iOS 27.1', model: 'iPhone14,2');
     SharedPreferences.setMockInitialValues({
       'localNetworkExplained': true,
       'scanNoticeAccepted': true,
@@ -503,6 +506,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('When a measurement ends'), findsOneWidget);
     await _checkGuidelines(tester);
+    await tester.ensureVisible(find.text('Report a problem'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report a problem'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report a problem on GitHub'), findsOneWidget);
+    await _checkGuidelines(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
     semantics.dispose();
   }, variant: both);
 

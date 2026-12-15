@@ -62,6 +62,23 @@ import UserNotifications
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     MeasurementNotices.shared.attach(notify)
+    // The system and phone a bug report comes from, filled into the GitHub
+    // form the user reviews (lib/about/report_problem.dart).
+    let app = FlutterMethodChannel(
+      name: "hoplens/app",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    app.setMethodCallHandler { call, result in
+      guard call.method == "device" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let device = UIDevice.current
+      result([
+        "system": "\(device.systemName) \(device.systemVersion)",
+        "model": modelIdentifier(),
+      ])
+    }
     // The DNS servers iOS uses now, for lookups on networks that block
     // public resolvers (lib/lookup).
     let net = FlutterMethodChannel(
@@ -89,6 +106,18 @@ import UserNotifications
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+}
+
+/// "iPhone14,2" (an iPhone 13 Pro): the model, not the device's identity.
+private func modelIdentifier() -> String {
+  if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] {
+    return "\(simulated) (Simulator)"
+  }
+  var info = utsname()
+  uname(&info)
+  return withUnsafeBytes(of: &info.machine) { raw in
+    String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
   }
 }
 

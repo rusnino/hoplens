@@ -12,6 +12,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/net/net_engine.dart';
 import 'package:hoplens/share/report.dart';
@@ -375,6 +376,14 @@ void main() {
     expect(await KeepAwake.isOn(), isTrue);
     KeepAwake.release();
     expect(await KeepAwake.isOn(), isFalse);
+  });
+
+  test('names the system and phone for a bug report', () async {
+    final device = await readDevice();
+    debugPrint('device: $device');
+    expect(device, isNotNull);
+    expect(device!.system, matches(RegExp(r'^(Android \d|iOS \d)')));
+    expect(device.model, isNotEmpty);
   });
 
   test('notifications: the platform answers; posting never fails', () async {

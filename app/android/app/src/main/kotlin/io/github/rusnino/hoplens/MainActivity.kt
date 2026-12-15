@@ -2,6 +2,7 @@ package io.github.rusnino.hoplens
 
 import android.content.Intent
 import android.net.ConnectivityManager
+import android.os.Build
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -18,6 +19,23 @@ class MainActivity : FlutterActivity() {
             this,
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/notify"),
         )
+        // The system and phone a bug report comes from, filled into the
+        // GitHub form the user reviews (lib/about/report_problem.dart).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/app")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "device") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val maker = Build.MANUFACTURER.orEmpty()
+                val model = Build.MODEL.orEmpty()
+                result.success(
+                    mapOf(
+                        "system" to "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                        "model" to if (model.startsWith(maker, ignoreCase = true)) model else "$maker $model",
+                    ),
+                )
+            }
         // Keeps the screen on while Ping, Path monitor or Bandwidth run
         // (lib/ui/keep_awake.dart): a window flag, no permission needed.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/screen")

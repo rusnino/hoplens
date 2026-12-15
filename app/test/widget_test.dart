@@ -19,6 +19,7 @@ import 'package:hoplens/ui/chart_axis.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/mtu/path_mtu_screen.dart' show blackHoleWhere;
 import 'package:hoplens/about/licenses_screen.dart';
+import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/public_servers.dart';
 import 'package:hoplens/history/compare.dart';
 import 'package:hoplens/trace/path_graph.dart';
@@ -259,6 +260,8 @@ void main() {
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
     LiveMeasurements.instance.reset();
+    // No platform side in tests: a call to it would never return.
+    readDevice = () async => (system: 'iOS 27.1', model: 'iPhone14,2');
     openLink = (uri) async {
       opened.add(uri);
       return true;
@@ -274,7 +277,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.43.0'), findsOneWidget);
+    expect(find.text('Version 0.44.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -304,6 +307,83 @@ void main() {
     final ring = crates.singleWhere((c) => c.name == 'ring');
     expect({for (final l in ring.licenses) l.id}, {'Apache-2.0', 'ISC'});
   });
+
+  testWidgets('report a problem: the bug form on GitHub, filled in', (
+    tester,
+  ) async {
+    readDevice = () async =>
+        (system: 'Android 15 (API 35)', model: 'Google Pixel 7');
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    // About › Report a problem: says what happens first; Cancel opens nothing.
+    await pumpApp(tester, FakeNetEngine());
+    await tapAction(tester, 'About HopLens');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Report a problem'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report a problem on GitHub'), findsOneWidget);
+    expect(find.textContaining('Reports there are public'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+
+    await tester.tap(find.text('Report a problem'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open GitHub'));
+    await tester.pumpAndSettle();
+    final about = opened.single;
+    expect(about.host, 'github.com');
+    expect(about.path, '/rusnino/hoplens/issues/new');
+    expect(about.queryParameters, {
+      'template': 'bug.yml',
+      'version': '0.44.0',
+      'system': 'Android 15 (API 35)',
+      'device': 'Google Pixel 7',
+    });
+    expect(copied, isNull);
+
+    // Share › Report a problem: the result copied to paste, the tool named.
+    opened.clear();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ping'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'example.com');
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('Stop'));
+    await tester.pumpAndSettle();
+    await shareAs(tester, 'Report a problem');
+    expect(
+      find.textContaining('paste it into the report under Result'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Open GitHub'));
+    await tester.pumpAndSettle();
+    expect(copied, startsWith('HopLens 0.44.0 · Ping · example.com'));
+    final uri = opened.single;
+    expect(uri.queryParameters['tool'], 'Ping');
+    expect(uri.queryParameters['title'], 'Ping: ');
+    expect(uri.queryParameters['version'], '0.44.0');
+  }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
     final notices = FakeNotices(tester, permission: 'undetermined');
@@ -1426,7 +1506,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.43.0 · Ping · example.com'),
+      startsWith('HopLens 0.44.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1751,7 +1831,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.43.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.44.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1869,7 +1949,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.43.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.44.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2628,7 +2708,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.43.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.44.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

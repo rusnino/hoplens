@@ -6,6 +6,7 @@ import '../ui/adaptive.dart';
 import '../ui/links.dart';
 import 'licenses_screen.dart';
 import 'notifications_tile.dart';
+import 'report_problem.dart';
 
 /// Version, privacy policy, source code and support.
 class AboutScreen extends StatelessWidget {
@@ -92,7 +93,8 @@ class AboutScreen extends StatelessWidget {
                 CupertinoIcons.exclamationmark_bubble,
               ),
               title: 'Report a problem',
-              onTap: () => openLink(AppLinks.issues),
+              subtitle: 'On GitHub',
+              onTap: () => reportProblem(context, version: engine.appVersion),
             ),
           ],
         ),

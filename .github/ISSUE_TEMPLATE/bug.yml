@@ -1,0 +1,65 @@
+# Issue form for problems in the app. The app opens it from About › Report a
+# problem and Share › Report a problem, prefilling the fields by their ids
+# (version, system, device, tool): keep those ids in step with
+# app/lib/about/report_problem.dart (app/test/issue_form_test.dart checks).
+name: Problem in the app
+description: Something in HopLens does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Issues here are **public**: leave out IP
+        addresses, host names and network names you want to keep private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      placeholder: Ping, Traceroute, Path monitor, Path MTU, LAN scan, Port scan, Bandwidth, Lookup, Network info…
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options:
+        - Wi-Fi
+        - Mobile data
+        - Ethernet
+        - VPN
+        - Don't know
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: >-
+        Share › Report a problem copies the result: paste it here, and remove
+        what you want to keep private.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: HopLens version
+      description: About shows it.
+      placeholder: "0.44.0"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Android 10 (API 29), iOS 27.1
+  - type: input
+    id: device
+    attributes:
+      label: Phone
+      placeholder: HUAWEI STK-L21, iPhone14,2

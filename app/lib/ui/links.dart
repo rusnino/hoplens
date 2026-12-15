@@ -9,6 +9,9 @@ abstract final class AppLinks {
   );
   static final source = Uri.parse('https://github.com/rusnino/hoplens');
   static final issues = Uri.parse('https://github.com/rusnino/hoplens/issues');
+  static final newIssue = Uri.parse(
+    'https://github.com/rusnino/hoplens/issues/new',
+  );
 
   /// iOS: this app's page in Settings (`UIApplication.openSettingsURLString`).
   static final appSettings = Uri.parse('app-settings:');
