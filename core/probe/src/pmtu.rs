@@ -15,7 +15,13 @@
 //!
 //! A router that drops large packets without reporting it (filtered ICMP) is
 //! a PMTU "black hole": the size limit is still found, by timeouts, and
-//! flagged as such. See docs/probing.md.
+//! flagged as such.
+//!
+//! Jumbo frames: toward a target on the local network, when the device's own
+//! link takes more than `max` (an Ethernet adapter set to 9000), sizes up to
+//! that link MTU are tried too. A switch without jumbo frames drops larger
+//! frames silently, so that shows as a black hole at the jumbo sizes. See
+//! docs/probing.md.
 
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
@@ -32,11 +38,21 @@ const ICMP6_PACKET_TOO_BIG: u8 = 2;
 const IPV4_HEADER_LEN: usize = 20;
 const ICMP_HEADER_LEN: usize = 8;
 
-/// Common link MTUs, largest first (RFC 1191 plateaus plus today's tunnels:
-/// PPPoE 1492, WireGuard 1420, IPv6 minimum 1280).
-const PLATEAUS: [u16; 14] = [
-    1500, 1492, 1480, 1472, 1460, 1440, 1420, 1400, 1380, 1340, 1300, 1280, 1006, 576,
+/// Common link MTUs, largest first: jumbo frames (9216, the largest many
+/// switches take; 9000; 4470 and 4352 of older links), then RFC 1191
+/// plateaus plus today's tunnels (PPPoE 1492, WireGuard 1420, IPv6 minimum
+/// 1280).
+const PLATEAUS: [u16; 18] = [
+    9216, 9000, 4470, 4352, 1500, 1492, 1480, 1472, 1460, 1440, 1420, 1400, 1380, 1340, 1300, 1280,
+    1006, 576,
 ];
+
+/// The largest jumbo size tried, whatever the link says (an InfiniBand or
+/// loopback MTU of 65 520 is no Ethernet frame to test).
+pub const JUMBO_MAX: u16 = 9216;
+
+/// Sizes above this are jumbo frames.
+const ETHERNET_MTU: u16 = 1500;
 
 /// Path MTU discovery settings.
 #[derive(Debug, Clone)]
@@ -49,6 +65,9 @@ pub struct PmtuOptions {
     pub tries: u8,
     /// Upper bound on probes sent in total.
     pub max_probes: u8,
+    /// Toward a target on the local network, try sizes up to the device's
+    /// own link MTU when it is above `max` (at most [`JUMBO_MAX`]).
+    pub jumbo: bool,
 }
 
 impl Default for PmtuOptions {
@@ -58,6 +77,7 @@ impl Default for PmtuOptions {
             timeout: Duration::from_secs(1),
             tries: 2,
             max_probes: 24,
+            jumbo: true,
         }
     }
 }
@@ -106,8 +126,18 @@ pub struct PmtuResult {
     pub black_hole: bool,
     /// The device's own link refused larger sizes.
     pub local_limit: bool,
+    /// Jumbo frames were tried: the device's link MTU toward the target,
+    /// when above `max` (capped at [`JUMBO_MAX`]); the search went up to it.
+    pub link_mtu: Option<u16>,
     /// Every probe, in the order sent.
     pub probes: Vec<PmtuProbe>,
+}
+
+impl PmtuResult {
+    /// The largest size the search could try.
+    pub fn largest_tried(&self, opts: &PmtuOptions) -> u16 {
+        self.link_mtu.unwrap_or(opts.max)
+    }
 }
 
 /// Largest TCP payload per segment (MSS) for a path MTU: minus the IP and
@@ -133,9 +163,23 @@ pub fn path_mtu_with(
     let known = (!set_dont_fragment(&sock, v6)?).then(|| KnownPmtu::new(target));
     let header = if v6 { IPV6_HEADER_LEN } else { IPV4_HEADER_LEN } + ICMP_HEADER_LEN;
     let smallest = (header + PAYLOAD.len()) as u16;
+    let link_mtu = if opts.jumbo && crate::is_local_network(target) {
+        link_mtu(target)
+            .map(|m| m.min(JUMBO_MAX))
+            .filter(|&m| m > opts.max)
+    } else {
+        None
+    };
 
-    let mut search = Search::new(opts.max.max(smallest));
-    let mut result = PmtuResult::default();
+    let mut search = Search::new(link_mtu.unwrap_or(opts.max).max(smallest));
+    let mut result = PmtuResult {
+        link_mtu,
+        ..PmtuResult::default()
+    };
+    // Jumbo sizes on the LAN wait for a reply as long as ten round trips of
+    // the first one (at least 300 ms), not the full timeout: a switch drops
+    // them silently, and the search may try a dozen.
+    let mut jumbo_wait = opts.timeout;
     // Darwin delivers every ICMP message to every ICMP socket: a random
     // start keeps two searches (one stopped, one new) apart.
     let mut seq: u16 = crate::random_u16();
@@ -148,12 +192,22 @@ pub fn path_mtu_with(
         if let Some(mtu) = known.as_ref().and_then(KnownPmtu::get).filter(|&m| s > m) {
             outcome = PmtuOutcome::Known { mtu };
         } else {
+            let wait = if s > ETHERNET_MTU {
+                jumbo_wait
+            } else {
+                opts.timeout
+            };
             for _ in 0..opts.tries.max(1) {
                 seq = seq.wrapping_add(1);
-                outcome = probe(&sock, target, v6, s, seq, opts.timeout)?;
+                outcome = probe(&sock, target, v6, s, seq, wait)?;
                 if outcome != PmtuOutcome::Timeout {
                     break;
                 }
+            }
+        }
+        if let (Some(_), PmtuOutcome::Reply { rtt }) = (link_mtu, &outcome) {
+            if s == smallest {
+                jumbo_wait = (*rtt * 10).clamp(Duration::from_millis(300), opts.timeout);
             }
         }
         let done = PmtuProbe {
@@ -340,6 +394,9 @@ pub(crate) struct Search {
     /// The current `bad` comes from silence, not from an ICMP error.
     pub(crate) black_hole: bool,
     tried_max: bool,
+    /// A common link MTU just passed: one byte more is tried next, which
+    /// settles the usual case without bisecting.
+    confirm: Option<u16>,
 }
 
 impl Search {
@@ -351,11 +408,15 @@ impl Search {
             hint: None,
             black_hole: false,
             tried_max: false,
+            confirm: None,
         }
     }
 
     pub(crate) fn fits(&mut self, size: u16) {
         self.good = Some(self.good.map_or(size, |g| g.max(size)));
+        if PLATEAUS.contains(&size) {
+            self.confirm = size.checked_add(1);
+        }
     }
 
     pub(crate) fn too_big(&mut self, size: u16, mtu: Option<u16>) {
@@ -402,11 +463,118 @@ impl Search {
         if let Some(h) = self.hint.take().filter(|&h| open(h)) {
             return Some(h);
         }
+        if let Some(c) = self.confirm.take().filter(|&c| open(c)) {
+            return Some(c);
+        }
         if let Some(&p) = PLATEAUS.iter().find(|&&p| open(p)) {
             return Some(p);
         }
         Some(good + (bad - good) / 2)
     }
+}
+
+/// The MTU of the device's own link toward `target`, read without sending
+/// anything: what the route's interface takes (Linux may lower it to a path
+/// MTU it has cached for the target). `None` where it cannot be read.
+pub fn link_mtu(target: IpAddr) -> Option<u16> {
+    let any = if target.is_ipv6() {
+        SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0))
+    } else {
+        SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0))
+    };
+    let sock = UdpSocket::bind(any).ok()?;
+    // Connecting a UDP socket picks the route; nothing is sent.
+    sock.connect(SocketAddr::new(target, 9)).ok()?;
+    route_mtu(&sock, target.is_ipv6())
+}
+
+/// Linux / Android: `IP_MTU` / `IPV6_MTU` of a connected socket.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn route_mtu(sock: &UdpSocket, v6: bool) -> Option<u16> {
+    use std::os::fd::AsRawFd;
+    let (level, name) = if v6 {
+        (libc::IPPROTO_IPV6, libc::IPV6_MTU)
+    } else {
+        (libc::IPPROTO_IP, libc::IP_MTU)
+    };
+    let mut mtu: libc::c_int = 0;
+    let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+    // SAFETY: valid fd; pointer and length describe `mtu`.
+    let rc = unsafe {
+        libc::getsockopt(
+            sock.as_raw_fd(),
+            level,
+            name,
+            (&mut mtu as *mut libc::c_int).cast(),
+            &mut len,
+        )
+    };
+    // A loopback's 65 536 does not fit; it is far above any jumbo size.
+    (rc == 0 && mtu > 0).then(|| u16::try_from(mtu).unwrap_or(u16::MAX))
+}
+
+/// Apple: the interface holding the route's source address, from
+/// `getifaddrs` (its link entry carries `if_data.ifi_mtu`). Darwin has no
+/// `IP_MTU`.
+#[cfg(target_vendor = "apple")]
+fn route_mtu(sock: &UdpSocket, _v6: bool) -> Option<u16> {
+    use std::ffi::CStr;
+    let source = sock.local_addr().ok()?.ip();
+    let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: getifaddrs fills `head` with a list freed below.
+    if unsafe { libc::getifaddrs(&mut head) } != 0 {
+        return None;
+    }
+    let mut name: Option<Vec<u8>> = None;
+    let mut mtus: Vec<(Vec<u8>, u32)> = Vec::new();
+    let mut cur = head;
+    while !cur.is_null() {
+        // SAFETY: `cur` walks the list getifaddrs returned; its fields
+        // point into that list.
+        let ifa = unsafe { &*cur };
+        cur = ifa.ifa_next;
+        if ifa.ifa_addr.is_null() || ifa.ifa_name.is_null() {
+            continue;
+        }
+        // SAFETY: a NUL-terminated name from getifaddrs.
+        let ifname = unsafe { CStr::from_ptr(ifa.ifa_name) }.to_bytes().to_vec();
+        // SAFETY: `ifa_addr` is non-null; its family says its layout.
+        match i32::from(unsafe { (*ifa.ifa_addr).sa_family }) {
+            libc::AF_INET => {
+                // SAFETY: an AF_INET address is a sockaddr_in.
+                let sin = unsafe { &*ifa.ifa_addr.cast::<libc::sockaddr_in>() };
+                let ip = std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
+                if IpAddr::V4(ip) == source {
+                    name = Some(ifname);
+                }
+            }
+            libc::AF_INET6 => {
+                // SAFETY: an AF_INET6 address is a sockaddr_in6.
+                let sin6 = unsafe { &*ifa.ifa_addr.cast::<libc::sockaddr_in6>() };
+                let ip = std::net::Ipv6Addr::from(sin6.sin6_addr.s6_addr);
+                if IpAddr::V6(ip) == source {
+                    name = Some(ifname);
+                }
+            }
+            libc::AF_LINK if !ifa.ifa_data.is_null() => {
+                // SAFETY: a link entry's data is the interface's if_data.
+                let data = unsafe { &*ifa.ifa_data.cast::<libc::if_data>() };
+                mtus.push((ifname, data.ifi_mtu));
+            }
+            _ => {}
+        }
+    }
+    // SAFETY: frees exactly the list getifaddrs allocated.
+    unsafe { libc::freeifaddrs(head) };
+    let name = name?;
+    mtus.into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, mtu)| u16::try_from(mtu).unwrap_or(u16::MAX))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+fn route_mtu(_sock: &UdpSocket, _v6: bool) -> Option<u16> {
+    None
 }
 
 /// The path MTU the system has cached for a destination, read through a
@@ -767,7 +935,12 @@ mod tests {
     /// Drive the search against a path whose MTU is `mtu`; `icmp` says whether
     /// routers report it. Returns (sizes tried, result).
     fn run(mtu: u16, icmp: bool) -> (Vec<u16>, Search) {
-        let mut s = Search::new(1500);
+        run_up_to(1500, mtu, icmp)
+    }
+
+    /// [`run`] with the largest size `max` (a jumbo link MTU).
+    fn run_up_to(max: u16, mtu: u16, icmp: bool) -> (Vec<u16>, Search) {
+        let mut s = Search::new(max);
         let mut tried = vec![44];
         s.fits(44);
         while let Some(size) = s.next() {
@@ -782,6 +955,33 @@ mod tests {
             assert!(tried.len() < 30, "search does not converge: {tried:?}");
         }
         (tried, s)
+    }
+
+    #[test]
+    fn jumbo_frames_that_pass_take_one_probe() {
+        let (tried, s) = run_up_to(9000, 9000, false);
+        assert_eq!(tried, [44, 9000]);
+        assert_eq!((s.good, s.exact()), (Some(9000), true));
+    }
+
+    #[test]
+    fn a_switch_without_jumbo_frames_is_found_quickly() {
+        // The link takes 9000; a switch drops anything above 1500 silently.
+        let (tried, s) = run_up_to(9000, 1500, false);
+        assert_eq!(&tried[..5], [44, 9000, 4470, 4352, 1500]);
+        assert_eq!((s.good, s.exact(), s.black_hole), (Some(1500), true, true));
+        // Within the probe budget (24), the jumbo range bisected to the byte.
+        assert!(tried.len() <= 20, "{tried:?}");
+        // A jumbo switch limited to 9000 behind a 9216 link.
+        let (tried, s) = run_up_to(9216, 9000, false);
+        assert_eq!(tried, [44, 9216, 9000, 9001]);
+        assert_eq!((s.good, s.exact()), (Some(9000), true));
+    }
+
+    #[test]
+    fn without_a_jumbo_link_the_plateaus_start_at_1500() {
+        let (tried, _) = run(1400, false);
+        assert!(tried.iter().all(|&t| t <= 1500), "{tried:?}");
     }
 
     fn hop(ttl: u8, small: Option<&str>, large: Option<&str>) -> HopSizes {
@@ -868,7 +1068,8 @@ mod tests {
     #[test]
     fn black_hole_uses_plateaus_first() {
         let (tried, s) = run(1492, false);
-        assert_eq!(tried, vec![44, 1500, 1492, 1496, 1494, 1493]);
+        // 1492 passes: one byte more settles it.
+        assert_eq!(tried, vec![44, 1500, 1492, 1493]);
         assert_eq!(s.good, Some(1492));
         assert!(s.black_hole);
     }

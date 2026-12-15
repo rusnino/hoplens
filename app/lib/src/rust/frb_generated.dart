@@ -1893,8 +1893,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PathMtu dco_decode_path_mtu(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return PathMtu(
       mtu: dco_decode_opt_box_autoadd_u_16(arr[0]),
       exact: dco_decode_bool(arr[1]),
@@ -1903,8 +1903,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       reportedMtu: dco_decode_opt_box_autoadd_u_16(arr[4]),
       blackHole: dco_decode_bool(arr[5]),
       localLimit: dco_decode_bool(arr[6]),
-      probes: dco_decode_list_mtu_probe(arr[7]),
-      blackHoleTrace: dco_decode_opt_box_autoadd_black_hole_hops(arr[8]),
+      linkMtu: dco_decode_opt_box_autoadd_u_16(arr[7]),
+      largestTried: dco_decode_u_16(arr[8]),
+      probes: dco_decode_list_mtu_probe(arr[9]),
+      blackHoleTrace: dco_decode_opt_box_autoadd_black_hole_hops(arr[10]),
     );
   }
 
@@ -3054,6 +3056,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_reportedMtu = sse_decode_opt_box_autoadd_u_16(deserializer);
     var var_blackHole = sse_decode_bool(deserializer);
     var var_localLimit = sse_decode_bool(deserializer);
+    var var_linkMtu = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_largestTried = sse_decode_u_16(deserializer);
     var var_probes = sse_decode_list_mtu_probe(deserializer);
     var var_blackHoleTrace = sse_decode_opt_box_autoadd_black_hole_hops(
       deserializer,
@@ -3066,6 +3070,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       reportedMtu: var_reportedMtu,
       blackHole: var_blackHole,
       localLimit: var_localLimit,
+      linkMtu: var_linkMtu,
+      largestTried: var_largestTried,
       probes: var_probes,
       blackHoleTrace: var_blackHoleTrace,
     );
@@ -4149,6 +4155,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_u_16(self.reportedMtu, serializer);
     sse_encode_bool(self.blackHole, serializer);
     sse_encode_bool(self.localLimit, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.linkMtu, serializer);
+    sse_encode_u_16(self.largestTried, serializer);
     sse_encode_list_mtu_probe(self.probes, serializer);
     sse_encode_opt_box_autoadd_black_hole_hops(self.blackHoleTrace, serializer);
   }

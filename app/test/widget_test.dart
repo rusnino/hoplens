@@ -207,7 +207,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.35.0'), findsOneWidget);
+    expect(find.text('Version 0.36.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -1292,7 +1292,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.35.0 · Ping · example.com'),
+      startsWith('HopLens 0.36.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1617,7 +1617,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.35.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.36.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1735,7 +1735,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.35.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.36.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2088,6 +2088,44 @@ void main() {
     expect(find.text('No answer'), findsWidgets);
   }, variant: both);
 
+  testWidgets('path MTU: jumbo frames on the LAN', (tester) async {
+    await openTool(
+      tester,
+      'Path MTU',
+      engine: FakeNetEngine()..jumboPasses = true,
+    );
+    await tester.enterText(field, '192.168.1.20');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('9000 bytes'), findsWidgets);
+    expect(find.textContaining('Jumbo frames: the usual size'), findsOne);
+    expect(find.text('9000 bytes (jumbo)'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('path MTU: a switch without jumbo frames', (tester) async {
+    await openTool(
+      tester,
+      'Path MTU',
+      engine: FakeNetEngine()..jumboPasses = false,
+    );
+    await tester.enterText(field, '192.168.1.20');
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(find.text('Jumbo frames do not get through'), findsOneWidget);
+    expect(
+      find.textContaining("This device's link takes 9000 bytes, but packets "),
+      findsOneWidget,
+    );
+    await scrollTo(tester, find.textContaining('Packets of 1501 bytes'));
+    expect(
+      find.text(
+        'Packets of 1501 bytes do not reach the target on your own network: '
+        "a switch on the way or the target's own link drops them.",
+      ),
+      findsOneWidget,
+    );
+  }, variant: both);
+
   testWidgets('path MTU: a plain error on an IPv6-only network', (
     tester,
   ) async {
@@ -2417,7 +2455,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.35.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.36.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

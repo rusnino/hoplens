@@ -43,6 +43,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.33 ✅ | LAN scan: NetBIOS names and workgroups of Windows machines and Samba servers (unicast UDP 137) — [docs/scanning.md](docs/scanning.md) |
 | v0.34 ✅ | IP version per target: Automatic, IPv4 or IPv6 for a host name, remembered; NAT64 prefixes of every RFC 6052 length — [docs/probing.md](docs/probing.md) |
 | v0.35 ✅ | iOS polish: large titles on Overview, History and Tools; pull to refresh on Overview and Network info (both platforms); touch and hold a hop for a context menu with its AS; notification haptics on verdicts — [docs/accessibility.md](docs/accessibility.md) |
+| v0.36 ✅ | Path MTU: jumbo frames on the LAN — sizes up to the device's own link MTU (≤ 9216) toward local targets; a switch that drops them is named; a passing common MTU is confirmed with one byte more — [docs/probing.md](docs/probing.md) |
 
 ## Backlog
 
@@ -108,10 +109,9 @@ Play review if left undone. UX items come from the
 - [ ] UDP flows for Paris traceroute on Android (iOS gives UDP sockets no
       Time Exceeded; Dublin traceroute's NAT detection needs raw sockets) —
       [docs/probing.md](docs/probing.md)
-- [ ] Path MTU: try jumbo sizes (above 1500) on the LAN —
-      [docs/probing.md](docs/probing.md)
 - [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
-      of "Fragmentation Needed" / "Packet Too Big" to them —
+      of "Fragmentation Needed" / "Packet Too Big" to them; on an iPad or Mac
+      with jumbo Ethernet, the link MTU read from `getifaddrs` —
       [docs/probing.md](docs/probing.md)
 - [ ] LAN scan: Bonjour / mDNS service names (`NWBrowser` with declared
       types on iOS, `NsdManager` on Android) —

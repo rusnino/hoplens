@@ -158,10 +158,26 @@ that reaches the target unfragmented, without raw sockets:
   reported it. A size larger than the device's own link fails locally
   (`EMSGSIZE`).
 - Search: the smallest size first (does the target answer pings at all?),
-  then the largest (1500), a reported MTU as soon as one arrives, common link
-  MTUs (1500, 1492 PPPoE, 1480, 1472, 1460, 1440, 1420 WireGuard, 1400, 1380,
-  1340, 1300, 1280, 1006, 576), then bisection to the byte. Each size gets two
-  tries before it counts as lost; at most 24 probes.
+  then the largest (1500, or the link MTU for jumbo frames, below), a
+  reported MTU as soon as one arrives, common link MTUs (9216, 9000, 4470,
+  4352 for jumbo frames; 1500, 1492 PPPoE, 1480, 1472, 1460, 1440, 1420
+  WireGuard, 1400, 1380, 1340, 1300, 1280, 1006, 576). When one of them
+  passes, one byte more is tried next, which settles the usual case; else
+  bisection to the byte. Each size gets two tries before it counts as lost;
+  at most 24 probes.
+- **Jumbo frames** (since v0.36): toward a target on the local network
+  (private, unique-local or link-local address), when the device's own link
+  toward it takes more than 1500 bytes — an Ethernet adapter set to 9000 —
+  sizes up to that link MTU (at most 9216) are tried too. The link MTU is
+  read without sending anything: `IP_MTU` / `IPV6_MTU` of a connected UDP
+  socket on Linux and Android, the route's interface from `getifaddrs`
+  (`if_data.ifi_mtu`) on iOS. A switch without jumbo frames drops larger
+  frames silently, so that shows as a black hole at the jumbo sizes, with
+  its own explanation ("Jumbo frames do not get through"). Sizes above 1500
+  wait ten round trips of the first reply (at least 300 ms) instead of the
+  full timeout: a LAN answers in milliseconds, and such a search can have a
+  few silent sizes. Phones' Wi-Fi and mobile links are 1500, so on a phone
+  this mostly matters with a USB Ethernet adapter or on an iPad or Mac.
 - **Black hole**: when larger sizes vanish without any ICMP error (filtered
   ICMP), the limit is still found by timeouts and flagged — TCP connections
   over such a path can hang after the handshake. The TCP MSS shown is the MTU
@@ -181,12 +197,15 @@ that reaches the target unfragmented, without raw sockets:
   behind r2, whose forward filter drops packets over 1200 bytes silently;
   r1 still reports its 1400-byte link, so the search sees both a reported
   limit (1400, r1) and a silent one (1200), and the black hole is found
-  after r2.
+  after r2. Jumbo frames: the client's second link (MTU 9000) sits on a
+  Linux bridge with 10.99.8.1 (9000 everywhere: 9000 found in two probes)
+  and 10.99.8.3 behind a 1500 bridge port, which the bridge drops larger
+  frames to without a word (1500, found as a black hole).
 
 Limits: a target that does not answer pings gives no result; the result is
 for one flow's path (ECMP paths can differ); a router that rate-limits ICMP
-errors can make a size look silently dropped; sizes above 1500 (jumbo
-frames) are not tried. iOS: that `IP_DONTFRAG` applies to ICMP datagram
+errors can make a size look silently dropped; jumbo sizes only toward the
+local network and only when the device's own link takes them. iOS: that `IP_DONTFRAG` applies to ICMP datagram
 sockets and that Darwin delivers the errors to them is still to be confirmed
 on a phone (the simulator's loopback is larger than 1500).
 

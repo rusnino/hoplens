@@ -2119,6 +2119,8 @@ impl SseDecode for crate::api::probe::PathMtu {
         let mut var_reportedMtu = <Option<u16>>::sse_decode(deserializer);
         let mut var_blackHole = <bool>::sse_decode(deserializer);
         let mut var_localLimit = <bool>::sse_decode(deserializer);
+        let mut var_linkMtu = <Option<u16>>::sse_decode(deserializer);
+        let mut var_largestTried = <u16>::sse_decode(deserializer);
         let mut var_probes = <Vec<crate::api::probe::MtuProbe>>::sse_decode(deserializer);
         let mut var_blackHoleTrace =
             <Option<crate::api::probe::BlackHoleHops>>::sse_decode(deserializer);
@@ -2130,6 +2132,8 @@ impl SseDecode for crate::api::probe::PathMtu {
             reported_mtu: var_reportedMtu,
             black_hole: var_blackHole,
             local_limit: var_localLimit,
+            link_mtu: var_linkMtu,
+            largest_tried: var_largestTried,
             probes: var_probes,
             black_hole_trace: var_blackHoleTrace,
         };
@@ -3012,6 +3016,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::probe::PathMtu {
             self.reported_mtu.into_into_dart().into_dart(),
             self.black_hole.into_into_dart().into_dart(),
             self.local_limit.into_into_dart().into_dart(),
+            self.link_mtu.into_into_dart().into_dart(),
+            self.largest_tried.into_into_dart().into_dart(),
             self.probes.into_into_dart().into_dart(),
             self.black_hole_trace.into_into_dart().into_dart(),
         ]
@@ -3969,6 +3975,8 @@ impl SseEncode for crate::api::probe::PathMtu {
         <Option<u16>>::sse_encode(self.reported_mtu, serializer);
         <bool>::sse_encode(self.black_hole, serializer);
         <bool>::sse_encode(self.local_limit, serializer);
+        <Option<u16>>::sse_encode(self.link_mtu, serializer);
+        <u16>::sse_encode(self.largest_tried, serializer);
         <Vec<crate::api::probe::MtuProbe>>::sse_encode(self.probes, serializer);
         <Option<crate::api::probe::BlackHoleHops>>::sse_encode(self.black_hole_trace, serializer);
     }

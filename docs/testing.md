@@ -5,7 +5,7 @@
 | Layer | What it covers | Where |
 |---|---|---|
 | Rust unit tests | Packet building and parsing, statistics, DNS / WHOIS / ASN parsing, NAT64 synthesis | `cd core && cargo test` (offline) |
-| Network namespaces | Real Linux routers (client → r1 → r2 → server, IPv4 and IPv6): TTL, Time Exceeded, Unreachable, traceroute, path monitor, IPv4/IPv6 choice for a name (hosts file of the client namespace) | `HOPLENS_NETNS=1`, CI job `core / netns` |
+| Network namespaces | Real Linux routers (client → r1 → r2 → server, IPv4 and IPv6): TTL, Time Exceeded, Unreachable, traceroute, path monitor, IPv4/IPv6 choice for a name (hosts file of the client namespace), path MTU with jumbo frames on a bridged LAN | `HOPLENS_NETNS=1`, CI job `core / netns` |
 | Live internet | Public DNS, WHOIS referrals, public IP | `HOPLENS_LIVE=1`, CI |
 | xfr server | Bandwidth tests (TCP / UDP / QUIC, PSK, cancel) against an in-process xfr server; a server that cannot bind its port (xfr also takes UDP on it, which another test may hold) is retried on a fresh one | `cargo test -p hoplens-bandwidth` |
 | Widget tests | Every screen on both UIs (Android Material 3, iOS Cupertino) with `FakeNetEngine` | `cd app && flutter test` |

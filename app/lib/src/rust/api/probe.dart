@@ -341,6 +341,13 @@ class PathMtu {
 
   /// The device's own link set the limit.
   final bool localLimit;
+
+  /// Jumbo frames were tried toward this LAN target: the device's link
+  /// MTU, above the usual largest size (1500).
+  final int? linkMtu;
+
+  /// The largest size the search could try: `link_mtu` or the usual one.
+  final int largestTried;
   final List<MtuProbe> probes;
 
   /// With a black hole: where large packets vanish, hop by hop.
@@ -354,6 +361,8 @@ class PathMtu {
     this.reportedMtu,
     required this.blackHole,
     required this.localLimit,
+    this.linkMtu,
+    required this.largestTried,
     required this.probes,
     this.blackHoleTrace,
   });
@@ -367,6 +376,8 @@ class PathMtu {
       reportedMtu.hashCode ^
       blackHole.hashCode ^
       localLimit.hashCode ^
+      linkMtu.hashCode ^
+      largestTried.hashCode ^
       probes.hashCode ^
       blackHoleTrace.hashCode;
 
@@ -382,6 +393,8 @@ class PathMtu {
           reportedMtu == other.reportedMtu &&
           blackHole == other.blackHole &&
           localLimit == other.localLimit &&
+          linkMtu == other.linkMtu &&
+          largestTried == other.largestTried &&
           probes == other.probes &&
           blackHoleTrace == other.blackHoleTrace;
 }

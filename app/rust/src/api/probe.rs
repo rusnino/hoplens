@@ -309,6 +309,11 @@ pub struct PathMtu {
     pub black_hole: bool,
     /// The device's own link set the limit.
     pub local_limit: bool,
+    /// Jumbo frames were tried toward this LAN target: the device's link
+    /// MTU, above the usual largest size (1500).
+    pub link_mtu: Option<u16>,
+    /// The largest size the search could try: `link_mtu` or the usual one.
+    pub largest_tried: u16,
     pub probes: Vec<MtuProbe>,
     /// With a black hole: where large packets vanish, hop by hop.
     pub black_hole_trace: Option<BlackHoleHops>,
@@ -407,6 +412,8 @@ fn path_mtu_to(
         reported_mtu: r.reported_mtu,
         black_hole: r.black_hole,
         local_limit: r.local_limit,
+        link_mtu: r.link_mtu,
+        largest_tried: r.largest_tried(&opts),
         probes: r.probes.iter().map(to_mtu_probe).collect(),
         black_hole_trace,
     };

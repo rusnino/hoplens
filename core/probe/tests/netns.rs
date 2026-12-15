@@ -9,15 +9,19 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use hoplens_probe::{
-    locate_black_hole, path_mtu, ping, ping_v4, probe_hop, probe_hop_flows, probe_hop_multipath,
-    resolve_with, sweep, traceroute, traceroute_v4, Family, MultipathOptions, Outcome, PathFlow,
-    PmtuOptions, SweepOptions, TraceOptions,
+    link_mtu, locate_black_hole, path_mtu, ping, ping_v4, probe_hop, probe_hop_flows,
+    probe_hop_multipath, resolve_with, sweep, traceroute, traceroute_v4, Family, MultipathOptions,
+    Outcome, PathFlow, PmtuOptions, SweepOptions, TraceOptions,
 };
 
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
 const R2: Ipv4Addr = Ipv4Addr::new(10, 99, 2, 2);
 const SERVER: Ipv4Addr = Ipv4Addr::new(10, 99, 3, 2);
 const NO_ROUTE: Ipv4Addr = Ipv4Addr::new(10, 99, 9, 9);
+/// On the client's jumbo LAN: a host that takes 9000 bytes, and one whose
+/// switch port takes 1500.
+const JUMBO: Ipv4Addr = Ipv4Addr::new(10, 99, 8, 1);
+const JUMBO_DROPPED: Ipv4Addr = Ipv4Addr::new(10, 99, 8, 3);
 /// On r1, ignores ping (see netns-topology.sh).
 const QUIET: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 20);
 /// Reached through r2 or r2b, chosen per flow by r1 (see netns-topology.sh).
@@ -247,6 +251,36 @@ fn path_mtu_v6_through_the_narrow_link() {
     assert_eq!(r.mtu, Some(1400), "{r:#?}");
     assert!(r.exact && !r.black_hole, "{r:#?}");
     assert_eq!(r.reported_by, Some(IpAddr::V6(R1_V6)), "{r:#?}");
+}
+
+#[test]
+fn path_mtu_on_a_jumbo_lan() {
+    if !enabled() {
+        return;
+    }
+    let opts = PmtuOptions::default();
+    assert_eq!(link_mtu(IpAddr::V4(JUMBO)), Some(9000));
+    let r = path_mtu(IpAddr::V4(JUMBO), &opts).unwrap();
+    assert_eq!(
+        (r.mtu, r.exact, r.black_hole, r.link_mtu),
+        (Some(9000), true, false, Some(9000)),
+        "{r:#?}"
+    );
+    // The switch drops larger frames silently: 1500, found as a black hole.
+    let r = path_mtu(IpAddr::V4(JUMBO_DROPPED), &opts).unwrap();
+    assert_eq!(
+        (r.mtu, r.exact, r.black_hole, r.link_mtu),
+        (Some(1500), true, true, Some(9000)),
+        "{r:#?}"
+    );
+    // Without jumbo, or toward a host whose route has a 1500 link: 1500.
+    let plain = PmtuOptions {
+        jumbo: false,
+        ..PmtuOptions::default()
+    };
+    let r = path_mtu(IpAddr::V4(JUMBO), &plain).unwrap();
+    assert_eq!((r.mtu, r.link_mtu), (Some(1500), None), "{r:#?}");
+    assert_eq!(link_mtu(IpAddr::V4(SERVER)), Some(1500));
 }
 
 #[test]

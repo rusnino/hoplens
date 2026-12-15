@@ -183,13 +183,13 @@ class _PathMtuScreenState extends State<PathMtuScreen> {
             result: result!,
             mtu: mtu,
             v6: v6,
-            max: widget.max,
             onRouter: (ip) =>
                 showHopActions(context, engine: widget.engine, ip: ip),
           ),
           if (result.blackHole)
             _BlackHoleNotice(
               mtu: mtu,
+              linkMtu: result.linkMtu,
               trace: result.blackHoleTrace,
               onRouter: (ip) =>
                   showHopActions(context, engine: widget.engine, ip: ip),
@@ -210,6 +210,8 @@ class _PathMtuScreenState extends State<PathMtuScreen> {
 
 /// What a path MTU usually means; only for values that point at one cause.
 String? typicalCause(int mtu, {required bool v6}) => switch (mtu) {
+  9216 => 'Jumbo frames, the largest size many switches take',
+  9000 => 'Jumbo frames: the usual size for a storage or server network',
   1500 => 'Standard Ethernet size: no tunnel or PPPoE on the way',
   1492 => 'Typical of PPPoE (DSL, fibre)',
   1480 => 'Typical of an IPv6-in-IPv4 tunnel (6in4)',
@@ -227,14 +229,12 @@ class _ResultCard extends StatelessWidget {
     required this.result,
     required this.mtu,
     required this.v6,
-    required this.max,
     required this.onRouter,
   });
 
   final PathMtu result;
   final int mtu;
   final bool v6;
-  final int max;
   final ValueChanged<String> onRouter;
 
   @override
@@ -251,7 +251,9 @@ class _ResultCard extends StatelessWidget {
       if (r.reportedBy case final router?)
         ('Reported by', router, () => onRouter(router)),
       if (r.localLimit) ('Limit', 'This device\'s own link', null),
-      ('Largest size tried', '$max bytes', null),
+      if (r.linkMtu case final link?)
+        ('This device\'s link', '$link bytes (jumbo)', null),
+      ('Largest size tried', '${r.largestTried} bytes', null),
     ];
     return AdaptiveCard(
       highlight: true,
@@ -320,6 +322,11 @@ String blackHoleWhere(BlackHoleHops t) {
       : 'hop $lost${at.router == null ? '' : ' (${at.router})'}';
   final size = 'Packets of ${t.large} bytes';
   final reached = t.reachedTtl;
+  if (reached == null && (at?.isTarget ?? false)) {
+    // The target is on this device's own network: no router in between.
+    return '$size do not reach the target on your own network: a switch '
+        'on the way or the target\'s own link drops them.';
+  }
   if (reached == null) {
     return '$size do not reach even hop 1, ${at?.router ?? 'your router'}: '
         'your own router or its link drops them.';
@@ -335,11 +342,15 @@ String blackHoleWhere(BlackHoleHops t) {
 class _BlackHoleNotice extends StatelessWidget {
   const _BlackHoleNotice({
     required this.mtu,
+    this.linkMtu,
     required this.trace,
     required this.onRouter,
   });
 
   final int mtu;
+
+  /// Jumbo frames were tried on the LAN: this device's link MTU.
+  final int? linkMtu;
 
   /// Hop by hop: how far large packets get (null on iOS over IPv6, where
   /// apps cannot set Don't Fragment).
@@ -368,18 +379,28 @@ class _BlackHoleNotice extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Black hole: larger packets vanish silently',
+                    linkMtu == null
+                        ? 'Black hole: larger packets vanish silently'
+                        : 'Jumbo frames do not get through',
                     style: theme.textTheme.titleSmall,
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    'A router drops packets over $mtu bytes without '
-                    'reporting it (its ICMP messages are filtered). '
-                    'Connections that send large packets can hang after '
-                    'connecting. Lowering the MTU or clamping the TCP MSS '
-                    'on your router works around it.',
-                    style: theme.textTheme.bodyMedium,
-                  ),
+                  Text(switch (linkMtu) {
+                    null =>
+                      'A router drops packets over $mtu bytes without '
+                          'reporting it (its ICMP messages are filtered). '
+                          'Connections that send large packets can hang '
+                          'after connecting. Lowering the MTU or clamping '
+                          'the TCP MSS on your router works around it.',
+                    final link =>
+                      'This device\'s link takes $link bytes, but packets '
+                          'over $mtu bytes vanish on the way without a '
+                          'report: a switch, or the target\'s own link, '
+                          'does not take jumbo frames. Large transfers '
+                          'between hosts set to jumbo frames can hang. Turn '
+                          'on jumbo frames on the switch and the target, '
+                          'or set the hosts back to $mtu.',
+                  }, style: theme.textTheme.bodyMedium),
                   if (trace case final t?) ...[
                     const SizedBox(height: 8),
                     Text(blackHoleWhere(t), style: theme.textTheme.bodyMedium),

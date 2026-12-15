@@ -280,6 +280,10 @@ class FakeNetEngine implements NetEngine {
   /// reports 1492.
   bool mtuBlackHole = false;
 
+  /// Jumbo LAN (this device's link takes 9000) for local targets: does the
+  /// switch pass 9000-byte frames? Null: an ordinary 1500 link.
+  bool? jumboPasses;
+
   @override
   Stream<MtuEvent> pathMtu(
     String ip, {
@@ -287,11 +291,62 @@ class FakeNetEngine implements NetEngine {
     Duration timeout = const Duration(seconds: 1),
   }) async* {
     _checkRoute(ip);
-    final result = pathMtuResult(ip, blackHole: mtuBlackHole);
+    final jumbo = jumboPasses;
+    final result = jumbo != null && isLocalAddress(ip)
+        ? jumboResult(passes: jumbo)
+        : pathMtuResult(ip, blackHole: mtuBlackHole);
     for (final p in result.probes) {
       yield MtuEvent(probe: p);
     }
     yield MtuEvent(result: result);
+  }
+
+  /// A jumbo LAN: 9000 passes, or a switch drops everything above 1500.
+  static PathMtu jumboResult({required bool passes}) {
+    MtuProbe reply(int size) =>
+        MtuProbe(size: size, kind: MtuProbeKind.reply, rttMs: 0.4);
+    MtuProbe silent(int size) =>
+        MtuProbe(size: size, kind: MtuProbeKind.timeout);
+    if (passes) {
+      return PathMtu(
+        mtu: 9000,
+        exact: true,
+        tcpMss: 8960,
+        blackHole: false,
+        localLimit: false,
+        linkMtu: 9000,
+        largestTried: 9000,
+        probes: [reply(44), reply(9000)],
+      );
+    }
+    return PathMtu(
+      mtu: 1500,
+      exact: true,
+      tcpMss: 1460,
+      blackHole: true,
+      localLimit: false,
+      linkMtu: 9000,
+      largestTried: 9000,
+      probes: [
+        reply(44),
+        for (final s in [9000, 4470, 4352]) silent(s),
+        reply(1500),
+        silent(1501),
+      ],
+      blackHoleTrace: const BlackHoleHops(
+        small: 1500,
+        large: 1501,
+        hops: [
+          MtuHop(
+            ttl: 1,
+            isTarget: true,
+            smallAnswered: true,
+            largeReached: false,
+          ),
+        ],
+        lostAt: 1,
+      ),
+    );
   }
 
   static PathMtu pathMtuResult(String ip, {bool blackHole = false}) {
@@ -332,6 +387,7 @@ class FakeNetEngine implements NetEngine {
         tcpMss: 1428 - (v6 ? 60 : 40),
         blackHole: true,
         localLimit: false,
+        largestTried: 1500,
         probes: probes,
         blackHoleTrace: BlackHoleHops(
           small: 1428,
@@ -361,6 +417,7 @@ class FakeNetEngine implements NetEngine {
       reportedMtu: 1492,
       blackHole: false,
       localLimit: false,
+      largestTried: 1500,
       probes: [
         reply(smallest),
         MtuProbe(
@@ -579,7 +636,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.35.0';
+  String get appVersion => '0.36.0';
 
   @override
   List<String> get dnsRecordTypes => const [

@@ -29,6 +29,9 @@
 # ICMP report. r2 checks the TTL before that filter, so a TTL-limited probe
 # still gets Time Exceeded from r2: large packets reach r2 and vanish after.
 #
+# Jumbo LAN (path MTU): hl-client 10.99.8.2 (MTU 9000) ── bridge hl-sw ──
+# hl-big 10.99.8.1 (MTU 9000) and hl-small 10.99.8.3 behind a 1500 port.
+#
 # Names (resolve_with tests): `ip netns exec` puts /etc/netns/hl-client/hosts
 # over /etc/hosts, where hl-server has both addresses and hl-server4 only
 # IPv4.
@@ -41,7 +44,7 @@ set -euo pipefail
 ns() { ip netns exec "$1" "${@:2}"; }
 
 down() {
-  for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
+  for n in hl-client hl-r1 hl-r2 hl-r2b hl-server hl-sw hl-big hl-small; do
     ip netns del "$n" 2>/dev/null || true
   done
   rm -rf /etc/netns/hl-client
@@ -49,7 +52,7 @@ down() {
 
 up() {
   down
-  for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
+  for n in hl-client hl-r1 hl-r2 hl-r2b hl-server hl-sw hl-big hl-small; do
     ip netns add "$n"
     if [ -d /proc/sys/net/ipv6 ]; then
       # No duplicate address detection: link-local addresses stay
@@ -103,6 +106,27 @@ HOSTS
   ns hl-r2b ip link set r3a up
   ns hl-r2b ip link set r3b up
   ns hl-server ip link set s1 up
+
+  # Jumbo LAN (path MTU): the client's second link (MTU 9000) on a bridge
+  # "switch" with a jumbo host and a host whose switch port takes 1500, so
+  # the bridge drops larger frames to it without a word.
+  ip link add c2 netns hl-client type veth peer name sw0 netns hl-sw
+  ip link add sw1 netns hl-sw type veth peer name bg0 netns hl-big
+  ip link add sw2 netns hl-sw type veth peer name sm0 netns hl-small
+  ns hl-sw ip link add br0 type bridge
+  for p in sw0 sw1 sw2; do ns hl-sw ip link set "$p" master br0; done
+  for l in "hl-client c2" "hl-sw sw0" "hl-sw sw1" "hl-big bg0"; do
+    set -- $l
+    ns "$1" ip link set "$2" mtu 9000
+  done
+  ns hl-client ip addr add 10.99.8.2/24 dev c2
+  ns hl-big ip addr add 10.99.8.1/24 dev bg0
+  ns hl-small ip addr add 10.99.8.3/24 dev sm0
+  for l in "hl-client c2" "hl-sw sw0" "hl-sw sw1" "hl-sw sw2" "hl-sw br0" \
+    "hl-big bg0" "hl-small sm0"; do
+    set -- $l
+    ns "$1" ip link set "$2" up
+  done
 
   ns hl-client ip route add default via 10.99.1.1
   ns hl-r1 ip route add 10.99.3.0/24 via 10.99.2.2
@@ -216,6 +240,8 @@ HOSTS
   warm hl-r1 10.99.4.2
   warm hl-r2 10.99.3.2
   warm hl-r2b 10.99.5.2
+  warm hl-client 10.99.8.1
+  warm hl-client 10.99.8.3
   if [ -d /proc/sys/net/ipv6 ]; then
     warm hl-client -6 fd99:1::1
     warm hl-r1 -6 fd99:2::2
