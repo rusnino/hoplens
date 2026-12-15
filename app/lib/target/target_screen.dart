@@ -507,11 +507,19 @@ class _TargetScreenState extends State<TargetScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: AdaptiveSegmented<TargetTool>(
-                  title: 'Tool',
-                  segments: {for (final t in tools) t: t.label},
-                  selected: _tool,
-                  onChanged: _select,
+                // As wide as the tools' readable column in a large window.
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: readableWidth - 32,
+                    ),
+                    child: AdaptiveSegmented<TargetTool>(
+                      title: 'Tool',
+                      segments: {for (final t in tools) t: t.label},
+                      selected: _tool,
+                      onChanged: _select,
+                    ),
+                  ),
                 ),
               ),
               Expanded(child: body),

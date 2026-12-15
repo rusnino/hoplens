@@ -765,7 +765,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.48.0';
+  String get appVersion => '0.49.0';
 
   @override
   List<String> get dnsRecordTypes => const [

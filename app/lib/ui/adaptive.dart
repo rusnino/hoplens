@@ -120,6 +120,27 @@ List<Widget> barActions(BuildContext context, List<AdaptiveAction> actions) {
 bool compactHeight(BuildContext context) =>
     MediaQuery.sizeOf(context).height < 480;
 
+/// The widest a column of rows, fields and notices gets in a large window,
+/// so rows do not stretch across a tablet (docs/ux/screen-sizes.md).
+const double readableWidth = 720;
+
+/// Side padding that keeps content at most [readableWidth] wide in a box
+/// [width] wide, and never less than [min].
+double readablePadding(double width, double min) =>
+    (width - readableWidth) / 2 > min ? (width - readableWidth) / 2 : min;
+
+/// [padding] with its sides widened so the content between them is at most
+/// [readableWidth] wide in a box [width] wide.
+EdgeInsets readableInsets(EdgeInsets padding, double width) => padding.copyWith(
+  left: readablePadding(width, padding.left),
+  right: readablePadding(width, padding.right),
+);
+
+/// Window size classes of Material 3, used on both platforms: medium from
+/// 600 wide (a navigation rail), expanded from 840 (the iPad sidebar).
+bool mediumWidth(double width) => width >= 600;
+bool expandedWidth(double width) => width >= 840;
+
 /// The screen's main action (Start / Stop / Retry), kept in thumb reach:
 /// a full-width prominent button in a bottom toolbar on iOS, an extended FAB
 /// on Android.
@@ -206,6 +227,10 @@ class AdaptivePage extends StatelessWidget {
     final physics = refresh == null
         ? null
         : const AlwaysScrollableScrollPhysics();
+    // A readable column in a large window, centred.
+    Widget readable(Widget Function(EdgeInsets padding) list) => LayoutBuilder(
+      builder: (context, c) => list(readableInsets(listPadding, c.maxWidth)),
+    );
     final trailing = actions.isEmpty
         ? null
         : Row(
@@ -217,27 +242,29 @@ class AdaptivePage extends StatelessWidget {
       // On a phone on its side iOS shows no large titles: the bar is small.
       final largeTitle = this.largeTitle && !compactHeight(context);
       final slivers = !embedded && (this.largeTitle || refresh != null);
-      Widget list = slivers
-          ? CustomScrollView(
-              physics: physics,
-              slivers: [
-                if (largeTitle)
-                  CupertinoSliverNavigationBar(
-                    largeTitle: Text(title),
-                    trailing: trailing,
+      Widget list = readable(
+        (listPadding) => slivers
+            ? CustomScrollView(
+                physics: physics,
+                slivers: [
+                  if (largeTitle)
+                    CupertinoSliverNavigationBar(
+                      largeTitle: Text(title),
+                      trailing: trailing,
+                    ),
+                  if (refresh != null)
+                    CupertinoSliverRefreshControl(onRefresh: refresh),
+                  // Keyed: the large title comes and goes with rotation, and
+                  // the content keeps its state.
+                  SliverPadding(
+                    key: const ValueKey('content'),
+                    padding: listPadding,
+                    sliver: SliverList.list(children: items),
                   ),
-                if (refresh != null)
-                  CupertinoSliverRefreshControl(onRefresh: refresh),
-                // Keyed: the large title comes and goes with rotation, and
-                // the content keeps its state.
-                SliverPadding(
-                  key: const ValueKey('content'),
-                  padding: listPadding,
-                  sliver: SliverList.list(children: items),
-                ),
-              ],
-            )
-          : ListView(physics: physics, padding: listPadding, children: items);
+                ],
+              )
+            : ListView(physics: physics, padding: listPadding, children: items),
+      );
       list = Material(type: MaterialType.transparency, child: list);
       final body = Column(
         children: [
@@ -259,10 +286,9 @@ class AdaptivePage extends StatelessWidget {
       );
     }
 
-    Widget list = ListView(
-      physics: physics,
-      padding: listPadding,
-      children: items,
+    Widget list = readable(
+      (listPadding) =>
+          ListView(physics: physics, padding: listPadding, children: items),
     );
     if (refresh != null) {
       list = RefreshIndicator(onRefresh: refresh, child: list);
@@ -359,19 +385,25 @@ class _BottomToolbar extends StatelessWidget {
         minimum: EdgeInsets.only(bottom: compact ? 4 : 8),
         child: Padding(
           padding: EdgeInsets.fromLTRB(16, compact ? 4 : 8, 16, 0),
-          child: SizedBox(
-            width: double.infinity,
-            child: action.stop
-                ? CupertinoButton.tinted(
-                    sizeStyle: size,
-                    onPressed: _haptic(action.onPressed),
-                    child: label,
-                  )
-                : CupertinoButton.filled(
-                    sizeStyle: size,
-                    onPressed: _haptic(action.onPressed),
-                    child: label,
-                  ),
+          // As wide as the page's readable column in a large window.
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: readableWidth - 32),
+              child: SizedBox(
+                width: double.infinity,
+                child: action.stop
+                    ? CupertinoButton.tinted(
+                        sizeStyle: size,
+                        onPressed: _haptic(action.onPressed),
+                        child: label,
+                      )
+                    : CupertinoButton.filled(
+                        sizeStyle: size,
+                        onPressed: _haptic(action.onPressed),
+                        child: label,
+                      ),
+              ),
+            ),
           ),
         ),
       ),

@@ -21,8 +21,9 @@ import '../ui/live.dart';
 import 'favourites_screen.dart';
 import 'saved_targets.dart';
 
-/// Top level: Overview and Tools, in a tab bar on iOS and an M3 navigation
-/// bar on Android.
+/// Top level: Overview, History and Tools. Phones: a tab bar on iOS and an
+/// M3 navigation bar on Android. Larger windows (docs/ux/screen-sizes.md): a
+/// navigation rail on Android from 600 wide, a sidebar on iPad from 840.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.engine, this.initialTab = 0});
 
@@ -35,10 +36,18 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late int _tab = widget.initialTab;
-  late final _iosTabs = CupertinoTabController(initialIndex: widget.initialTab);
+  late final _iosTabs = CupertinoTabController(initialIndex: widget.initialTab)
+    ..addListener(_iosTabChanged);
 
   /// iOS: the Overview tab's own navigation stack.
   final _overview = GlobalKey<NavigatorState>();
+
+  /// Each tab keeps its pages and their state when the window changes from
+  /// tabs to a sidebar or a rail and back (rotation, resizing, unfolding).
+  final _tabKeys = List.generate(3, (_) => GlobalKey());
+  final _pagesKey = GlobalKey();
+
+  void _iosTabChanged() => setState(() {});
 
   @override
   void dispose() {
@@ -52,11 +61,13 @@ class _HomeShellState extends State<HomeShell> {
     _ => ToolsScreen(engine: widget.engine),
   };
 
+  static const _labels = ['Overview', 'History', 'Tools'];
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      _tabs(context),
+      LayoutBuilder(builder: (context, c) => _tabs(context, c.maxWidth)),
       // Measurements left with Back keep running here, off screen.
       Positioned.fill(child: LiveHost(showOverview: _showOverview)),
     ],
@@ -73,59 +84,285 @@ class _HomeShellState extends State<HomeShell> {
     return Navigator.of(context);
   }
 
-  Widget _tabs(BuildContext context) {
+  /// iOS: tab [i] with its own navigation stack, as iOS apps do. The root
+  /// titles label the Back button of pages pushed above them.
+  Widget _iosTab(int i, {required bool sidebar}) => KeyedSubtree(
+    key: _tabKeys[i],
+    child: CupertinoTabView(
+      navigatorKey: i == 0 ? _overview : null,
+      defaultTitle: i == 0 && !sidebar ? 'HopLens' : _labels[i],
+      builder: (_) => _page(i),
+    ),
+  );
+
+  Widget _tabs(BuildContext context, double width) {
     if (isApple(context)) {
+      if (expandedWidth(width)) {
+        final i = _iosTabs.index;
+        return _Sidebar.layout(
+          context,
+          width: width,
+          selected: i,
+          onSelected: (n) => _iosTabs.index = n,
+          child: IndexedStack(
+            index: i,
+            children: [for (var t = 0; t < 3; t++) _iosTab(t, sidebar: true)],
+          ),
+        );
+      }
       return CupertinoTabScaffold(
         controller: _iosTabs,
         tabBar: CupertinoTabBar(
-          items: const [
-            BottomNavigationBarItem(
-              icon: _LiveBadge(
-                child: Icon(CupertinoIcons.dot_radiowaves_left_right),
+          items: [
+            for (var i = 0; i < 3; i++)
+              BottomNavigationBarItem(
+                icon: _icon(i, selected: false),
+                label: _labels[i],
               ),
-              label: 'Overview',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.clock),
-              label: 'History',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(CupertinoIcons.wrench),
-              label: 'Tools',
-            ),
           ],
         ),
-        // Each tab keeps its own navigation stack, as iOS apps do.
-        // The root titles label the Back button of pages pushed above them.
-        tabBuilder: (_, i) => CupertinoTabView(
-          navigatorKey: i == 0 ? _overview : null,
-          defaultTitle: const ['HopLens', 'History', 'Tools'][i],
-          builder: (_) => _page(i),
+        tabBuilder: (_, i) => _iosTab(i, sidebar: false),
+      );
+    }
+    final pages = IndexedStack(
+      key: _pagesKey,
+      index: _tab,
+      children: [_page(0), _page(1), _page(2)],
+    );
+    void select(int i) => setState(() => _tab = i);
+    if (mediumWidth(width)) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SafeArea(
+              right: false,
+              child: NavigationRail(
+                selectedIndex: _tab,
+                onDestinationSelected: select,
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (var i = 0; i < 3; i++)
+                    NavigationRailDestination(
+                      icon: _icon(i, selected: false),
+                      selectedIcon: _icon(i, selected: true),
+                      label: Text(_labels[i]),
+                    ),
+                ],
+              ),
+            ),
+            // The rail keeps the left inset (a camera cutout on its side).
+            Expanded(child: _BesidePanel(sidebar: false, child: pages)),
+          ],
         ),
       );
     }
     return Scaffold(
-      body: IndexedStack(index: _tab, children: [_page(0), _page(1), _page(2)]),
+      body: pages,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
-            icon: _LiveBadge(child: Icon(Icons.radar_outlined)),
-            selectedIcon: _LiveBadge(child: Icon(Icons.radar)),
-            label: 'Overview',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history),
-            label: 'History',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.handyman_outlined),
-            selectedIcon: Icon(Icons.handyman),
-            label: 'Tools',
-          ),
+        onDestinationSelected: select,
+        destinations: [
+          for (var i = 0; i < 3; i++)
+            NavigationDestination(
+              icon: _icon(i, selected: false),
+              selectedIcon: _icon(i, selected: true),
+              label: _labels[i],
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _icon(int i, {required bool selected}) {
+    final apple = isApple(context);
+    final icon = Icon(switch ((i, apple, selected)) {
+      (0, true, _) => CupertinoIcons.dot_radiowaves_left_right,
+      (1, true, _) => CupertinoIcons.clock,
+      (_, true, _) => CupertinoIcons.wrench,
+      (0, false, false) => Icons.radar_outlined,
+      (0, false, true) => Icons.radar,
+      (1, false, false) => Icons.history_outlined,
+      (1, false, true) => Icons.history,
+      (_, false, false) => Icons.handyman_outlined,
+      (_, false, true) => Icons.handyman,
+    });
+    return i == 0 ? _LiveBadge(child: icon) : icon;
+  }
+}
+
+/// The open section beside a sidebar or a rail: its window is the part it
+/// gets (size, and no left inset, which the panel keeps), so its pages lay
+/// out for that width.
+class _BesidePanel extends StatelessWidget {
+  const _BesidePanel({required this.sidebar, required this.child});
+
+  final bool sidebar;
+  final Widget child;
+
+  /// True on a page shown beside the iPad sidebar.
+  static bool sidebarOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SidebarShown>() != null;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      final media = MediaQuery.of(context);
+      final page = MediaQuery(
+        data: media
+            .removePadding(removeLeft: true)
+            .removeViewPadding(removeLeft: true)
+            .copyWith(size: Size(c.maxWidth, media.size.height)),
+        child: child,
+      );
+      // A semantics container of its own: the section's navigator blocks
+      // what was painted before it (its routes' barriers), and the sidebar
+      // or rail beside it has to stay readable.
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: sidebar ? _SidebarShown(child: page) : page,
+      );
+    },
+  );
+}
+
+class _SidebarShown extends InheritedWidget {
+  const _SidebarShown({required super.child});
+
+  @override
+  bool updateShouldNotify(_SidebarShown oldWidget) => false;
+}
+
+/// iPad, from 840 wide: the sections in a sidebar beside the open one, as
+/// iPadOS apps do (Apple HIG, Sidebars).
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({
+    required this.selected,
+    required this.onSelected,
+    required this.icon,
+  });
+
+  final int selected;
+  final ValueChanged<int> onSelected;
+  final Widget Function(int i) icon;
+
+  static Widget layout(
+    BuildContext context, {
+    required double width,
+    required int selected,
+    required ValueChanged<int> onSelected,
+    required Widget child,
+  }) {
+    final shell = context.findAncestorStateOfType<_HomeShellState>();
+    return Row(
+      children: [
+        SizedBox(
+          width: width >= 1200 ? 320 : 280,
+          child: _Sidebar(
+            selected: selected,
+            onSelected: onSelected,
+            icon: (i) => shell!._icon(i, selected: i == selected),
+          ),
+        ),
+        Expanded(child: _BesidePanel(sidebar: true, child: child)),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = CupertinoTheme.of(context).primaryColor;
+    final theme = CupertinoTheme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+          context,
+        ),
+        border: Border(
+          right: BorderSide(
+            color: CupertinoColors.separator.resolveFrom(context),
+            width: 0,
+          ),
+        ),
+      ),
+      child: SafeArea(
+        right: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+          children: [
+            Semantics(
+              header: true,
+              child: SizedBox(
+                height: 44,
+                child: Center(
+                  child: Text(
+                    'HopLens',
+                    style: theme.navTitleTextStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (var i = 0; i < 3; i++)
+              _row(context, i, tint: tint, style: theme.textStyle),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(
+    BuildContext context,
+    int i, {
+    required Color tint,
+    required TextStyle style,
+  }) {
+    final on = i == selected;
+    final color = on ? CupertinoColors.white : null;
+    return Semantics(
+      container: true,
+      selected: on,
+      button: true,
+      excludeSemantics: true,
+      label: _HomeShellState._labels[i],
+      onTap: () => onSelected(i),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: CupertinoButton(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(44, 44),
+          pressedOpacity: on ? 1 : 0.6,
+          onPressed: () => onSelected(i),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: on ? tint : null,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+              child: Row(
+                children: [
+                  IconTheme.merge(
+                    data: IconThemeData(color: color ?? tint, size: 22),
+                    child: icon(i),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _HomeShellState._labels[i],
+                      style: style.copyWith(
+                        color:
+                            color ?? CupertinoColors.label.resolveFrom(context),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -334,6 +571,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
 
   String? _ms(double? v) => v == null ? null : msText(v);
 
+  bool _beside(BuildContext context) => _BesidePanel.sidebarOf(context);
+
   @override
   Widget build(BuildContext context) {
     final e = widget.engine;
@@ -342,7 +581,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
     final routerIp = router?.ip;
 
     return AdaptivePage(
-      title: 'HopLens',
+      // Beside the iPad sidebar, which carries the app's name: the section.
+      title: _beside(context) ? 'Overview' : 'HopLens',
       largeTitle: true,
       onRefresh: _refresh,
       actions: [

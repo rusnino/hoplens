@@ -3,10 +3,11 @@
 // A screen that overflows fails the test (Flutter reports it as an error);
 // one whose controls slide out of reach fails where the tour taps them.
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoSliverNavigationBar;
+    show CupertinoSliverNavigationBar, CupertinoTabBar;
 import 'package:flutter/widgets.dart'
     show EdgeInsets, Scrollable, Size, ValueKey;
-import 'package:material_ui/material_ui.dart' show TabBar;
+import 'package:material_ui/material_ui.dart'
+    show NavigationBar, NavigationRail, TabBar;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
@@ -15,6 +16,7 @@ import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/net/run_network.dart';
+import 'package:hoplens/ui/adaptive.dart' show readableWidth;
 import 'package:hoplens/ui/live.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -230,6 +232,73 @@ void main() {
       } else {
         expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, true);
       }
+    }, variant: both);
+  });
+
+  group('large windows', () {
+    final rail = find.byType(NavigationRail);
+    final bottomBar = find.byType(NavigationBar);
+    final tabBar = find.byType(CupertinoTabBar);
+
+    testWidgets('a rail on Android from 600, a sidebar on an iPad from 840', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakeNetEngine());
+      expect(apple ? tabBar : bottomBar, findsOneWidget);
+
+      // iPad mini, portrait: a rail on Android, still the tab bar on iOS.
+      await _in(tester, _large[1]);
+      expect(rail, apple ? findsNothing : findsOneWidget);
+      expect(apple ? tabBar : bottomBar, apple ? findsOneWidget : findsNothing);
+
+      // An iPad on its side: the sidebar, named HopLens; the page is the
+      // section it shows.
+      await _in(tester, _large[2]);
+      if (apple) {
+        expect(tabBar, findsNothing);
+        expect(find.text('HopLens'), findsOneWidget);
+        expect(find.text('Overview'), findsNWidgets(2)); // sidebar and title
+      } else {
+        expect(rail, findsOneWidget);
+      }
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      expect(find.text('Traceroute'), findsOneWidget);
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      expect(find.text('Traceroute'), findsNothing);
+    }, variant: both);
+
+    testWidgets('pages and their state stay when the window changes', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakeNetEngine());
+      await tester.enterText(field.first, 'example');
+      for (final w in [_large[2], _large[1], _phones[3], _large[3]]) {
+        await _in(tester, w);
+        expect(find.text('example'), findsOneWidget, reason: w.name);
+      }
+      // iOS: a page opened in a section stays open in it.
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DNS / WHOIS / ASN'));
+      await tester.pumpAndSettle();
+      for (final w in [_phones[3], _large[2]]) {
+        await _in(tester, w);
+        expect(find.text('Look up'), findsWidgets, reason: w.name);
+      }
+    }, variant: both);
+
+    testWidgets('lists and forms keep a readable width', (tester) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[3]);
+      expect(tester.getSize(field.first).width, lessThan(readableWidth));
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.text('Traceroute')).width,
+        lessThan(readableWidth),
+      );
     }, variant: both);
   });
 

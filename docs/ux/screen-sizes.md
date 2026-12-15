@@ -18,7 +18,7 @@ size with normal text; at 320 with 200 % text it found three rows that ran
 past the edge, now fixed: an iOS list row's detail (at most 40 % of the
 screen, shortened with "…"), Path MTU's result rows (the value goes under
 its label) and DNS records (TTL under the record, not in a column of its
-own). Wide windows still get the phone layout, stretched: items 3–7 below.
+own).
 
 **Since v0.48 (item 2).** A segmented control whose labels do not fit
 side by side — measured as each control lays them out, at the user's text
@@ -31,6 +31,19 @@ and the rest go into More (⋮ on Android, … on iOS). In compact height iOS
 shows no large title and the bottom toolbar's button is the medium size;
 Bandwidth's option names go above their controls with large text; Android's
 action sheets scroll when their choices do not fit.
+
+**Since v0.49 (item 3, first part).** From 600 wide Android shows a
+navigation rail instead of the bottom bar; from 840 wide (an iPad on its
+side, a 13" iPad, a wide Stage Manager window) iOS shows a sidebar named
+HopLens beside the open section, whose root page is then titled Overview,
+and pages opened in a section open beside the sidebar. Between 600 and 840
+iOS keeps the tab bar (iPad mini and 11" iPads upright). The section beside
+a rail or a sidebar gets its own window size, so its pages lay out for the
+width they have. Lists, forms and notices stay in a column at most 720
+wide, centred; the iOS main button at the bottom and the target's tool
+picker keep to that width too. Tabs, pages and their state stay when the
+window changes between these layouts. Still to come: list–detail, and on
+Android pages opened from a section still cover the rail.
 
 ## Think in window sizes, not devices
 

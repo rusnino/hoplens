@@ -1,6 +1,9 @@
 // Large text, screen reader labels and tap targets on every screen, with the
 // Android (Material) and the iOS (Cupertino) UI — docs/ux/ux-review.md §6.
 import 'package:flutter/foundation.dart';
+
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show Navigator, Scrollable, ValueKey;
@@ -482,6 +485,30 @@ void main() {
     await _checkGuidelines(tester);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
+    semantics.dispose();
+  }, variant: both);
+
+  testWidgets('Large windows: the rail and the iPad sidebar', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, FakeNetEngine());
+    setWindow(tester, const Size(1180, 820), ratio: 2);
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
+    // Each section reads as a button (a tab of the rail on Android), the
+    // open one as selected.
+    final tools = tester.getSemantics(
+      find.bySemanticsLabel(RegExp(r'^Tools($|\n)')),
+    );
+    expect(tools.flagsCollection.isSelected, Tristate.isFalse);
+    expect(tools.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    if (_apple) expect(tools.flagsCollection.isButton, isTrue);
+    final overview = tester.getSemantics(
+      find.bySemanticsLabel(RegExp(r'^Overview($|\n)')).first,
+    );
+    expect(overview.flagsCollection.isSelected, Tristate.isTrue);
+    await tester.tap(find.text('Tools'));
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
     semantics.dispose();
   }, variant: both);
 
