@@ -85,6 +85,12 @@ show hover. Known limits: iOS shows no pointer hover effects (Flutter's
 Cupertino controls have none), and the shortcuts are not listed in
 iPadOS's shortcut overlay (holding ⌘).
 
+**Item 6 (store), the part without the stores.** The screenshot tests
+render tablet sets for the stores: a 13" iPad on its side and a 10"
+Android tablet (`docs/screenshots/store/`, [listing](../store/listing.md)).
+Uploading them and Play's large-screen checklist are left to the owner of
+the store accounts.
+
 ## Think in window sizes, not devices
 
 A window is not a device: split screen, Slide Over, iPadOS 26 windows,

@@ -121,7 +121,14 @@ Answers for the store forms; see [compliance.md](compliance.md) for why.
   derives the glass look from these images (backlog).
 - Screenshots: `docs/screenshots/ios/*.png` for the App Store and
   `docs/screenshots/android/*.png` for Google Play (780×1688) are rendered from the
-  real widgets with simulated data. Before submission, replace with captures
+  real widgets with simulated data. Tablets (HopLens supports iPad, so App
+  Store Connect asks for 13" iPad screenshots; Play shows tablet ones to
+  tablets): `docs/screenshots/store/ipad-13/*.png` (2752×2064, a 13" iPad
+  on its side) and `docs/screenshots/store/android-tablet-10/*.png`
+  (2560×1600) — Overview with the sidebar or the rail, a target's All paths
+  graph, Traceroute beside the Tools list, a run beside History. Rendered
+  by `cd app && flutter test screenshots --update-goldens --plain-name
+  store`. Before submission, replace with captures
   from a real device, which the stores expect to reflect actual use.
 - Play feature graphic (1024×500): not made yet.
 

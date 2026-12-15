@@ -114,10 +114,10 @@ Play review if left undone. UX items come from the
 - [ ] A target in a large window: the hops beside the selected hop (or the
       graph and the charts) instead of one column. Android: pages opened
       from Overview beside the rail, not over it
-- [ ] ⛔ App Store: iPad screenshots (13") — HopLens supports iPad, so App
-      Store Connect needs them; from the screenshot tests at an iPad size.
-      Google Play: 7" and 10" tablet screenshots and the large-screen
-      quality checklist
+- [ ] ⛔ Tablet screenshots into the stores: the 13" iPad set to App Store
+      Connect, the 10" set to Play (both rendered in
+      `docs/screenshots/store/`), and Play's large-screen app quality
+      checklist — [docs/store/listing.md](docs/store/listing.md)
 - [ ] On real devices: iPhone 13 Pro and Huawei Y9s with Display Zoom /
       the largest Display size; the iPad app on the MacBook (Apple silicon);
       in CI the iPad simulator and Pixel Tablet / Pixel Fold emulators

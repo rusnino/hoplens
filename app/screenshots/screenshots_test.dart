@@ -124,8 +124,9 @@ Future<void> _shoot(
   HopLensApp app,
   String path, {
   Future<void> Function(WidgetTester tester)? steps,
+  Size size = _logicalSize,
 }) async {
-  tester.view.physicalSize = _logicalSize * _pixelRatio;
+  tester.view.physicalSize = size * _pixelRatio;
   tester.view.devicePixelRatio = _pixelRatio;
   addTearDown(tester.view.reset);
 
@@ -425,6 +426,61 @@ void main() {
           );
         });
       }
+    }
+  }
+
+  // Store screenshots for tablets (docs/store/listing.md): a 13" iPad on
+  // its side (2752 × 2064, as App Store Connect asks for iPad apps) and a
+  // 10" Android tablet (2560 × 1600), with the sidebar or the rail and lists
+  // beside what was opened from them. Light only.
+  final tablet = <String, Future<void> Function(WidgetTester)>{
+    'overview': (_) async {},
+    'trace-all-paths': (tester) async {
+      await openTarget(tester);
+      await tester.tap(find.text('All paths'));
+      await tester.pumpAndSettle();
+    },
+    'tools-traceroute': (tester) async {
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Traceroute'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText).last, '1.1.1.1');
+      await tester.tap(find.text('Start').last);
+      await tester.pumpAndSettle();
+    },
+    'history-detail': (tester) async {
+      _sampleHistory(engine);
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Path monitor · 1.1.1.1'));
+      await tester.pumpAndSettle();
+    },
+  };
+  for (final (platform, dir, size) in [
+    (TargetPlatform.iOS, 'ipad-13', const Size(1376, 1032)),
+    (TargetPlatform.android, 'android-tablet-10', const Size(1280, 800)),
+  ]) {
+    for (final MapEntry(key: name, value: steps) in tablet.entries) {
+      testWidgets('store $dir $name', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        debugDisableShadows = false;
+        addTearDown(() {
+          debugDefaultTargetPlatformOverride = null;
+          debugDisableShadows = true;
+        });
+        await _shoot(
+          tester,
+          HopLensApp(
+            engine: engine,
+            themeMode: ThemeMode.light,
+            platform: platform,
+          ),
+          'store/$dir/$name',
+          steps: steps,
+          size: size,
+        );
+      });
     }
   }
 }
