@@ -14,7 +14,7 @@ use crate::stream::errors_to_stream;
 /// A local subnet this device can scan.
 pub struct LanNetwork {
     pub interface: String,
-    /// "Wi-Fi", "Ethernet" or "Hotspot".
+    /// "Wi-Fi", "Ethernet", "Hotspot" or "VPN".
     pub kind: String,
     /// This device's address and prefix on it.
     pub address: String,
@@ -23,10 +23,15 @@ pub struct LanNetwork {
     /// subnet is larger.
     pub cidr: String,
     pub hosts: u32,
+    /// For a subnet larger than a /24: the wider range the user may pick
+    /// instead (the /22 around `address`, or the whole /23).
+    pub wide_cidr: Option<String>,
+    pub wide_hosts: Option<u32>,
 }
 
 /// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
-/// interfaces. Cellular, VPN and IPv6 networks are not scanned.
+/// interfaces, then VPN subnets (private or 100.64.0.0/10). Cellular and
+/// IPv6 networks are not scanned.
 pub fn lan_networks() -> anyhow::Result<Vec<LanNetwork>> {
     let interfaces = hoplens_netinfo::interfaces().context("cannot list network interfaces")?;
     Ok(scan::lan_candidates(&interfaces)
@@ -34,6 +39,11 @@ pub fn lan_networks() -> anyhow::Result<Vec<LanNetwork>> {
         .map(|c| LanNetwork {
             cidr: c.cidr(),
             hosts: c.hosts() as u32,
+            wide_cidr: c.wide().map(|(n, p)| format!("{n}/{p}")),
+            wide_hosts: c
+                .wide()
+                .and_then(|(n, p)| scan::scan_targets(n, p).ok())
+                .map(|t| t.len() as u32),
             interface: c.interface,
             kind: c.kind.to_string(),
             address: c.address.to_string(),

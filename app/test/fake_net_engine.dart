@@ -447,9 +447,39 @@ class FakeNetEngine implements NetEngine {
   /// No Wi-Fi or Ethernet subnet (mobile data only).
   bool noLan = false;
 
+  /// A /16 Wi-Fi (with a wider /22 range) and a NetBird VPN instead of the
+  /// home /24.
+  bool bigLan = false;
+
+  /// Ranges [lanScan] was asked for, in order.
+  final scannedRanges = <String>[];
+
   @override
   Future<List<LanNetwork>> lanNetworks() async => noLan
       ? const []
+      : bigLan
+      ? const [
+          LanNetwork(
+            interface_: 'wlan0',
+            kind: 'Wi-Fi',
+            address: '10.20.30.40',
+            prefix: 16,
+            cidr: '10.20.30.0/24',
+            hosts: 254,
+            wideCidr: '10.20.28.0/22',
+            wideHosts: 1022,
+          ),
+          LanNetwork(
+            interface_: 'utun4',
+            kind: 'VPN',
+            address: '100.92.10.5',
+            prefix: 16,
+            cidr: '100.92.10.0/24',
+            hosts: 254,
+            wideCidr: '100.92.8.0/22',
+            wideHosts: 1022,
+          ),
+        ]
       : const [
           LanNetwork(
             interface_: 'wlan0',
@@ -526,6 +556,7 @@ class FakeNetEngine implements NetEngine {
 
   @override
   Stream<LanEvent> lanScan(String cidr) async* {
+    scannedRanges.add(cidr);
     _checkRoute('192.168.1.1');
     const total = 254;
     final pinged = [
@@ -649,7 +680,7 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  String get appVersion => '0.38.0';
+  String get appVersion => '0.39.0';
 
   @override
   List<String> get dnsRecordTypes => const [

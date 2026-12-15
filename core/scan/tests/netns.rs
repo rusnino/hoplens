@@ -107,6 +107,38 @@ fn lan_scan_finds_devices_that_ignore_ping() {
     assert!(updates >= 4);
 }
 
+/// A wider scan (a /22, 1022 addresses) covers the routers' links beyond
+/// the client's /24 too: every address that answers is found, in order.
+#[test]
+fn a_wide_scan_covers_a_22() {
+    if !enabled() {
+        return;
+    }
+    let opts = LanOptions {
+        names: None,
+        netbios: None,
+        ..LanOptions::default()
+    };
+    let started = std::time::Instant::now();
+    let hosts = scan_lan(Ipv4Addr::new(10, 99, 0, 0), 22, &opts, |_| {
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    let ips: Vec<Ipv4Addr> = hosts.iter().map(|h| h.ip).collect();
+    for want in [
+        R1,
+        CLIENT,
+        QUIET,
+        Ipv4Addr::new(10, 99, 2, 1), // r1 toward r2
+        Ipv4Addr::new(10, 99, 2, 2), // r2
+        SERVER,
+    ] {
+        assert!(ips.contains(&want), "{want} missing: {ips:?}");
+    }
+    assert!(ips.windows(2).all(|w| w[0] < w[1]), "{ips:?}");
+    assert!(started.elapsed().as_secs() < 90, "{:?}", started.elapsed());
+}
+
 /// A NetBIOS stand-in on the client's port 137 (the tests run as root in
 /// the client namespace) answers Node Status with a computer name and a
 /// workgroup; the LAN scan's names phase picks them up for the client.

@@ -1575,6 +1575,8 @@ impl SseDecode for crate::api::scan::LanNetwork {
         let mut var_prefix = <u8>::sse_decode(deserializer);
         let mut var_cidr = <String>::sse_decode(deserializer);
         let mut var_hosts = <u32>::sse_decode(deserializer);
+        let mut var_wideCidr = <Option<String>>::sse_decode(deserializer);
+        let mut var_wideHosts = <Option<u32>>::sse_decode(deserializer);
         return crate::api::scan::LanNetwork {
             interface: var_interface_,
             kind: var_kind,
@@ -1582,6 +1584,8 @@ impl SseDecode for crate::api::scan::LanNetwork {
             prefix: var_prefix,
             cidr: var_cidr,
             hosts: var_hosts,
+            wide_cidr: var_wideCidr,
+            wide_hosts: var_wideHosts,
         };
     }
 }
@@ -2796,6 +2800,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::scan::LanNetwork {
             self.prefix.into_into_dart().into_dart(),
             self.cidr.into_into_dart().into_dart(),
             self.hosts.into_into_dart().into_dart(),
+            self.wide_cidr.into_into_dart().into_dart(),
+            self.wide_hosts.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3582,6 +3588,8 @@ impl SseEncode for crate::api::scan::LanNetwork {
         <u8>::sse_encode(self.prefix, serializer);
         <String>::sse_encode(self.cidr, serializer);
         <u32>::sse_encode(self.hosts, serializer);
+        <Option<String>>::sse_encode(self.wide_cidr, serializer);
+        <Option<u32>>::sse_encode(self.wide_hosts, serializer);
     }
 }
 

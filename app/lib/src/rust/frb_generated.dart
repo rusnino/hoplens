@@ -1583,8 +1583,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LanNetwork dco_decode_lan_network(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return LanNetwork(
       interface_: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
@@ -1592,6 +1592,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       prefix: dco_decode_u_8(arr[3]),
       cidr: dco_decode_String(arr[4]),
       hosts: dco_decode_u_32(arr[5]),
+      wideCidr: dco_decode_opt_String(arr[6]),
+      wideHosts: dco_decode_opt_box_autoadd_u_32(arr[7]),
     );
   }
 
@@ -2562,6 +2564,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_prefix = sse_decode_u_8(deserializer);
     var var_cidr = sse_decode_String(deserializer);
     var var_hosts = sse_decode_u_32(deserializer);
+    var var_wideCidr = sse_decode_opt_String(deserializer);
+    var var_wideHosts = sse_decode_opt_box_autoadd_u_32(deserializer);
     return LanNetwork(
       interface_: var_interface_,
       kind: var_kind,
@@ -2569,6 +2573,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       prefix: var_prefix,
       cidr: var_cidr,
       hosts: var_hosts,
+      wideCidr: var_wideCidr,
+      wideHosts: var_wideHosts,
     );
   }
 
@@ -3728,6 +3734,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_8(self.prefix, serializer);
     sse_encode_String(self.cidr, serializer);
     sse_encode_u_32(self.hosts, serializer);
+    sse_encode_opt_String(self.wideCidr, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.wideHosts, serializer);
   }
 
   @protected

@@ -38,6 +38,9 @@ enum _Phase { idle, running, done, stopped, failed }
 class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
   List<LanNetwork>? _networks;
   int _selected = 0;
+
+  /// The wider range of a subnet larger than a /24 (a /22 at most).
+  bool _wide = false;
   _Phase _phase = _Phase.idle;
   LanEvent? _progress;
   final Map<String, LanHost> _hosts = {};
@@ -80,6 +83,20 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
     return list[_selected.clamp(0, list.length - 1)];
   }
 
+  /// The range a scan covers: the default one or, if chosen, the wider one.
+  String? get _cidr {
+    final net = _network;
+    if (net == null) return null;
+    return _wide ? (net.wideCidr ?? net.cidr) : net.cidr;
+  }
+
+  /// Addresses in [_cidr].
+  int get _count {
+    final net = _network;
+    if (net == null) return 0;
+    return _wide ? (net.wideHosts ?? net.hosts) : net.hosts;
+  }
+
   Future<void> _start() async {
     noteNetwork(widget.engine);
     final net = _network;
@@ -104,7 +121,7 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
       if (mounted && run == _run && ip != null) setState(() => _router = ip);
     }, onError: (_) {});
     _sub = widget.engine
-        .lanScan(net.cidr)
+        .lanScan(_cidr!)
         .listen(
           (e) {
             if (!mounted || run != _run) return;
@@ -137,33 +154,67 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
     if (_hosts.isNotEmpty) saveToHistory(_report(), engine: widget.engine);
   }
 
-  void _select(int i) {
-    if (i == _selected) return;
+  void _select(int i) => _reset(() {
+    if (i != _selected) _wide = false;
+    _selected = i;
+  });
+
+  void _setWide(bool wide) => _reset(() => _wide = wide);
+
+  /// A new network or range: what was found belongs to the old one.
+  void _reset(VoidCallback change) {
+    final before = (_selected, _wide);
+    change();
+    if ((_selected, _wide) == before) return;
     _run++;
     _sub?.cancel();
     setState(() {
-      _selected = i;
       _hosts.clear();
       _progress = null;
       _phase = _Phase.idle;
     });
   }
 
+  /// What the scan covers of the selected network, under the list.
+  String? _rangeNote(LanNetwork net) {
+    final vpn = net.kind == 'VPN'
+        ? 'A VPN\'s devices outside this range are not found (NetBird and '
+              'Tailscale spread them over a /16 or more).'
+        : null;
+    if (net.prefix >= 24) return vpn;
+    final range = _wide
+        ? (net.wideCidr ?? '').endsWith('/${net.prefix}')
+              ? 'the whole /${net.prefix}, ${_number(_count)} addresses'
+              : 'the ${_number(_count)} addresses of the /22 around this '
+                    'device'
+        : 'the ${_number(_count)} addresses around this device';
+    return [
+      'Your network is a /${net.prefix}; the scan covers $range'
+          '${_wide ? ', in about half a minute' : ''}.',
+      ?vpn,
+    ].join(' ');
+  }
+
   String _devices(int n) => '$n ${n == 1 ? 'device' : 'devices'}';
+
+  /// 1022 → "1,022".
+  static String _number(int n) =>
+      n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
   String get _status {
     final net = _network;
     if (_networks == null) return 'Looking for a local network…';
     if (net == null) {
-      return 'No Wi-Fi or Ethernet network to scan. Mobile data, VPN and '
+      return 'No Wi-Fi, Ethernet or VPN network to scan. Mobile data and '
           'IPv6-only networks are not scanned.';
     }
     final found = _devices(_hosts.length);
     final p = _progress;
     return switch (_phase) {
-      _Phase.idle => 'Find the devices on ${net.cidr}',
+      _Phase.idle => 'Find the devices on $_cidr',
       _Phase.running => switch (p?.phase) {
-        null || LanPhase.ping => 'Pinging ${net.hosts} addresses · $found',
+        null ||
+        LanPhase.ping => 'Pinging ${_number(_count)} addresses · $found',
         LanPhase.tcp =>
           'Trying TCP on addresses that ignore ping · ${p!.done} of '
               '${p.total} · $found',
@@ -171,7 +222,7 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
           'Checking services · ${p!.done} of ${p.total} devices',
         LanPhase.names => 'Looking up names · ${p!.done} of ${p.total}',
       },
-      _Phase.done => '$found on ${net.cidr}',
+      _Phase.done => '$found on $_cidr',
       _Phase.stopped => 'Stopped · $found',
       _Phase.failed => 'LAN scan failed',
     };
@@ -193,7 +244,7 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
       network: runNetwork,
       summary: _status,
       facts: [
-        if (net != null) ('Network', '${net.cidr} on ${net.interface_}'),
+        if (net != null) ('Network', '$_cidr on ${net.interface_}'),
         if (_router != null) ('Router', _router!),
         ('Result', _status),
       ],
@@ -217,7 +268,7 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
         ],
       ),
       json: {
-        'network': net?.cidr,
+        'network': _cidr,
         'interface': net?.interface_,
         'router': _router,
         'hosts': [
@@ -280,25 +331,27 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
         if (networks.isNotEmpty)
           AdaptiveSection(
             header: networks.length > 1 ? 'Networks' : 'Network',
-            footer: net != null && net.prefix < 24
-                ? 'Your network is a /${net.prefix}; the scan covers the '
-                      '${net.hosts} addresses around this device.'
-                : null,
+            footer: net == null ? null : _rangeNote(net),
             children: [
               for (final (i, n) in networks.indexed)
                 AdaptiveTile(
                   icon: AdaptiveIcon(
-                    n.kind == 'Ethernet'
-                        ? Icons.settings_ethernet
-                        : n.kind == 'Hotspot'
-                        ? Icons.wifi_tethering
-                        : Icons.wifi,
-                    n.kind == 'Hotspot'
-                        ? CupertinoIcons.personalhotspot
-                        : CupertinoIcons.wifi,
+                    switch (n.kind) {
+                      'Ethernet' => Icons.settings_ethernet,
+                      'Hotspot' => Icons.wifi_tethering,
+                      'VPN' => Icons.vpn_lock,
+                      _ => Icons.wifi,
+                    },
+                    switch (n.kind) {
+                      'Hotspot' => CupertinoIcons.personalhotspot,
+                      'VPN' => CupertinoIcons.lock_shield,
+                      _ => CupertinoIcons.wifi,
+                    },
                   ),
-                  title: '${n.kind} · ${n.cidr}',
-                  subtitle: 'This device: ${n.address} · ${n.hosts} addresses',
+                  title: '${n.kind} · ${i == _selected ? _cidr : n.cidr}',
+                  subtitle:
+                      'This device: ${n.address} · '
+                      '${_number(i == _selected ? _count : n.hosts)} addresses',
                   trailing: networks.length > 1 && i == _selected
                       ? const AdaptiveIcon(
                           Icons.check,
@@ -310,6 +363,15 @@ class _LanScanScreenState extends State<LanScanScreen> with RecordsNetwork {
                       : null,
                 ),
             ],
+          ),
+        if (net != null && net.wideCidr != null && net.wideHosts != null)
+          AdaptiveSegmented<bool>(
+            segments: {
+              false: '${_number(net.hosts)} addresses',
+              true: '${_number(net.wideHosts!)} addresses',
+            },
+            selected: _wide,
+            onChanged: running ? null : _setWide,
           ),
         if (net != null) const ScanReminder(),
         StatusLine(text: _status, busy: running || _networks == null),

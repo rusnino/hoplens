@@ -12,7 +12,7 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.38.0. Ping, traceroute (Paris single path or all ECMP paths,
+> Status: v0.39.0. Ping, traceroute (Paris single path or all ECMP paths,
 > over ICMP or, on Android, UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
 > scan, continuous path monitoring, bandwidth tests against public iperf3
 > servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and

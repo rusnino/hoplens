@@ -8,11 +8,21 @@ and names in `core/lookup/src/system.rs`); bridge: `app/rust/src/api/scan.rs`.
 
 Which network: the IPv4 subnets with a private address (RFC 1918) on Wi-Fi,
 Ethernet and hotspot interfaces (`en0`/`wlan*` Wi-Fi, `en1+`/`eth*` Ethernet,
-`bridge*`/`ap*`/`swlan*` hotspot). Cellular (`pdp_ip*`, `rmnet*`, …), VPN
-(`utun*`, `tun*`, `wg*`, …) and IPv6 networks are left out: a carrier's or
-a VPN's address space is not "your network", and an IPv6 /64 cannot be swept.
+`bridge*`/`ap*`/`swlan*` hotspot), then, since v0.39, a VPN's own subnet
+(`utun*` on iOS, `tun*` for Android's VpnService, `wg*` WireGuard, `wt*`
+NetBird, `tailscale*`, `ppp*`) when its address is private or in
+100.64.0.0/10, which NetBird and Tailscale use. Cellular (`pdp_ip*`,
+`rmnet*`, …) and IPv6 networks are left out: a carrier's address space is
+not "your network" (100.64.0.0/10 on a cellular or Wi-Fi interface is the
+carrier's NAT), and an IPv6 /64 cannot be swept.
+
 A subnet larger than a /24 is scanned in the /24 around the device (254
-addresses); the bridge accepts at most a /22.
+addresses) unless the user picks the wider range under the network list
+(since v0.39): the /22 around the device (1022 addresses), or the whole
+/23. That takes about half a minute — the ping rounds 2 s each, TCP on a
+thousand silent addresses most of the rest. The bridge accepts at most a
+/22. A VPN's peers are often spread over a /16 or more (NetBird, Tailscale),
+so a scan finds those in its range only; the screen says so.
 
 Four phases, reported as the scan goes:
 
@@ -60,7 +70,13 @@ addresses.
 
 What a mobile app cannot see: MAC addresses and vendors (iOS and Android
 hide the ARP table and randomise or redact hardware addresses), devices that
-drop both ping and TCP, and anything outside the scanned /24.
+drop both ping and TCP, and anything outside the scanned range.
+
+IPv6 neighbours are not listed. An all-nodes ping (ff02::1) is possible on
+Android, but the answers come from link-local addresses (fe80::/10), which
+cannot be matched to the IPv4 devices without the neighbour table, and
+which the tools could only probe with an interface zone (`%wlan0`) they do
+not carry; iOS needs Apple's multicast entitlement for it. Backlog.
 
 On a /24 with a few devices a scan takes about 10 seconds: the ping rounds
 3 s, TCP on the silent addresses most of the rest (each costs its timeout,
@@ -95,13 +111,16 @@ starts by itself (the Ports tab waits for Scan).
 
 ## Tests
 
-- Unit tests: port lists and parsing, banners, device hints, subnet ranges,
-  interface selection, loopback scans.
+- Unit tests: port lists and parsing, banners, device hints, subnet ranges
+  (the wider one included), interface selection (VPNs after the local
+  networks, a carrier's 100.64.0.0/10 left out), loopback scans.
 - netns (`core/scan/tests/netns.rs`, Linux, CI): r1 holds a second address
   on the client's subnet that ignores ping but resets TCP (nftables), the
   server drops TCP port 81; the LAN scan must find the quiet address by TCP
   and a listener on the client, the port scan must tell open (with banner),
-  closed and filtered apart. A NetBIOS stand-in on the client's port 137
+  closed and filtered apart; a /22 scan (10.99.0.0/22) must find the
+  routers' links and the server beyond the client's /24 too, within 90 s.
+  A NetBIOS stand-in on the client's port 137
   answers Node Status; the scan must read its name and workgroup, and none
   for r1.
 - Device tests on emulators and the simulator: a loopback LAN scan and a

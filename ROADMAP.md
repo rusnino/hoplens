@@ -46,6 +46,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.36 ✅ | Path MTU: jumbo frames on the LAN — sizes up to the device's own link MTU (≤ 9216) toward local targets; a switch that drops them is named; a passing common MTU is confirmed with one byte more — [docs/probing.md](docs/probing.md) |
 | v0.37 ✅ | Traceroute over UDP on Android: Paris flows by source port to port 33434, single path and all paths; the target's Port Unreachable is its reply — [docs/probing.md](docs/probing.md) |
 | v0.38 ✅ | iperf3 on Android: TCP RTT under load and the phone's own retransmits from `TCP_INFO`, also sent to the server — [docs/bandwidth.md](docs/bandwidth.md) |
+| v0.39 ✅ | LAN scan: VPN subnets (WireGuard, NetBird, Tailscale) after the local networks, and a wider range for subnets larger than a /24 (the /22 around the device, or the whole /23) — [docs/scanning.md](docs/scanning.md) |
 
 ## Backlog
 
@@ -113,8 +114,9 @@ Play review if left undone. UX items come from the
       types on iOS, `NsdManager` on Android) —
       [docs/scanning.md](docs/scanning.md)
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
-      iOS needs the multicast entitlement), VPN subnets (NetBird, WireGuard)
-      and subnets larger than a /24 — [docs/scanning.md](docs/scanning.md)
+      iOS needs the multicast entitlement). Needs link-local addresses with
+      their interface zone through the tools, and a way to match them to the
+      IPv4 devices — [docs/scanning.md](docs/scanning.md)
 - [ ] Port scan: HTTP `Server` and TLS certificate details for open web
       ports (sends a request, unlike today's passive banners) —
       [docs/scanning.md](docs/scanning.md)

@@ -208,7 +208,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.38.0'), findsOneWidget);
+    expect(find.text('Version 0.39.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -772,10 +772,49 @@ void main() {
     expect(find.textContaining('192.168.1.50'), findsWidgets);
   }, variant: both);
 
+  testWidgets('LAN scan: a wider range of a large subnet, and a VPN', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()..bigLan = true;
+    await openTool(tester, 'LAN scan', engine: engine);
+    expect(find.text('Wi-Fi · 10.20.30.0/24'), findsOneWidget);
+    expect(find.text('VPN · 100.92.10.0/24'), findsOneWidget);
+    expect(
+      find.text(
+        'Your network is a /16; the scan covers the 254 addresses around '
+        'this device.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('1,022 addresses'));
+    await tester.pumpAndSettle();
+    expect(find.text('Wi-Fi · 10.20.28.0/22'), findsOneWidget);
+    expect(
+      find.textContaining('the 1,022 addresses of the /22 around this device'),
+      findsOneWidget,
+    );
+    expect(find.text('Find the devices on 10.20.28.0/22'), findsOneWidget);
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    await acceptScanNotice(tester);
+    expect(engine.scannedRanges, ['10.20.28.0/22']);
+
+    // Another network starts from its default range; a VPN's note says
+    // what it misses.
+    await tester.tap(find.text('VPN · 100.92.10.0/24'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find the devices on 100.92.10.0/24'), findsOneWidget);
+    expect(
+      find.textContaining("A VPN's devices outside this range are not found"),
+      findsOneWidget,
+    );
+  }, variant: both);
+
   testWidgets('LAN scan without Wi-Fi says why', (tester) async {
     await openTool(tester, 'LAN scan', engine: FakeNetEngine()..noLan = true);
     expect(
-      find.textContaining('No Wi-Fi or Ethernet network to scan'),
+      find.textContaining('No Wi-Fi, Ethernet or VPN network to scan'),
       findsOneWidget,
     );
     expect(find.text('Scan'), findsNothing);
@@ -1293,7 +1332,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.38.0 · Ping · example.com'),
+      startsWith('HopLens 0.39.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -1618,7 +1657,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.38.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.39.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -1736,7 +1775,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.38.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.39.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2495,7 +2534,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.38.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.39.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

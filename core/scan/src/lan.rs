@@ -24,8 +24,12 @@ use hoplens_probe::{sweep, SweepOptions};
 use crate::netbios::NetbiosNames;
 use crate::tcp::{scan_all_with, PortResult, PortState, ScanOptions};
 
-/// Subnets larger than this are scanned in the /24 around the device.
+/// Subnets larger than this are scanned in the /24 around the device...
 pub const MAX_SCAN_PREFIX: u8 = 24;
+
+/// ...or, when the user asks for more, in the /22 around it (1022
+/// addresses, about half a minute), or the whole subnet if that is smaller.
+pub const WIDE_SCAN_PREFIX: u8 = 22;
 
 /// Tried on silent addresses: web, SSH, file sharing, iPhone sync.
 pub const LIVENESS_PORTS: [u16; 5] = [80, 443, 22, 445, 62078];
@@ -39,11 +43,12 @@ pub const SERVICE_PORTS: [u16; 16] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LanCandidate {
     pub interface: String,
-    /// "Wi-Fi", "Ethernet" or "Hotspot".
+    /// "Wi-Fi", "Ethernet", "Hotspot" or "VPN".
     pub kind: &'static str,
     pub address: Ipv4Addr,
     pub prefix: u8,
-    /// The range a scan covers: the subnet, or the /24 around `address`.
+    /// The range a scan covers by default: the subnet, or the /24 around
+    /// `address`.
     pub network: Ipv4Addr,
     pub scan_prefix: u8,
 }
@@ -57,11 +62,21 @@ impl LanCandidate {
     pub fn cidr(&self) -> String {
         format!("{}/{}", self.network, self.scan_prefix)
     }
+
+    /// The wider range for a subnet larger than a /24: the /22 around this
+    /// device, or the whole /23. `None` when the default covers the subnet.
+    pub fn wide(&self) -> Option<(Ipv4Addr, u8)> {
+        (self.prefix < MAX_SCAN_PREFIX).then(|| {
+            let prefix = self.prefix.max(WIDE_SCAN_PREFIX);
+            (network_of(self.address, prefix), prefix)
+        })
+    }
 }
 
-/// What an interface is, by its name; `None` for cellular, VPN and others,
-/// which are not scanned.
+/// What an interface is, by its name; `None` for cellular and others, which
+/// are not scanned.
 pub fn interface_kind(name: &str) -> Option<&'static str> {
+    const VPN: [&str; 6] = ["utun", "tun", "wg", "wt", "tailscale", "ppp"];
     if name.starts_with("wlan") || name == "en0" {
         // en0 is the Wi-Fi interface on iPhone and iPad.
         Some("Wi-Fi")
@@ -69,13 +84,19 @@ pub fn interface_kind(name: &str) -> Option<&'static str> {
         Some("Ethernet")
     } else if name.starts_with("bridge") || name.starts_with("ap") || name.starts_with("swlan") {
         Some("Hotspot")
+    } else if VPN.iter().any(|p| name.starts_with(p)) {
+        // WireGuard (wg*), NetBird (wt*), Tailscale, Android's VpnService
+        // (tun*), iOS network extensions (utun*), PPP-based VPNs.
+        Some("VPN")
     } else {
         None
     }
 }
 
-/// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
-/// interfaces that are up.
+/// IPv4 subnets this device can scan, on interfaces that are up: private
+/// ones on Wi-Fi, Ethernet and hotspot interfaces, then a VPN's own subnet
+/// (private, or in 100.64.0.0/10 as NetBird and Tailscale use). A carrier's
+/// address space is not "your network" and stays out.
 pub fn lan_candidates(interfaces: &[Interface]) -> Vec<LanCandidate> {
     let mut out = Vec::new();
     for i in interfaces.iter().filter(|i| i.up && !i.loopback) {
@@ -84,7 +105,9 @@ pub fn lan_candidates(interfaces: &[Interface]) -> Vec<LanCandidate> {
         };
         for a in &i.addrs {
             let IpAddr::V4(v4) = a.ip else { continue };
-            if Scope::of(a.ip) != Scope::Private || a.prefix_len > 30 || a.prefix_len < 8 {
+            let scope = Scope::of(a.ip);
+            let ours = scope == Scope::Private || (kind == "VPN" && scope == Scope::Cgnat);
+            if !ours || a.prefix_len > 30 || a.prefix_len < 8 {
                 continue;
             }
             let scan_prefix = a.prefix_len.max(MAX_SCAN_PREFIX);
@@ -98,6 +121,8 @@ pub fn lan_candidates(interfaces: &[Interface]) -> Vec<LanCandidate> {
             });
         }
     }
+    // The local networks first; a VPN's after them.
+    out.sort_by_key(|c| c.kind == "VPN");
     out
 }
 
@@ -548,14 +573,17 @@ mod tests {
     }
 
     #[test]
-    fn only_private_wifi_and_ethernet_subnets() {
+    fn private_local_subnets_then_vpns() {
         let list = lan_candidates(&[
+            iface("utun3", "100.92.10.5", 16), // NetBird on iOS
             iface("en0", "192.168.1.23", 24),
-            iface("pdp_ip0", "10.120.4.7", 30),
-            iface("utun3", "100.92.10.5", 16),
+            iface("pdp_ip0", "10.120.4.7", 30), // cellular: not ours
+            iface("rmnet_data0", "100.70.1.2", 24), // carrier NAT: not ours
+            iface("wg0", "10.8.0.2", 24),
             iface("wlan0", "10.20.30.40", 16),
-            iface("eth0", "203.0.113.5", 24),
+            iface("eth0", "203.0.113.5", 24), // public
             iface("bridge100", "172.20.10.1", 28),
+            iface("wlan1", "100.64.3.4", 24), // carrier range off a VPN
         ]);
         let got: Vec<(String, &str, String, usize)> = list
             .iter()
@@ -568,9 +596,34 @@ mod tests {
                 // A /16 is scanned in the /24 around the device.
                 ("wlan0".into(), "Wi-Fi", "10.20.30.0/24".into(), 254),
                 ("bridge100".into(), "Hotspot", "172.20.10.0/28".into(), 14),
+                ("utun3".into(), "VPN", "100.92.10.0/24".into(), 254),
+                ("wg0".into(), "VPN", "10.8.0.0/24".into(), 254),
             ]
         );
         assert_eq!(list[1].prefix, 16);
+    }
+
+    #[test]
+    fn a_large_subnet_offers_a_wider_range() {
+        let list = lan_candidates(&[
+            iface("wlan0", "10.20.30.40", 16),
+            iface("eth0", "192.168.5.9", 23),
+            iface("en0", "192.168.1.23", 24),
+        ]);
+        let wide: Vec<Option<String>> = list
+            .iter()
+            .map(|c| c.wide().map(|(n, p)| format!("{n}/{p}")))
+            .collect();
+        assert_eq!(
+            wide,
+            [
+                Some("10.20.28.0/22".to_string()),  // the /22 around it
+                Some("192.168.4.0/23".to_string()), // the whole /23
+                None,                               // a /24 is all of it
+            ]
+        );
+        let (n, p) = list[0].wide().unwrap();
+        assert_eq!(scan_targets(n, p).unwrap().len(), 1022);
     }
 
     #[test]

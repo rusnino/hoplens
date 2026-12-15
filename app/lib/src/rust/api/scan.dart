@@ -10,7 +10,8 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `clone_counts`, `first_host`, `lan_scan_to`, `ms`, `scan_ports_to`, `to_host`, `unreachable_errno`
 
 /// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
-/// interfaces. Cellular, VPN and IPv6 networks are not scanned.
+/// interfaces, then VPN subnets (private or 100.64.0.0/10). Cellular and
+/// IPv6 networks are not scanned.
 Future<List<LanNetwork>> lanNetworks() =>
     RustLib.instance.api.crateApiScanLanNetworks();
 
@@ -134,7 +135,7 @@ class LanHost {
 class LanNetwork {
   final String interface_;
 
-  /// "Wi-Fi", "Ethernet" or "Hotspot".
+  /// "Wi-Fi", "Ethernet", "Hotspot" or "VPN".
   final String kind;
 
   /// This device's address and prefix on it.
@@ -146,6 +147,11 @@ class LanNetwork {
   final String cidr;
   final int hosts;
 
+  /// For a subnet larger than a /24: the wider range the user may pick
+  /// instead (the /22 around `address`, or the whole /23).
+  final String? wideCidr;
+  final int? wideHosts;
+
   const LanNetwork({
     required this.interface_,
     required this.kind,
@@ -153,6 +159,8 @@ class LanNetwork {
     required this.prefix,
     required this.cidr,
     required this.hosts,
+    this.wideCidr,
+    this.wideHosts,
   });
 
   @override
@@ -162,7 +170,9 @@ class LanNetwork {
       address.hashCode ^
       prefix.hashCode ^
       cidr.hashCode ^
-      hosts.hashCode;
+      hosts.hashCode ^
+      wideCidr.hashCode ^
+      wideHosts.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -174,7 +184,9 @@ class LanNetwork {
           address == other.address &&
           prefix == other.prefix &&
           cidr == other.cidr &&
-          hosts == other.hosts;
+          hosts == other.hosts &&
+          wideCidr == other.wideCidr &&
+          wideHosts == other.wideHosts;
 }
 
 enum LanPhase {

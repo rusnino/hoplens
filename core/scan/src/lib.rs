@@ -11,6 +11,7 @@ mod tcp;
 pub use lan::{
     interface_kind, lan_candidates, parse_cidr, scan_lan, scan_targets, LanCandidate, LanEvent,
     LanHost, LanOptions, LanPhase, LIVENESS_PORTS, MAX_SCAN_PREFIX, SERVICE_PORTS,
+    WIDE_SCAN_PREFIX,
 };
 pub use netbios::NetbiosNames;
 pub use ports::{
