@@ -1,0 +1,13 @@
+[package]
+name = "hoplens-doctor"
+description = "\"Why doesn't it work\": the network checked layer by layer, for HopLens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hoplens-lookup = { path = "../lookup" }
+hoplens-netinfo = { path = "../netinfo" }
+hoplens-probe = { path = "../probe" }

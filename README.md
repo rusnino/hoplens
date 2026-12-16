@@ -13,7 +13,7 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.55.0. Ping, traceroute (Paris single path or all ECMP paths,
+> Status: v0.56.0. Ping, traceroute (Paris single path or all ECMP paths,
 > over ICMP or, on Android, UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
 > scan, continuous path monitoring, bandwidth tests against public iperf3
 > servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and
@@ -24,8 +24,10 @@ is not affiliated with any of them.
 > Apple's Human Interface Guidelines on iOS and Material Design 3 on Android.
 >
 > `hoplens` in a terminal: `brew install rusnino/tap/hoplens` on macOS and
-> Linux, and since v0.55 a `.deb` and static builds for any Linux; `ping`
-> runs until Ctrl-C ([docs/cli.md](docs/cli.md)). Plans for the desktop:
+> Linux, and since v0.55 a `.deb` and static builds for any Linux. New in
+> v0.56: `hoplens doctor` finds the layer where the network breaks and
+> writes a report for a ticket; `hoplens hosts` explains the hosts file
+> ([docs/cli.md](docs/cli.md), [docs/doctor.md](docs/doctor.md)). Plans for the desktop:
 > [docs/desktop.md](docs/desktop.md).
 
 <p align="center">

@@ -17,6 +17,7 @@ name = "hoplens"
 path = "src/main.rs"
 
 [dependencies]
+hoplens-doctor = { path = "../core/doctor" }
 hoplens-lookup = { path = "../core/lookup" }
 hoplens-monitor = { path = "../core/monitor" }
 hoplens-netinfo = { path = "../core/netinfo" }

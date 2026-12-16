@@ -56,10 +56,13 @@ no "hacking tools" (the port scan may need explaining).
   169.254.x.x) → gateway → DNS (system vs 1.1.1.1) → HTTPS → captive portal
   → proxy and VPN, and says at which step it breaks; a ticket report (the
   configuration and the results in one file, addresses hidden on request, a
-  comparison with a snapshot from when it worked).
+  comparison with a snapshot from when it worked). **In the CLI since
+  v0.56** as `hoplens doctor` (checks in `core/doctor`, ready for the app),
+  without the TLS check and the snapshot comparison yet — [doctor.md](doctor.md).
 - **Corporate service profiles**: a JSON profile from IT (MDM / GPO) checks
   AD, mail, file server and VPN in one go — DNS, ports (88, 389/636, 445,
   3389, 443, 993/587) and TLS; clock skew against NTP (Kerberos breaks past
   5 minutes); which proxy or PAC file applies to an address; TLS
   interception (who issued the certificate).
-- **Which process holds a connection or port**, and a **hosts file check**.
+- **Which process holds a connection or port**, and a **hosts file check**
+  (`hoplens hosts` since v0.56, [cli.md](cli.md)).

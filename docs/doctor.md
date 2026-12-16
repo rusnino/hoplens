@@ -1,0 +1,80 @@
+# "Why doesn't it work" (`hoplens doctor`)
+
+One run checks the network layer by layer and names the first layer that
+breaks, with what to do about it — the question a help desk asks first,
+answered before the ticket is written. The checks live in `core/doctor`
+(`hoplens-doctor`): unprivileged and blocking (ping sockets, TCP connects, DNS
+over UDP, plain HTTP), so the app can run them on a phone later. The
+command-line tool adds what only a desktop knows: proxy settings, the hosts
+file, the OS and the machine's name ([cli.md](cli.md)).
+
+```text
+$ hoplens doctor example.com
+hoplens doctor · 2026-12-16 19:58 +0500 · macOS 27.2.1 · hoplens 0.56.0
+  ok    Interfaces  en0 192.168.212.5/24, 2a11:6c7:1104:8900:5c3c:4781:9cb4:a736/64
+  ok    Gateway     192.168.212.1: 3/3 replies, 4.1 ms
+  ok    Internet    TCP 443 to 1.1.1.1 in 91 ms, 8.8.8.8 in 92 ms; ping 2/2
+  ok    DNS         the system resolver (192.168.212.1) answers in 12 ms; public 1.1.1.1 9 ms, 8.8.8.8 11 ms
+  ok    Web         no captive portal (HTTP 204 in 95 ms); clock within 1 s
+  ok    IPv6        TCP 443 to 2606:4700:4700::1111 in 96 ms
+  info  Path MTU    1460 bytes, reported by 192.168.212.1 (PPPoE or a tunnel on the way)
+  ok    Host        example.com: connected to 172.66.147.243:443 in 92 ms
+Verdict: No problem found: this device reaches the internet and example.com.
+```
+
+## The layers, in order
+
+The order makes the verdict the cause, not a symptom: with no way past the
+gateway, DNS fails too, and the verdict names the internet.
+
+| Layer | Checked | Fails when |
+|---|---|---|
+| Interfaces | connected interfaces and their addresses; VPN tunnels (utun, wg, tun, ppp… with an address) | nothing is connected; only a self-assigned 169.254.x.x (DHCP did not answer); no address |
+| Gateway | the router that answers a TTL 1 probe toward 1.1.1.1, then 3 pings to it | there is no route at all. A silent first router is a warning; loss or a slow LAN too |
+| Internet | TCP 443 to 1.1.1.1 and 8.8.8.8 (IPv6 ones on an IPv6-only network), 2 pings | no TCP 443 anywhere. Ping answering, or public DNS answering, then means a firewall or a required proxy; nothing answering, a dead line |
+| DNS | `example.com` through the system resolver (its servers from `/etc/resolv.conf`) and from 1.1.1.1 and 8.8.8.8 directly | the system resolver fails: "the network's DNS fails" when public DNS answers, "DNS is blocked" when nothing does. Slow (> 1.5 s) is a warning; blocked public DNS a note (normal on company networks) |
+| Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Its `Date` header gives the clock skew | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail) |
+| IPv6 | with a global IPv6 address: TCP 443 to Cloudflare's and Google's IPv6 | never; IPv6 set up but not working is a warning (apps stall before falling back to IPv4). No IPv6 is a note |
+| Path MTU | the path MTU toward 1.1.1.1 ([probing.md](probing.md)) | never; a black hole is a warning, a smaller MTU a note |
+| Host | with a target: its name through the system resolver (and against 1.1.1.1), then TCP to its port (443 unless given) | the name does not resolve (the system's DNS only, or nowhere), the port refuses (nothing listens) or does not answer (a firewall, or the host is down) |
+
+A layer that depends on a failed one is skipped ("needs DNS and the
+internet"). Without ping sockets (Linux with `net.ipv4.ping_group_range`
+closed) the gateway and the MTU are skipped and the other layers still run.
+
+The verdict is the first failing layer with its advice; with none, the
+warnings by name; else "No problem found". Exit status 1 when a layer fails,
+0 otherwise.
+
+## The report for a ticket
+
+`hoplens doctor -r` prints Markdown: a table of the configuration (time,
+machine and OS, interfaces, VPN, gateway, DNS servers, proxy, public IPv4
+with its AS and IPv6, the host checked), the verdict, a table of every layer
+and "What to do" for each warning and failure. Paste it into the ticket or
+the chat with IT.
+
+`--hide-addresses` hides this device's public addresses — its public IPv4
+and its IPv6 /64 (`37.99.x.x`, `2a11:6c7:1104::x`). Private, link-local and
+carrier-NAT addresses stay, and so do the servers' addresses: they identify
+no one and help the reader. `--json` gives the same as `hoplens-doctor/1`
+(steps with status, summary, details, advice and time; facts; verdict).
+
+## Proxy and the hosts file (desktop)
+
+The command lists the proxies that programs on this machine use: the
+`HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` environment variables and, on
+macOS, the system's (`scutil --proxy`: HTTP, HTTPS, SOCKS, a PAC file,
+WPAD). The checks themselves connect directly: when the internet layer
+fails with a proxy set, the network probably allows only the proxy.
+
+With a target, a line for it in `/etc/hosts` is shown under the host check
+(`hoplens hosts` explains the whole file).
+
+## Not yet
+
+In the backlog ([ROADMAP.md](../ROADMAP.md)): the TLS check (handshake,
+who issued the certificate: TLS interception), clock skew against NTP,
+which proxy a PAC file picks for an address, corporate service profiles
+(AD, mail, file server, VPN in one run), the comparison with a snapshot from
+when it worked, and the doctor in the app.
