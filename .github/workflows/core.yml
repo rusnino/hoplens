@@ -58,7 +58,8 @@ jobs:
           iperf3 --version
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test -- --nocapture
+      # Every test binary runs even after a failure: all failures in one run.
+      - run: cargo test --no-fail-fast -- --nocapture
         env:
           HOPLENS_IPERF3: ${{ runner.os != 'Windows' && '1' || '' }}
 

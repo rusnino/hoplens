@@ -172,6 +172,10 @@ fn busy_and_foreign_servers_are_explained() {
     std::thread::spawn(move || {
         for mut s in other.incoming().flatten() {
             let _ = s.write_all(b"SSH-2.0-OpenSSH_9.6\r\n");
+            // Hold the connection until the client closes it: closing with
+            // its cookie unread resets it, and Windows reports the reset
+            // before the client has read the banner.
+            let _ = std::io::copy(&mut s, &mut std::io::sink());
         }
     });
     let err = BandwidthTest::new(opts(other_port, Direction::Upload, 1))

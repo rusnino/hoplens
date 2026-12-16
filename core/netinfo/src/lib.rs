@@ -356,7 +356,7 @@ mod imp {
                 let da = unsafe { &*d };
                 // SAFETY: as above.
                 if let Some(ip) = unsafe { ip(&da.Address) } {
-                    if !out.contains(&ip) {
+                    if !out.contains(&ip) && !super::placeholder_dns(ip) {
                         out.push(ip);
                     }
                 }
@@ -364,6 +364,20 @@ mod imp {
             }
         })?;
         Ok(out)
+    }
+}
+
+/// fec0:0:0:ffff::1 to ::3: the site-local DNS servers of a withdrawn draft,
+/// which Windows lists on every adapter without IPv6 DNS servers of its own.
+/// Nothing answers there.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn placeholder_dns(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            s[..7] == [0xfec0, 0, 0, 0xffff, 0, 0, 0] && (1..=3).contains(&s[7])
+        }
+        IpAddr::V4(_) => false,
     }
 }
 
@@ -413,6 +427,13 @@ mod tests {
         assert_eq!(s("fd12::1"), Scope::Private);
         assert_eq!(s("2a02:6b8::1"), Scope::Global);
         assert_eq!(s("ff02::1"), Scope::Special);
+    }
+
+    #[test]
+    fn windows_placeholder_dns_servers() {
+        let p = |a: &str| placeholder_dns(a.parse().unwrap());
+        assert!(p("fec0:0:0:ffff::1") && p("fec0:0:0:ffff::3"));
+        assert!(!p("fec0:0:0:ffff::4") && !p("2606:4700:4700::1111") && !p("1.1.1.1"));
     }
 
     #[cfg(any(unix, windows))]
