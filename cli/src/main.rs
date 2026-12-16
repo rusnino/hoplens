@@ -57,6 +57,13 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    // Rust ignores SIGPIPE, so `hoplens trace … | head` would panic on the
+    // closed pipe. Restore the default, like other command-line tools: the
+    // process ends quietly when the reader goes away.
+    // SAFETY: called first in main, before any thread exists.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+    }
     let cli = Cli::parse();
     let json = cli.json;
     let result = match cli.command {

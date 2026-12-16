@@ -29,8 +29,9 @@ use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
 use crate::{
-    checksum, open, strip_ipv4_header, strip_ipv6_header, ICMP6_ECHO_REPLY, ICMP6_ECHO_REQUEST,
-    ICMP_DEST_UNREACHABLE, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, IPV6_HEADER_LEN, PAYLOAD,
+    checksum, echo_id, open, strip_ipv4_header, strip_ipv6_header, ICMP6_ECHO_REPLY,
+    ICMP6_ECHO_REQUEST, ICMP_DEST_UNREACHABLE, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, IPV6_HEADER_LEN,
+    PAYLOAD,
 };
 
 const ICMP_FRAG_NEEDED: u8 = 4;
@@ -699,6 +700,8 @@ pub fn build_sized_echo_request(v6: bool, seq: u16, size: u16) -> Vec<u8> {
     } else {
         ICMP_ECHO_REQUEST
     };
+    // Never identifier 0: some NATs drop it, and Darwin sends it as written.
+    p[4..6].copy_from_slice(&echo_id().to_be_bytes());
     p[6..8].copy_from_slice(&seq.to_be_bytes());
     p[8..8 + PAYLOAD.len()].copy_from_slice(PAYLOAD);
     if !v6 {
@@ -1122,5 +1125,14 @@ mod tests {
             "never below header + marker"
         );
         assert_eq!(checksum(&build_sized_echo_request(false, 5, 1400)), 0);
+    }
+
+    #[test]
+    fn sized_request_never_has_identifier_zero() {
+        for v6 in [false, true] {
+            let p = build_sized_echo_request(v6, 1, 1400);
+            assert_eq!(u16::from_be_bytes([p[4], p[5]]), crate::echo_id());
+            assert_ne!(crate::echo_id(), 0);
+        }
     }
 }

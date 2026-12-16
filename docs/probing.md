@@ -20,6 +20,15 @@ or `CAP_NET_RAW`. Mobile apps never get those, so HopLens probes with ICMP
 layouts and match replies by sequence number only, because Linux rewrites the
 identifier.
 
+Because Darwin sends the identifier as written, it is never 0: ping, the LAN
+sweep and path MTU use one random non-zero identifier per process
+(`echo_id`), flows their flow id. Some NATs drop Echo Requests with
+identifier 0. Found with the CLI on a Mac behind an internet provider's IPv4 NAT: until
+v0.54.1 every ping timed out there while `/sbin/ping` and the same packet
+with another identifier got replies (IPv6 and the local network, without
+NAT, were fine). Linux never puts 0 on the wire (the kernel picks the
+identifier), so the CI tests could not show it.
+
 ## Choosing the address (IPv4, IPv6, NAT64)
 
 `hoplens_probe::resolve_with(host, family)` turns what the user typed into

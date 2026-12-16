@@ -68,6 +68,11 @@ listed under the table. A hop that shows loss while the hops after it do
 not is usually a router that rate-limits ICMP, not a problem — judge the
 path by the target's loss.
 
+On a terminal, `trace` shows on stderr the round it is probing, then the
+lookups of the routers' names and AS. Those wait at most 4 seconds in all
+(each query tries Cloudflare's and Google's DNS in turn): what is not back
+by then stays empty, and `-n` skips the lookups.
+
 ### JSON
 
 `--json` prints one JSON document on stdout instead of text, for scripts.
@@ -84,8 +89,8 @@ Latencies are in milliseconds, sizes in bytes (IP header included).
 
 ### Exit status
 
-0 — done; 1 — the target never answered (`ping`, `mtu`) or no public
-address was found (`myip`); 2 — an error (message on stderr).
+0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`) or no
+public address was found (`myip`); 2 — an error (message on stderr).
 
 ## Permissions
 

@@ -19,6 +19,7 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use socket2::{Domain, Protocol, Socket, Type};
@@ -111,9 +112,9 @@ pub fn ping(target: IpAddr, seq: u16, ttl: Option<u32>, timeout: Duration) -> io
     let v6 = target.is_ipv6();
     let sock = open(v6, ttl)?;
     let packet = if v6 {
-        build_echo_request_v6(0, seq)
+        build_echo_request_v6(echo_id(), seq)
     } else {
-        build_echo_request(0, seq)
+        build_echo_request(echo_id(), seq)
     };
     let started = Instant::now();
     sock.send_to(&packet, SocketAddr::new(target, 0))?;
@@ -227,6 +228,22 @@ pub(crate) fn is_icmp_errno(e: &io::Error) -> bool {
         e.raw_os_error(),
         Some(libc::EHOSTUNREACH | libc::ENETUNREACH | libc::ECONNREFUSED | libc::EPROTO)
     )
+}
+
+/// ICMP identifier of the probes that are not part of a flow: ping, the
+/// LAN sweep and path MTU. Linux and Android replace it with the socket's
+/// own; Darwin sends it as written, and some NATs drop Echo Requests whose
+/// identifier is 0 (found behind a provider's IPv4 NAT, docs/probing.md), so
+/// it is never 0. One per process, like `ping(8)`'s; replies are still
+/// matched by sequence number.
+pub(crate) fn echo_id() -> u16 {
+    static ID: OnceLock<u16> = OnceLock::new();
+    *ID.get_or_init(|| loop {
+        let id = random_u16();
+        if id != 0 {
+            break id;
+        }
+    })
 }
 
 /// A fresh pseudo-random number (start sequence numbers, so two runs that
@@ -544,6 +561,18 @@ pub fn traceroute(target: IpAddr, opts: &TraceOptions) -> io::Result<Vec<Hop>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn echo_id_is_never_zero_and_stays_the_same() {
+        // Some NATs drop Echo Requests with identifier 0 (Darwin sends it
+        // as written).
+        let id = echo_id();
+        assert_ne!(id, 0);
+        assert_eq!(echo_id(), id);
+        let p = build_echo_request(echo_id(), 3);
+        assert_eq!(u16::from_be_bytes([p[4], p[5]]), id);
+        assert_eq!(checksum(&p), 0);
+    }
 
     fn ipv4_header(proto: u8) -> Vec<u8> {
         let mut h = vec![0u8; 20];
