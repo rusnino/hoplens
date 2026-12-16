@@ -509,7 +509,11 @@ mod tests {
         assert_eq!(v["hops"][0]["address"], "10.0.0.1");
         assert_eq!(v["hops"][2]["avg_ms"], 10.0);
         assert_eq!(v["hops"][0]["history_ms"][0], 1.0);
-        // The session's one flow, in the ephemeral range.
+        // The session's one flow, in the ephemeral range; none on Windows.
+        if !hoplens_probe::paris_flows() {
+            assert!(v["flow"].is_null());
+            return;
+        }
         let flow = v["flow"].as_u64().unwrap();
         assert!((32768..=60999).contains(&flow), "{flow}");
         assert_eq!(flow, u64::from(m.flow()));

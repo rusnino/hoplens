@@ -94,12 +94,43 @@ pub(crate) fn echo(
     dont_fragment: bool,
 ) -> io::Result<Outcome> {
     let e = send(target, ttl, timeout, data, dont_fragment)?;
-    if e.status == IP_REQ_TIMED_OUT {
-        return Ok(Outcome::Timeout);
+    match e.from {
+        Some(from) => outcome(e.status, from, e.rtt, target.is_ipv6())
+            .ok_or_else(|| io::Error::from_raw_os_error(e.status as i32)),
+        // Nothing answered: a timeout, or the system's own refusal (no
+        // route, a size it will not send) — never an answer from the target.
+        None if e.status == IP_REQ_TIMED_OUT => Ok(Outcome::Timeout),
+        None => Err(local_error(e.status)),
     }
-    let from = e.from.unwrap_or(target);
-    outcome(e.status, from, e.rtt, target.is_ipv6())
-        .ok_or_else(|| io::Error::from_raw_os_error(e.status as i32))
+}
+
+/// The status of a call that got no reply: its error, and a timeout if
+/// the error says success.
+fn silent(error: u32) -> u32 {
+    if error == IP_SUCCESS {
+        IP_REQ_TIMED_OUT
+    } else {
+        error
+    }
+}
+
+/// A status Windows returned without sending or without an answer.
+fn local_error(status: u32) -> io::Error {
+    // The kinds the socket paths report for the same failures, so the
+    // CLI's hints (errors.rs) read the same on every system.
+    let (kind, what) = match status {
+        IP_DEST_NET_UNREACHABLE => (io::ErrorKind::NetworkUnreachable, "no route to the network"),
+        IP_DEST_HOST_UNREACHABLE => (
+            io::ErrorKind::HostUnreachable,
+            "the host is unreachable from this computer",
+        ),
+        IP_PACKET_TOO_BIG => (
+            io::ErrorKind::InvalidInput,
+            "the packet is larger than this computer's link",
+        ),
+        _ => return io::Error::from_raw_os_error(status as i32),
+    };
+    io::Error::new(kind, format!("{what} (IP status {status})"))
 }
 
 /// [`echo`] without the mapping: the status and the responder as they came.
@@ -126,12 +157,23 @@ pub(crate) fn send(
     let buf_bytes = (buf.len() * 8) as u32;
     let ms = timeout.as_millis().clamp(1, u128::from(u32::MAX)) as u32;
     let started = Instant::now();
-    let replies = match target {
+    // The call's error is read before the handle closes: closing it can
+    // reset the thread's last error to 0 (IP_SUCCESS), which turned a
+    // timeout into a reply from the target (v0.58.0).
+    let last_error = |replies: u32| {
+        if replies == 0 {
+            // SAFETY: reads the calling thread's last error.
+            unsafe { GetLastError() }
+        } else {
+            0
+        }
+    };
+    let (replies, error) = match target {
         IpAddr::V4(v4) => {
             let h = open(false)?;
             // SAFETY: all pointers are valid for the call; the buffer is
             // `buf_bytes` long; no event or APC, so the call is synchronous.
-            unsafe {
+            let replies = unsafe {
                 IcmpSendEcho2(
                     h.0,
                     ptr::null_mut(),
@@ -145,7 +187,8 @@ pub(crate) fn send(
                     buf_bytes,
                     ms,
                 )
-            }
+            };
+            (replies, last_error(replies))
         }
         IpAddr::V6(v6) => {
             let h = open(true)?;
@@ -156,7 +199,7 @@ pub(crate) fn send(
             dest.sin6_family = AF_INET6;
             dest.sin6_addr.u.Byte = v6.octets();
             // SAFETY: as for IPv4.
-            unsafe {
+            let replies = unsafe {
                 Icmp6SendEcho2(
                     h.0,
                     ptr::null_mut(),
@@ -171,18 +214,17 @@ pub(crate) fn send(
                     buf_bytes,
                     ms,
                 )
-            }
+            };
+            (replies, last_error(replies))
         }
     };
     let rtt = started.elapsed();
     if replies == 0 {
-        // SAFETY: reads the calling thread's last error.
-        let status = unsafe { GetLastError() };
         // Seen on a Windows runner: a timeout is IP_REQ_TIMED_OUT here, and
         // a Don't Fragment size above the cached path MTU fails at once
-        // with IP_PACKET_TOO_BIG, nothing sent.
+        // with IP_PACKET_TOO_BIG, nothing sent. No reply is never a reply.
         return Ok(Echo {
-            status,
+            status: silent(error),
             from: None,
             rtt,
         });
@@ -272,7 +314,7 @@ pub(crate) fn pmtu_probe(
         (IP_TTL_EXPIRED_TRANSIT | IP_TTL_EXPIRED_REASSEM | IP_TIME_EXCEEDED, Some(from)) => {
             PmtuOutcome::TimeExceeded { from, rtt: e.rtt }
         }
-        (status, from) => match outcome(status, from.unwrap_or(target), e.rtt, target.is_ipv6()) {
+        (status, Some(from)) => match outcome(status, from, e.rtt, target.is_ipv6()) {
             Some(Outcome::Unreachable { from, code, .. }) => {
                 PmtuOutcome::Unreachable { from, code }
             }
@@ -281,6 +323,7 @@ pub(crate) fn pmtu_probe(
             Some(Outcome::Timeout) => PmtuOutcome::Timeout,
             None => return Err(io::Error::from_raw_os_error(status as i32)),
         },
+        (status, None) => return Err(local_error(status)),
     })
 }
 
@@ -459,6 +502,35 @@ mod tests {
         );
         assert_eq!(outcome(11010, from, rtt, false), Some(Outcome::Timeout));
         assert_eq!(outcome(11050, from, rtt, false), None);
+    }
+
+    #[test]
+    fn no_reply_is_never_a_reply() {
+        assert_eq!(silent(0), IP_REQ_TIMED_OUT);
+        assert_eq!(silent(IP_REQ_TIMED_OUT), IP_REQ_TIMED_OUT);
+        assert_eq!(silent(IP_PACKET_TOO_BIG), IP_PACKET_TOO_BIG);
+        assert_eq!(
+            local_error(IP_DEST_NET_UNREACHABLE).kind(),
+            io::ErrorKind::NetworkUnreachable
+        );
+    }
+
+    /// v0.58.0 read the call's error after closing its handle, which could
+    /// reset it to success: a silent hop then "answered" for the target.
+    /// Toward a documentation address nothing answers, at any TTL.
+    #[test]
+    fn a_silent_path_has_no_replies() {
+        let far: IpAddr = "192.0.2.1".parse().unwrap();
+        let flow = crate::PathFlow::open(far, crate::random_flow()).unwrap();
+        let ttls: Vec<u8> = (1..=30).collect();
+        let Ok(out) = flow.probe(&ttls, 1, Duration::from_millis(500)) else {
+            eprintln!("skipping: no route toward 192.0.2.1 here");
+            return;
+        };
+        assert!(
+            out.iter().all(|o| !matches!(o, Outcome::EchoReply { .. })),
+            "{out:?}"
+        );
     }
 
     #[test]

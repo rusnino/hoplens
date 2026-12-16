@@ -45,6 +45,12 @@ answer's status, its source and the round trip, not the packet:
 | `IP_DEST_NET_UNREACHABLE` … `IP_DEST_PORT_UNREACHABLE`, `IP_PACKET_TOO_BIG`, `IP_DEST_PROHIBITED` | Unreachable with the ICMP (v4) or ICMPv6 code |
 | `IP_REQ_TIMED_OUT` (also as the call's error) | Timeout |
 
+When no reply comes back the status is the call's error (`GetLastError`),
+read before the ICMP handle closes: closing it can reset the error to 0,
+which is `IP_SUCCESS`, and v0.58.0 then took a timeout for a reply from the
+target. A call without any reply is never an answer now: a timeout, or the
+system's own refusal (no route, a size it will not send) as an error.
+
 Each call blocks a thread until its answer or the timeout, so everything
 that sends many probes at once makes one call per probe on its own thread:
 
