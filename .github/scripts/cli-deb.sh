@@ -29,18 +29,21 @@ summary=$(head -1 "$notes" 2>/dev/null || true)
 {
   echo "hoplens ($version) stable; urgency=medium"
   echo
-  [ -z "$summary" ] || echo "  * $summary"
+  # Changelog lines stay under 80 columns.
+  [ -z "$summary" ] || fold -s -w 74 <<<"$summary" | sed -e 's/ *$//' -e '1s/^/  * /' -e '2,$s/^/    /'
   echo "  * Release notes: https://github.com/rusnino/hoplens/releases/tag/v$version"
   echo
   echo " -- Ruslan Fomin <rusnino@users.noreply.github.com>  $(date -R -d "@${SOURCE_DATE_EPOCH:-$(date +%s)}")"
 } | gzip -9n >"$doc/changelog.gz"
 chmod 644 "$doc/changelog.gz"
-# The binary is static-pie: an ELF of type DYN without NEEDED entries, which
-# lintian takes for a shared library.
+# The binary is static on purpose (Rust, musl): on x86-64 a static-pie, an
+# ELF of type DYN without NEEDED entries that lintian takes for a shared
+# library; on ARM64 a plain static executable.
 install -d "$pkg/usr/share/lintian/overrides"
 cat >"$pkg/usr/share/lintian/overrides/hoplens" <<'OVERRIDE'
-# static-pie executable (Rust, musl): no shared library dependencies by design
+# Static by design (Rust, musl): the package has no dependencies.
 hoplens: shared-library-lacks-prerequisites [usr/bin/hoplens]
+hoplens: statically-linked-binary [usr/bin/hoplens]
 OVERRIDE
 chmod 644 "$pkg/usr/share/lintian/overrides/hoplens"
 # Machine-readable copyright file (DEP-5). The binary is static, so the
