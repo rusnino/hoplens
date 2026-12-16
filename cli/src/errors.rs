@@ -32,6 +32,9 @@ pub fn probe_error(target: IpAddr, e: io::Error) -> anyhow::Error {
                  runs hoplens in System Settings › Privacy & Security › Local Network"
             )
         }
+        // Windows, for the probes that still need ICMP sockets: the core's
+        // own message says what works there.
+        ErrorKind::Unsupported => anyhow!("{e}"),
         _ if e.raw_os_error() == Some(eafnosupport()) => {
             anyhow!("{family} is not available on this system")
         }
@@ -44,7 +47,11 @@ pub fn probe_error(target: IpAddr, e: io::Error) -> anyhow::Error {
 const fn eafnosupport() -> i32 {
     47
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+const fn eafnosupport() -> i32 {
+    10047 // WSAEAFNOSUPPORT
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 const fn eafnosupport() -> i32 {
     97
 }

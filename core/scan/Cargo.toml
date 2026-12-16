@@ -16,3 +16,7 @@ tokio = { version = "1", features = ["rt", "net", "time", "sync", "io-util"] }
 [target.'cfg(unix)'.dependencies]
 # Raising the open-file limit before a scan.
 libc = "0.2"
+
+# Closed ports answer at once instead of after Windows' SYN retries (tcp.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Networking_WinSock"] }

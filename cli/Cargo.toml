@@ -26,9 +26,20 @@ hoplens-scan = { path = "../core/scan" }
 hoplens-stats = { path = "../core/stats" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-# SIGPIPE back to its default (main.rs).
-libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 # preserve_order: `format` stays the first key of the trace report, which
 # adds fields to the monitor's own export.
 serde_json = { version = "1", features = ["preserve_order"] }
+
+# Signals, host name, uname, local time (interrupt.rs, hosts.rs, doctor.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The same on Windows: Ctrl-C handler, local time and time zone.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Console",
+    "Win32_System_SystemInformation",
+    "Win32_System_Time",
+] }

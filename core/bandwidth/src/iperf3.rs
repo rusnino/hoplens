@@ -153,7 +153,7 @@ pub(crate) async fn run(
     // The phone's own TCP view of each data connection (Linux / Android):
     // a duplicate of the socket, so it stays readable while a task owns the
     // stream.
-    let mut tcp: Vec<(bool, std::os::fd::OwnedFd)> = Vec::new();
+    let mut tcp: Vec<(bool, tcpinfo::Dup)> = Vec::new();
     for (i, &s) in sends.iter().enumerate() {
         let sock = if udp {
             Socket::Udp(udp_connect(addr).await?)
@@ -163,7 +163,7 @@ pub(crate) async fn run(
                 .map_err(|_| anyhow!("the data connection to {addr} timed out"))?
                 .with_context(|| format!("cannot open a data connection to {addr}"))?;
             sock.write_all(&cookie).await?;
-            if let Ok(fd) = std::os::fd::AsFd::as_fd(&sock).try_clone_to_owned() {
+            if let Some(fd) = tcpinfo::dup(&sock) {
                 tcp.push((s, fd));
             }
             Socket::Tcp(sock)
@@ -288,11 +288,10 @@ struct OurTcp {
 }
 
 impl OurTcp {
-    fn sample(&mut self, tcp: &[(bool, std::os::fd::OwnedFd)]) {
-        use std::os::fd::AsFd;
+    fn sample(&mut self, tcp: &[(bool, tcpinfo::Dup)]) {
         let infos: Vec<(bool, TcpInfo)> = tcp
             .iter()
-            .filter_map(|(sends, fd)| tcpinfo::read(fd.as_fd()).map(|i| (*sends, i)))
+            .filter_map(|(sends, fd)| tcpinfo::read(fd).map(|i| (*sends, i)))
             .collect();
         let rtts: Vec<Duration> = infos
             .iter()

@@ -288,9 +288,12 @@ pub fn call_result(out: &Output, limit: Duration, version: &str) -> Value {
     }
 }
 
-/// Runs `hoplens --json <args>` within the limit; `pid` gets the child's id
+/// The child of a call in flight, for cancellation.
+type Slot = Arc<Mutex<Option<std::process::Child>>>;
+
+/// Runs `hoplens --json <args>` within the limit; `slot` holds the child
 /// while it runs (for cancellation).
-fn execute(inv: &Invocation, pid: &Mutex<Option<u32>>) -> Output {
+fn execute(inv: &Invocation, slot: &Slot) -> Output {
     let exe = std::env::current_exe().unwrap_or_else(|_| "hoplens".into());
     let child = Command::new(exe)
         .arg("--json")
@@ -308,9 +311,9 @@ fn execute(inv: &Invocation, pid: &Mutex<Option<u32>>) -> Output {
             }
         }
     };
-    *pid.lock().unwrap_or_else(|p| p.into_inner()) = Some(child.id());
     let mut stdout = child.stdout.take().expect("piped");
     let mut stderr = child.stderr.take().expect("piped");
+    *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(child);
     let out_reader = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = stdout.read_to_string(&mut s);
@@ -324,6 +327,10 @@ fn execute(inv: &Invocation, pid: &Mutex<Option<u32>>) -> Output {
     let started = Instant::now();
     let mut timed_out = false;
     let status = loop {
+        let mut guard = slot.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(child) = guard.as_mut() else {
+            break None;
+        };
         match child.try_wait() {
             Ok(Some(s)) => break s.code(),
             Ok(None) if started.elapsed() >= inv.limit => {
@@ -331,11 +338,14 @@ fn execute(inv: &Invocation, pid: &Mutex<Option<u32>>) -> Output {
                 let _ = child.kill();
                 break child.wait().ok().and_then(|s| s.code());
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Ok(None) => {
+                drop(guard);
+                std::thread::sleep(Duration::from_millis(25));
+            }
             Err(_) => break None,
         }
     };
-    *pid.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    *slot.lock().unwrap_or_else(|p| p.into_inner()) = None;
     Output {
         status,
         stdout: out_reader.join().unwrap_or_default(),
@@ -346,7 +356,7 @@ fn execute(inv: &Invocation, pid: &Mutex<Option<u32>>) -> Output {
 
 /// A call in flight: its child and whether it was cancelled.
 struct Running {
-    pid: Arc<Mutex<Option<u32>>>,
+    child: Slot,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -385,7 +395,7 @@ pub fn run() -> anyhow::Result<ExitCode> {
                     .get(&id.to_string())
                 {
                     r.cancelled.store(true, Ordering::SeqCst);
-                    kill(&r.pid);
+                    kill(&r.child);
                 }
             }
             Action::Call {
@@ -394,19 +404,19 @@ pub fn run() -> anyhow::Result<ExitCode> {
                 version,
             } => {
                 let key = id.to_string();
-                let pid = Arc::new(Mutex::new(None));
+                let child: Slot = Arc::new(Mutex::new(None));
                 let cancelled = Arc::new(AtomicBool::new(false));
                 running.lock().unwrap_or_else(|p| p.into_inner()).insert(
                     key.clone(),
                     Running {
-                        pid: Arc::clone(&pid),
+                        child: Arc::clone(&child),
                         cancelled: Arc::clone(&cancelled),
                     },
                 );
                 let running = Arc::clone(&running);
                 let send = send.clone();
                 std::thread::spawn(move || {
-                    let output = execute(&invocation, &pid);
+                    let output = execute(&invocation, &child);
                     running
                         .lock()
                         .unwrap_or_else(|p| p.into_inner())
@@ -425,17 +435,14 @@ pub fn run() -> anyhow::Result<ExitCode> {
     }
     // The client is gone: end what still runs.
     for r in running.lock().unwrap_or_else(|p| p.into_inner()).values() {
-        kill(&r.pid);
+        kill(&r.child);
     }
     Ok(ExitCode::SUCCESS)
 }
 
-fn kill(pid: &Mutex<Option<u32>>) {
-    if let Some(p) = *pid.lock().unwrap_or_else(|p| p.into_inner()) {
-        // SAFETY: kill(2) on our own child's pid.
-        unsafe {
-            libc::kill(p as libc::pid_t, libc::SIGTERM);
-        }
+fn kill(slot: &Slot) {
+    if let Some(child) = slot.lock().unwrap_or_else(|p| p.into_inner()).as_mut() {
+        let _ = child.kill();
     }
 }
 
@@ -709,7 +716,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "hosts_file",
             title: "Hosts file",
-            description: "What /etc/hosts does: names it blocks, names whose DNS it overrides (compared with public DNS), conflicting and broken lines. With names: what the hosts file, the system resolver and public DNS each say about them.",
+            description: "What the hosts file (/etc/hosts; on Windows drivers\\etc\\hosts) does: names it blocks, names whose DNS it overrides (compared with public DNS), conflicting and broken lines. With names: what the hosts file, the system resolver and public DNS each say about them.",
             schema: json!({
                 "type": "object",
                 "properties": {

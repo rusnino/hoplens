@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-bandwidth"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-cli"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -713,11 +713,12 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "hoplens-doctor"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "hoplens-lookup",
  "hoplens-netinfo",
@@ -726,17 +727,18 @@ dependencies = [
 
 [[package]]
 name = "hoplens-lookup"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "critical-section",
  "hickory-proto",
  "libc",
  "socket2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "hoplens-monitor"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "hoplens-probe",
  "hoplens-stats",
@@ -746,33 +748,36 @@ dependencies = [
 
 [[package]]
 name = "hoplens-netinfo"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "hoplens-probe"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "libc",
  "socket2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "hoplens-scan"
-version = "0.57.0"
+version = "0.58.0"
 dependencies = [
  "hoplens-lookup",
  "hoplens-netinfo",
  "hoplens-probe",
  "libc",
  "tokio",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "hoplens-stats"
-version = "0.57.0"
+version = "0.58.0"
 
 [[package]]
 name = "http"

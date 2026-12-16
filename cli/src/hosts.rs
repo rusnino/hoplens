@@ -16,7 +16,11 @@ use hoplens_lookup::{self as lookup, DnsConfig, RecordType};
 use serde::Serialize;
 
 /// The hosts file of macOS and Linux.
+#[cfg(not(windows))]
 pub const DEFAULT_PATH: &str = "/etc/hosts";
+/// The hosts file of Windows.
+#[cfg(windows)]
+pub const DEFAULT_PATH: &str = r"C:\Windows\System32\drivers\etc\hosts";
 
 #[derive(Args, Debug)]
 pub struct HostsArgs {
@@ -183,6 +187,13 @@ fn kind_name(k: EntryKind) -> &'static str {
 }
 
 /// The machine's host name, which Debian and Ubuntu map in the hosts file.
+#[cfg(windows)]
+pub(crate) fn own_host_name() -> Option<String> {
+    std::env::var("COMPUTERNAME").ok().filter(|n| !n.is_empty())
+}
+
+/// The machine's host name, which Debian and Ubuntu map in the hosts file.
+#[cfg(unix)]
 pub(crate) fn own_host_name() -> Option<String> {
     let mut buf = [0u8; 256];
     // SAFETY: a writable buffer of the given length.

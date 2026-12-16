@@ -19,7 +19,7 @@ console/   the monitoring console (after the spike below)
 
 | Piece | Platforms | Stack |
 |---|---|---|
-| Command-line tool | macOS, Linux; Windows after its backend | Rust (clap; ratatui for a TUI) |
+| Command-line tool | macOS, Linux, Windows (since v0.58: ping on `IcmpSendEcho2`; traceroute and path MTU next) | Rust (clap; ratatui for a TUI) |
 | HopLens desktop: the app on a large screen | macOS, Windows | Flutter, the same screens (macos_ui / fluent_ui, tray, launch at login) |
 | Monitoring console: tray / menu bar, background monitoring of several targets, history, alerts | macOS, Windows | Tauri 2 or egui — decided by the spike |
 
@@ -41,7 +41,7 @@ Linux gets the command-line tool only.
 
 | | Now | Later |
 |---|---|---|
-| CLI | GitHub Releases archives, `brew install rusnino/tap/hoplens` ([release.md](release.md)) | Scoop (`rusnino/scoop-bucket`) and winget with Windows; `.deb`, AUR |
+| CLI | GitHub Releases archives, `brew install rusnino/tap/hoplens`, `.deb`, `scoop install hoplens` ([release.md](release.md)) | winget, AUR |
 | HopLens desktop, console — macOS | Developer ID + notarization → casks in `rusnino/homebrew-tap` (Homebrew disables casks that fail Gatekeeper) | Mac App Store |
 | HopLens desktop, console — Windows | MSIX → Microsoft Store (free for individual developers; the Store signs) | winget |
 

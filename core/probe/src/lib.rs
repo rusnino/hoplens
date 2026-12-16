@@ -18,11 +18,17 @@
 //! See docs/probing.md for details.
 
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+#[cfg(not(windows))]
+use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(windows))]
+use std::time::Instant;
 
-use socket2::{Domain, Protocol, Socket, Type};
+use socket2::Socket;
+#[cfg(not(windows))]
+use socket2::{Domain, Protocol, Type};
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod errqueue;
@@ -31,6 +37,8 @@ mod pmtu;
 mod sweep;
 mod target;
 mod udp;
+#[cfg(windows)]
+mod windows;
 
 pub use flow::{
     build_flow_echo_request, flows_in_use, mda_probes_needed, probe_hop_flows,
@@ -109,6 +117,23 @@ pub enum ReplyKind {
 /// `ttl` limits the hop count (IPv4 TTL / IPv6 hop limit, for traceroute-style
 /// probing); `None` keeps the OS default.
 pub fn ping(target: IpAddr, seq: u16, ttl: Option<u32>, timeout: Duration) -> io::Result<Outcome> {
+    #[cfg(windows)]
+    {
+        // The IP Helper API picks the identifier and sequence number.
+        let _ = seq;
+        windows::echo(target, ttl, timeout, PAYLOAD, false)
+    }
+    #[cfg(not(windows))]
+    ping_socket(target, seq, ttl, timeout)
+}
+
+#[cfg(not(windows))]
+fn ping_socket(
+    target: IpAddr,
+    seq: u16,
+    ttl: Option<u32>,
+    timeout: Duration,
+) -> io::Result<Outcome> {
     let v6 = target.is_ipv6();
     let sock = open(v6, ttl)?;
     let packet = if v6 {
@@ -135,8 +160,23 @@ pub(crate) fn open(v6: bool, ttl: Option<u32>) -> io::Result<UdpSocket> {
     Ok(open_socket(v6, ttl)?.into())
 }
 
+/// What the socket-based probes (traceroute flows, path MTU, the LAN sweep)
+/// say on Windows, which has no ICMP datagram sockets: they move to the IP
+/// Helper API one by one (ROADMAP.md).
+#[cfg(windows)]
+pub(crate) const NOT_ON_WINDOWS: &str =
+    "not available on Windows yet: ping works there; traceroute, path MTU and the LAN scan come in a later version";
+
 /// The ping socket before it becomes a `UdpSocket`, so callers can still
 /// `bind` it (a flow's ICMP identifier on Linux).
+#[cfg(windows)]
+pub(crate) fn open_socket(_v6: bool, _ttl: Option<u32>) -> io::Result<Socket> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, NOT_ON_WINDOWS))
+}
+
+/// The ping socket before it becomes a `UdpSocket`, so callers can still
+/// `bind` it (a flow's ICMP identifier on Linux).
+#[cfg(not(windows))]
 pub(crate) fn open_socket(v6: bool, ttl: Option<u32>) -> io::Result<Socket> {
     let socket = if v6 {
         Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))?
@@ -271,7 +311,7 @@ pub(crate) fn is_pending_icmp_error(_: &io::Error) -> bool {
 }
 
 /// Darwin and others: ICMP errors are delivered to the socket like replies.
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
 fn wait_reply(
     sock: &UdpSocket,
     v6: bool,

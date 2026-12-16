@@ -3,7 +3,7 @@
 # HopLens
 
 Open-source network diagnostics for iOS and Android — and, on the same
-core, the `hoplens` command-line tool for macOS and Linux — ping, traceroute
+core, the `hoplens` command-line tool for macOS, Linux and Windows — ping, traceroute
 (one path or every load-balanced path), path MTU discovery, LAN and port
 scans, continuous per-hop path monitoring, DNS/WHOIS/ASN lookups and
 bandwidth tests in one app.
@@ -29,8 +29,10 @@ is not affiliated with any of them.
 > writes a report for a ticket; `hoplens hosts` explains the hosts file
 > ([docs/cli.md](docs/cli.md), [docs/doctor.md](docs/doctor.md)). New in
 > v0.57: `hoplens mcp` gives AI agents (Claude Code, Claude Desktop, Hermes)
-> these diagnostics as tools ([docs/mcp.md](docs/mcp.md)). Plans for the desktop:
-> [docs/desktop.md](docs/desktop.md).
+> these diagnostics as tools ([docs/mcp.md](docs/mcp.md)). New in v0.58:
+> `hoplens` on Windows — `scoop install hoplens` or a zip; ping without
+> administrator rights, traceroute and path MTU there in a later version.
+> Plans for the desktop: [docs/desktop.md](docs/desktop.md).
 
 <p align="center">
   <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="30%">
@@ -79,7 +81,7 @@ core/           Rust workspace — networking engine shared by both platforms
   netinfo/      local interfaces (getifaddrs) and address scopes
   monitor/      continuous per-hop monitoring, route-change events, JSON export
   bandwidth/    throughput tests: own iperf3 client, xfr library
-cli/            `hoplens` command-line tool (macOS, Linux), a member of the core workspace
+cli/            `hoplens` command-line tool (macOS, Linux, Windows), a member of the core workspace
 docs/           design notes
 ```
 

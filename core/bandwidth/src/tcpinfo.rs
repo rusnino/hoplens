@@ -36,9 +36,28 @@ pub(crate) fn parse(buf: &[u8]) -> Option<TcpInfo> {
     })
 }
 
+/// A duplicate of a data connection's socket, kept to read its TCP state
+/// while a task owns the stream. Windows has no `TCP_INFO` to read, so
+/// nothing is kept there.
+#[cfg(unix)]
+pub(crate) type Dup = std::os::fd::OwnedFd;
+#[cfg(not(unix))]
+pub(crate) struct Dup;
+
+/// Duplicates `sock` for [`read`].
+#[cfg(unix)]
+pub(crate) fn dup(sock: &tokio::net::TcpStream) -> Option<Dup> {
+    std::os::fd::AsFd::as_fd(sock).try_clone_to_owned().ok()
+}
+
+#[cfg(not(unix))]
+pub(crate) fn dup(_sock: &tokio::net::TcpStream) -> Option<Dup> {
+    None
+}
+
 /// `TCP_INFO` of the socket `fd`.
 #[cfg(any(target_os = "linux", target_os = "android"))]
-pub(crate) fn read(fd: std::os::fd::BorrowedFd<'_>) -> Option<TcpInfo> {
+pub(crate) fn read(fd: &Dup) -> Option<TcpInfo> {
     use std::os::fd::AsRawFd;
     let mut buf = [0u8; LEN];
     let mut len = LEN as libc::socklen_t;
@@ -56,8 +75,13 @@ pub(crate) fn read(fd: std::os::fd::BorrowedFd<'_>) -> Option<TcpInfo> {
     (rc == 0).then(|| parse(&buf[..len as usize])).flatten()
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
-pub(crate) fn read(_fd: std::os::fd::BorrowedFd<'_>) -> Option<TcpInfo> {
+#[cfg(all(unix, not(any(target_os = "linux", target_os = "android"))))]
+pub(crate) fn read(_fd: &Dup) -> Option<TcpInfo> {
+    None
+}
+
+#[cfg(not(unix))]
+pub(crate) fn read(_fd: &Dup) -> Option<TcpInfo> {
     None
 }
 
@@ -88,7 +112,7 @@ mod tests {
         client.write_all(b"ping").unwrap();
         let mut got = [0u8; 4];
         peer.read_exact(&mut got).unwrap();
-        let info = read(client.as_fd()).expect("TCP_INFO");
+        let info = read(&client.as_fd().try_clone_to_owned().unwrap()).expect("TCP_INFO");
         assert!(info.rtt < Duration::from_secs(1), "{info:?}");
         assert_eq!(info.total_retrans, 0);
     }

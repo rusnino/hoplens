@@ -90,7 +90,7 @@ To need fewer macOS runners, `cli-release` builds both Mac binaries on one
 (the Intel one cross-compiled). A self-hosted runner is not used: the
 repository is public, so a pull request from a fork could run code on it.
 
-## Command-line tool (macOS, Linux)
+## Command-line tool (macOS, Linux, Windows)
 
 `hoplens` ([cli.md](cli.md)) has the project's version and ships with every
 `vX.Y.Z`. For a new release `tag-release` starts the `cli-release` workflow
@@ -107,14 +107,23 @@ repository is public, so a pull request from a fork could run code on it.
    static build `.github/scripts/cli-deb.sh` makes `hoplens_<version>_amd64`
    / `_arm64.deb` (no dependencies; xz, which Debian 11's dpkg can read;
    copyright file, changelog, stripped binary; lintian clean but for the
-   missing man page);
+   missing man page); on a Windows runner `x86_64-pc-windows-msvc`, packed
+   the same way into `hoplens-<version>-x86_64-pc-windows-msvc.zip` (with
+   `hoplens.exe`) after a smoke test of ping on loopback (the IP Helper API
+   path) and a logged run of `netinfo`, `hosts`, `doctor` and `trace`;
 2. attaches them to the GitHub Release of the tag;
 3. writes `Formula/hoplens.rb` in
    [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) through
    the contents API (`.github/scripts/homebrew-formula.py`), so
    `brew install rusnino/tap/hoplens` gets the new version. It never moves
    the tap back: when two releases are tagged close together and the older
-   one finishes last, its formula is left out (a notice in the run).
+   one finishes last, its formula is left out (a notice in the run);
+4. writes `bucket/hoplens.json` in
+   [rusnino/scoop-bucket](https://github.com/rusnino/scoop-bucket) the same
+   way (`.github/scripts/scoop-manifest.py`, with `checkver` and
+   `autoupdate`), so `scoop install hoplens` after
+   `scoop bucket add rusnino https://github.com/rusnino/scoop-bucket` gets
+   the new version; never moved back either.
 
 Step 3 needs a token that may write to the tap — once:
 
@@ -123,15 +132,20 @@ Step 3 needs a token that may write to the tap — once:
    permission *Contents: Read and write*. Note its expiry date.
 2. `gh secret set HOMEBREW_TAP_TOKEN -R rusnino/hoplens` and paste it.
 
-Without the secret the archives are still attached and the run notes that
-the formula was not updated; an expired token fails that step — renew it and
-re-run the job. Whether GitHub shows the tap's commits made with a personal
+Step 4 likewise: a second fine-grained token for `rusnino/scoop-bucket`
+(*Contents: Read and write*), then
+`gh secret set SCOOP_BUCKET_TOKEN -R rusnino/hoplens`.
+
+Without a secret the archives are still attached and the run notes that
+the formula (or the manifest) was not updated; an expired token fails that
+step — renew it and re-run the job. Whether GitHub shows the tap's commits made with a personal
 token as Verified: check the first one; if not, a GitHub App token instead
 of the personal one gives verified commits.
 
 By hand: `gh workflow run cli-release -R rusnino/hoplens --ref vX.Y.Z`
 (from a branch it only builds the archives and packages, as run artifacts:
-`hoplens-cli-macos`, `hoplens-cli-linux-x86_64`, `hoplens-cli-linux-aarch64`).
+`hoplens-cli-macos`, `hoplens-cli-linux-x86_64`, `hoplens-cli-linux-aarch64`,
+`hoplens-cli-windows`).
 
 ## Android
 

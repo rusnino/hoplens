@@ -16,9 +16,17 @@ use hoplens_lookup::{asn_for_ip, ptr, query, whois_from, DnsConfig, RecordType};
 /// Answers every query from a fixed zone. With `truncate_udp`, UDP replies
 /// carry the TC bit and no answers, so the client must retry over TCP.
 fn spawn_dns(truncate_udp: bool) -> SocketAddr {
-    let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+    // One port for both. Windows reserves ranges of TCP ports (Hyper-V,
+    // WinNAT) that a free UDP port can fall into: take the TCP port first
+    // and try again when UDP has it.
+    let (udp, tcp) = (0..50)
+        .find_map(|_| {
+            let tcp = TcpListener::bind("127.0.0.1:0").ok()?;
+            let udp = UdpSocket::bind(tcp.local_addr().ok()?).ok()?;
+            Some((udp, tcp))
+        })
+        .expect("a loopback port free for UDP and TCP");
     let addr = udp.local_addr().unwrap();
-    let tcp = TcpListener::bind(addr).unwrap();
 
     thread::spawn(move || {
         let mut buf = [0u8; 4096];
