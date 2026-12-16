@@ -148,9 +148,19 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           python3 .github/scripts/homebrew-formula.py "$version" dist > hoplens.rb
           path=Formula/hoplens.rb
+          current=$(gh api "repos/$TAP_REPO/contents/$path" 2>/dev/null || true)
+          # Two releases tagged close together finish in any order: never
+          # move the tap back to an older version.
+          tap_version=$(jq -r '.content // empty' <<<"$current" | base64 -d 2>/dev/null |
+            sed -nE 's/^[[:space:]]*version "([^"]+)"/\1/p' | head -1)
+          newest=$(printf '%s\n%s\n' "$tap_version" "$version" | sort -V | tail -1)
+          if [ -n "$tap_version" ] && [ "$newest" != "$version" ]; then
+            echo "::notice::$TAP_REPO has hoplens $tap_version, newer than $version: the formula is left as it is"
+            exit 0
+          fi
           # Through the contents API: GitHub makes the commit; nothing is
           # pushed from the runner.
-          sha=$(gh api "repos/$TAP_REPO/contents/$path" --jq .sha 2>/dev/null || true)
+          sha=$(jq -r '.sha // empty' <<<"$current")
           args=(-f message="hoplens $version" -f content="$(base64 -w0 hoplens.rb)")
           [ -n "$sha" ] && args+=(-f sha="$sha")
           gh api -X PUT "repos/$TAP_REPO/contents/$path" "${args[@]}" --jq .commit.html_url

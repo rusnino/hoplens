@@ -104,7 +104,9 @@ repository is public, so a pull request from a fork could run code on it.
 3. writes `Formula/hoplens.rb` in
    [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) through
    the contents API (`.github/scripts/homebrew-formula.py`), so
-   `brew install rusnino/tap/hoplens` gets the new version.
+   `brew install rusnino/tap/hoplens` gets the new version. It never moves
+   the tap back: when two releases are tagged close together and the older
+   one finishes last, its formula is left out (a notice in the run).
 
 Step 3 needs a token that may write to the tap — once:
 
