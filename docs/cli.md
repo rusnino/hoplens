@@ -59,6 +59,8 @@ hoplens asn <ip>         Origin AS, prefix, country and registry (Team Cymru)
 hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for one)
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
+hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report
+hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
 ```
 
 Ctrl-C ends `ping` with its summary, like ping(8) (a request still waiting
@@ -93,6 +95,23 @@ lookups of the routers' names and AS. Those wait at most 4 seconds in all
 (each query tries Cloudflare's and Google's DNS in turn): what is not back
 by then stays empty, and `-n` skips the lookups.
 
+### doctor and hosts
+
+`hoplens doctor` checks interfaces, gateway, internet, DNS, the web (captive
+portal, clock), IPv6, path MTU and, given one, a host (`example.com`,
+`mail.example.com:993`), and names the first layer that fails with what to
+do. `-r` prints a Markdown report to paste into a ticket, `--hide-addresses`
+hides this device's public addresses — the layers and the report:
+[doctor.md](doctor.md).
+
+`hoplens hosts` reads `/etc/hosts` (`-f` another file) and shows the names
+it blocks (pointed at `0.0.0.0` or loopback: ad blockers, parental control,
+malware), the names whose DNS it overrides — each compared with public DNS
+("differs", "same", "no such name") — conflicting lines (the first wins) and
+lines it cannot parse. With names, for each: the hosts file line, what the
+system resolver returns and what public DNS says, and which of them decides.
+`-n` skips public DNS; more than 20 blocks are counted (`-a` lists them).
+
 ### JSON
 
 `--json` prints one JSON document on stdout instead of text, for scripts.
@@ -103,15 +122,17 @@ Each has a `format` key:
 | `trace` | `hoplens-monitor/1` — the app's path monitor export ([monitor.md](monitor.md)) plus `host` and `hosts` (reverse name and AS per address) |
 | `ping` | `hoplens-ping/1` — `probes` (seq, kind, from, rtt_ms, icmp_code) and `summary` |
 | `mtu` | `hoplens-mtu/1` |
+| `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict` ([doctor.md](doctor.md)) |
+| `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
 | `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
 
 Latencies are in milliseconds, sizes in bytes (IP header included).
 
 ### Exit status
 
-0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`) or no
-public address was found (`myip`); 2 — an error (message on stderr);
-130 — Ctrl-C before `trace` finished its first round.
+0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`), no
+public address was found (`myip`) or a layer failed (`doctor`); 2 — an error
+(message on stderr); 130 — Ctrl-C before `trace` finished its first round.
 
 ## Permissions
 
@@ -136,7 +157,7 @@ of anything a phone's sandbox forbids.
 ## Scope
 
 In: the commands above, text and JSON; Homebrew, `.deb` and archives for
-macOS and Linux. Not yet (backlog in [ROADMAP.md](../ROADMAP.md)): a live
+macOS and Linux. Not yet (beyond [doctor.md](doctor.md)'s own list) (backlog in [ROADMAP.md](../ROADMAP.md)): a live
 TUI (`ratatui`), traceroute over UDP and all-paths (multipath) traces, LAN
 scan, bandwidth tests, Windows, AUR / Scoop packages, a man page,
 `hoplens mcp` and `hoplens agent`.

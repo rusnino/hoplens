@@ -9,6 +9,7 @@
 //! - [`whois`]: WHOIS over TCP/43 starting at IANA and following referrals.
 //! - [`myip`]: the public IPv4/IPv6 address, asked over DNS.
 //! - [`system_name`]: a name from the system resolver (private addresses).
+//! - [`hosts`]: the hosts file, parsed and classified (desktop tools).
 
 use std::fmt;
 use std::io;
@@ -18,6 +19,7 @@ use critical_section as _;
 
 pub mod asn;
 pub mod dns;
+pub mod hosts;
 pub mod myip;
 mod system;
 pub mod whois;

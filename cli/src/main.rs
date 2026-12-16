@@ -6,8 +6,10 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod doctor;
 mod errors;
 mod hops;
+mod hosts;
 mod interrupt;
 mod lookups;
 mod mtu;
@@ -55,6 +57,13 @@ enum Command {
     Netinfo,
     /// TCP connect scan of a host's ports.
     Ports(ports::PortsArgs),
+    /// What the hosts file does (blocks, overrides of DNS); for names given,
+    /// the hosts file vs the system resolver vs public DNS.
+    Hosts(hosts::HostsArgs),
+    /// Why doesn't it work: interfaces, gateway, internet, DNS, captive
+    /// portal and clock, IPv6, path MTU and a host, checked in order; -r for
+    /// a report to paste into a ticket.
+    Doctor(doctor::DoctorArgs),
 }
 
 fn main() -> ExitCode {
@@ -77,6 +86,8 @@ fn main() -> ExitCode {
         Command::Myip(a) => lookups::myip(&a, json),
         Command::Netinfo => netinfo::run(json),
         Command::Ports(a) => ports::run(&a, json),
+        Command::Hosts(a) => hosts::run(&a, json),
+        Command::Doctor(a) => doctor::run(&a, json),
     };
     match result {
         Ok(code) => code,

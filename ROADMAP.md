@@ -65,6 +65,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.54 ✅ | Measurements in sight on a tablet: **Measuring** in the iPad sidebar and Android's expanded rail (1200 dp and up), a tap brings a measurement to the front; Overview as a two-column dashboard with a live card per measurement (chart of the last 60 values, Stop, Clear) — [docs/running.md](docs/running.md) |
 | v0.54.1 ✅ | Ping, Path MTU and the LAN scan over IPv4 from an iPhone, iPad or Mac behind NATs that drop ICMP identifier 0; `hoplens trace` shows its progress, waits at most 4 s for the routers' names and exits with 1 when the target never answered — [docs/probing.md](docs/probing.md), [docs/cli.md](docs/cli.md) |
 | v0.55 ✅ | `hoplens` on any Linux: `.deb` packages (`amd64`, `arm64`) and static musl builds on every release; `hoplens ping` runs until Ctrl-C with its summary, Ctrl-C ends `trace` early with its report — [docs/cli.md](docs/cli.md) |
+| v0.56 ✅ | `hoplens doctor`: interfaces, gateway, internet, DNS, captive portal and clock, IPv6, path MTU and a host checked in order, the first layer that breaks named with what to do, a Markdown report for a ticket (own addresses hidden on request); checks in `core/doctor` for the app later. `hoplens hosts`: blocks, overrides of DNS, conflicts, names checked against the resolver and DNS — [docs/doctor.md](docs/doctor.md), [docs/cli.md](docs/cli.md) |
 
 ## Backlog
 
@@ -188,10 +189,12 @@ Play review if left undone. UX items come from the
 - [ ] Monitoring console (macOS, Windows): tray / menu bar, background
       monitoring of several targets, history in SQLite, alerts (notification,
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
-- [ ] HelpDesk: "why doesn't it work" layered check with a ticket report;
-      corporate service profiles (ports, TLS, clock skew, proxy / PAC, TLS
-      interception); which process holds a connection or port; hosts file
-      check — [docs/desktop.md](docs/desktop.md)
+- [ ] HelpDesk, the rest: the doctor's TLS check (handshake, the
+      certificate's issuer: TLS interception), clock skew against NTP, which
+      proxy a PAC file picks, a comparison with a snapshot from when it
+      worked, and the doctor in the app; corporate service profiles (ports,
+      TLS, clock skew, proxy / PAC); which process holds a connection or
+      port — [docs/doctor.md](docs/doctor.md), [docs/desktop.md](docs/desktop.md)
 - [ ] Desktop-only probing that needs privileges (TCP SYN traceroute,
       LLDP / CDP neighbours): an option of the desktop tools, never in
       `core/` — [docs/desktop.md](docs/desktop.md)

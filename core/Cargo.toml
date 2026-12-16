@@ -2,10 +2,10 @@
 resolver = "2"
 # ../cli: the `hoplens` command-line tool (docs/cli.md), built from this
 # workspace and its Cargo.lock.
-members = ["bandwidth", "lookup", "monitor", "netinfo", "probe", "scan", "stats", "../cli"]
+members = ["bandwidth", "doctor", "lookup", "monitor", "netinfo", "probe", "scan", "stats", "../cli"]
 
 [workspace.package]
-version = "0.55.0"
+version = "0.56.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rusnino/hoplens"
