@@ -333,15 +333,6 @@ fn interfaces(facts: &mut Facts) -> Step {
             format!("{} {addr}", i.name)
         })
         .collect();
-    let describe = |i: &Interface| {
-        let addrs: Vec<String> = i
-            .addrs
-            .iter()
-            .filter(|a| Scope::of(a.ip) != Scope::LinkLocal || a.ip.is_ipv4())
-            .map(|a| format!("{}/{}", a.ip, a.prefix_len))
-            .collect();
-        format!("{} {}", i.name, addrs.join(", "))
-    };
     let active: Vec<&Interface> = facts.interfaces.iter().filter(|i| i.running).collect();
     let apipa = active.iter().any(|i| {
         i.addrs
@@ -377,7 +368,7 @@ fn interfaces(facts: &mut Facts) -> Step {
         let names: Vec<String> = active
             .iter()
             .filter(|i| !is_vpn(i))
-            .map(|i| describe(i))
+            .filter_map(|i| describe_interface(i))
             .collect();
         step(Layer::Interfaces, Status::Ok, names.join("; "))
     };
@@ -385,6 +376,44 @@ fn interfaces(facts: &mut Facts) -> Step {
         s.details.push(format!("VPN: {}", facts.vpn.join("; ")));
     }
     s
+}
+
+/// An interface in one line for people: "en0 192.168.1.5/24,
+/// 2a11:6c7:1104:8900::/64 (9 addresses)". IPv6 link-local addresses are
+/// left out, and so is an interface that has only those (macOS keeps awdl0,
+/// llw0 and idle utun interfaces up). IPv6 addresses of one /64 — macOS adds a
+/// new temporary one each day — are counted, not listed.
+pub fn describe_interface(i: &Interface) -> Option<String> {
+    let mut parts: Vec<String> = i
+        .addrs
+        .iter()
+        // A self-assigned 169.254.x.x stays: it says DHCP did not answer.
+        .filter(|a| a.ip.is_ipv4())
+        .map(|a| format!("{}/{}", a.ip, a.prefix_len))
+        .collect();
+    let mut nets: Vec<(Ipv6Addr, u8, Vec<Ipv6Addr>)> = Vec::new();
+    for a in &i.addrs {
+        let IpAddr::V6(v6) = a.ip else { continue };
+        if Scope::of(a.ip) == Scope::LinkLocal {
+            continue;
+        }
+        let s = v6.segments();
+        let net = Ipv6Addr::new(s[0], s[1], s[2], s[3], 0, 0, 0, 0);
+        match nets
+            .iter_mut()
+            .find(|(n, len, _)| *n == net && *len == a.prefix_len)
+        {
+            Some((_, _, list)) => list.push(v6),
+            None => nets.push((net, a.prefix_len, vec![v6])),
+        }
+    }
+    for (net, len, list) in nets {
+        parts.push(match list.as_slice() {
+            [one] => format!("{one}/{len}"),
+            many => format!("{net}/{len} ({} addresses)", many.len()),
+        });
+    }
+    (!parts.is_empty()).then(|| format!("{} {}", i.name, parts.join(", ")))
 }
 
 /// Errors that mean there is no route at all.
@@ -749,7 +778,9 @@ fn web(steps: &[Step], timeout: Duration, skew: &mut Option<i64>) -> Step {
                     );
                     return s;
                 }
-                Some(d) => format!("; clock within {}", skew_text(d)),
+                // The Date header counts whole seconds.
+                Some(d) if d.abs() <= 1 => "; clock in sync".to_owned(),
+                Some(d) => format!("; clock off by {}", skew_text(d)),
                 None => String::new(),
             };
             step(Layer::Web, Status::Ok, format!("no captive portal (HTTP 204 in {}){clock}", ms(t)))
@@ -1085,6 +1116,48 @@ mod tests {
         assert!(is_vpn(&iface("utun4", "10.8.0.2")));
         assert!(is_vpn(&iface("wg0", "10.0.0.2")));
         assert!(!is_vpn(&iface("en0", "192.168.1.5")));
+    }
+
+    #[test]
+    fn interfaces_are_described_without_link_local_noise() {
+        use hoplens_netinfo::IfAddr;
+        let iface = |name: &str, addrs: &[(&str, u8)]| Interface {
+            name: name.into(),
+            up: true,
+            running: true,
+            loopback: false,
+            addrs: addrs
+                .iter()
+                .map(|(ip, len)| IfAddr {
+                    ip: ip.parse().unwrap(),
+                    prefix_len: *len,
+                })
+                .collect(),
+        };
+        let en0 = iface(
+            "en0",
+            &[
+                ("fe80::450:d44c:8bf6:5e15", 64),
+                ("192.168.212.153", 24),
+                ("2a11:6c7:1104:8900::1", 64),
+                ("2a11:6c7:1104:8900:5c3c:4781:9cb4:a736", 64),
+                ("2a11:6c7:1104:8900:a:b:c:d", 64),
+                ("fdaf:974d:25f:0:811:4b6d:f7c3:f029", 64),
+            ],
+        );
+        assert_eq!(
+            describe_interface(&en0).unwrap(),
+            "en0 192.168.212.153/24, 2a11:6c7:1104:8900::/64 (3 addresses), fdaf:974d:25f:0:811:4b6d:f7c3:f029/64"
+        );
+        assert_eq!(
+            describe_interface(&iface("awdl0", &[("fe80::58ae:d4ff:fe85:ad97", 64)])),
+            None
+        );
+        assert_eq!(
+            describe_interface(&iface("en5", &[("169.254.10.20", 16)])).as_deref(),
+            Some("en5 169.254.10.20/16"),
+            "a self-assigned IPv4 address says DHCP did not answer"
+        );
     }
 
     #[test]

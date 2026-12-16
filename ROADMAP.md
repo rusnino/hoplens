@@ -66,6 +66,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.54.1 ✅ | Ping, Path MTU and the LAN scan over IPv4 from an iPhone, iPad or Mac behind NATs that drop ICMP identifier 0; `hoplens trace` shows its progress, waits at most 4 s for the routers' names and exits with 1 when the target never answered — [docs/probing.md](docs/probing.md), [docs/cli.md](docs/cli.md) |
 | v0.55 ✅ | `hoplens` on any Linux: `.deb` packages (`amd64`, `arm64`) and static musl builds on every release; `hoplens ping` runs until Ctrl-C with its summary, Ctrl-C ends `trace` early with its report — [docs/cli.md](docs/cli.md) |
 | v0.56 ✅ | `hoplens doctor`: interfaces, gateway, internet, DNS, captive portal and clock, IPv6, path MTU and a host checked in order, the first layer that breaks named with what to do, a Markdown report for a ticket (own addresses hidden on request); checks in `core/doctor` for the app later. `hoplens hosts`: blocks, overrides of DNS, conflicts, names checked against the resolver and DNS — [docs/doctor.md](docs/doctor.md), [docs/cli.md](docs/cli.md) |
+| v0.56.1 ✅ | `hoplens doctor` on a Mac: interfaces without link-local noise (awdl0, llw0, idle utun), IPv6 addresses of one /64 counted, the grouped prefix hidden by `--hide-addresses`, "clock in sync", the run's duration — [docs/doctor.md](docs/doctor.md) |
 
 ## Backlog
 

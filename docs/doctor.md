@@ -10,12 +10,12 @@ file, the OS and the machine's name ([cli.md](cli.md)).
 
 ```text
 $ hoplens doctor example.com
-hoplens doctor · 2026-12-16 19:58 +0500 · macOS 27.2.1 · hoplens 0.56.0
-  ok    Interfaces  en0 192.168.212.5/24, 2a11:6c7:1104:8900:5c3c:4781:9cb4:a736/64
+hoplens doctor · 2026-12-16 19:58 +0500 · macOS 27.2.1 · hoplens 0.56.1 · 3.9 s
+  ok    Interfaces  en0 192.168.212.5/24, 2a11:6c7:1104:8900::/64 (9 addresses)
   ok    Gateway     192.168.212.1: 3/3 replies, 4.1 ms
   ok    Internet    TCP 443 to 1.1.1.1 in 91 ms, 8.8.8.8 in 92 ms; ping 2/2
   ok    DNS         the system resolver (192.168.212.1) answers in 12 ms; public 1.1.1.1 9 ms, 8.8.8.8 11 ms
-  ok    Web         no captive portal (HTTP 204 in 95 ms); clock within 1 s
+  ok    Web         no captive portal (HTTP 204 in 95 ms); clock in sync
   ok    IPv6        TCP 443 to 2606:4700:4700::1111 in 96 ms
   info  Path MTU    1460 bytes, reported by 192.168.212.1 (PPPoE or a tunnel on the way)
   ok    Host        example.com: connected to 172.66.147.243:443 in 92 ms
@@ -29,7 +29,7 @@ gateway, DNS fails too, and the verdict names the internet.
 
 | Layer | Checked | Fails when |
 |---|---|---|
-| Interfaces | connected interfaces and their addresses; VPN tunnels (utun, wg, tun, ppp… with an address) | nothing is connected; only a self-assigned 169.254.x.x (DHCP did not answer); no address |
+| Interfaces | connected interfaces and their addresses (IPv6 link-local left out, one /64's addresses counted); VPN tunnels (utun, wg, tun, ppp… with an address) | nothing is connected; only a self-assigned 169.254.x.x (DHCP did not answer); no address |
 | Gateway | the router that answers a TTL 1 probe toward 1.1.1.1, then 3 pings to it | there is no route at all. A silent first router is a warning; loss or a slow LAN too |
 | Internet | TCP 443 to 1.1.1.1 and 8.8.8.8 (IPv6 ones on an IPv6-only network), 2 pings | no TCP 443 anywhere. Ping answering, or public DNS answering, then means a firewall or a required proxy; nothing answering, a dead line |
 | DNS | `example.com` through the system resolver (its servers from `/etc/resolv.conf`) and from 1.1.1.1 and 8.8.8.8 directly | the system resolver fails: "the network's DNS fails" when public DNS answers, "DNS is blocked" when nothing does. Slow (> 1.5 s) is a warning; blocked public DNS a note (normal on company networks) |

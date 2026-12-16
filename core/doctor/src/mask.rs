@@ -53,6 +53,14 @@ pub fn mask_text(text: &str, own: &[IpAddr]) -> String {
 
 /// One run of address characters, masked if it is (or holds) an own address.
 fn mask_token(token: &str, own: &[IpAddr]) -> String {
+    // As it stands first: an IPv6 network ends in "::".
+    if let Ok(ip) = token.parse::<IpAddr>() {
+        return if is_own(ip, own) {
+            mask_ip(ip)
+        } else {
+            token.to_owned()
+        };
+    }
     // Sentence punctuation after an address ("…from 1.2.3.4.").
     let core = token.trim_end_matches(['.', ':']);
     let tail = &token[core.len()..];
@@ -94,6 +102,17 @@ mod tests {
             mask_text(text, &own()),
             "IPv4 37.99.x.x (AS21299), from 37.99.x.x:51000, gateway 192.168.212.1, \
              IPv6 2a11:6c7:1104::x/64, link fe80::1, carrier 100.64.1.2."
+        );
+    }
+
+    #[test]
+    fn a_grouped_prefix_is_hidden_too() {
+        assert_eq!(
+            mask_text(
+                "en0 192.168.212.153/24, 2a11:6c7:1104:8900::/64 (9 addresses)",
+                &own()
+            ),
+            "en0 192.168.212.153/24, 2a11:6c7:1104::x/64 (9 addresses)"
         );
     }
 
