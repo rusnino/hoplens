@@ -78,6 +78,14 @@ a crash, a job that ran and was cancelled — is left alone. After two re-runs
 without a runner the run notes it: re-run it by hand,
 `gh run rerun <run id> --failed -R rusnino/hoplens`.
 
+GitHub sends no `workflow_run` event for a run that a workflow started with
+its token: `cli-release` dispatched by `tag-release`, and `requeue`'s own
+re-runs. So `requeue` also runs every 20 minutes as a sweep
+(`.github/scripts/requeue-sweep.sh`): it re-runs the last 12 hours' runs of
+the four workflows that got no runner (twice at most), and when the version
+on `main` has no tag yet it starts `tag-release` with `require_ci=true`. By
+hand: Actions → requeue → Run workflow.
+
 To need fewer macOS runners, `cli-release` builds both Mac binaries on one
 (the Intel one cross-compiled). A self-hosted runner is not used: the
 repository is public, so a pull request from a fork could run code on it.
