@@ -16,38 +16,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: cargo build --release -q
-      - name: Probe
+      - name: TTL sweep toward 1.1.1.1
         run: |
-          set -x
           exe=target/release/winprobe.exe
-          route=$(powershell -NoProfile -c "Get-NetRoute -DestinationPrefix 0.0.0.0/0 | Sort-Object RouteMetric | Select-Object -First 1 | ForEach-Object { \"\$(\$_.NextHop) \$(\$_.InterfaceAlias)\" }" | tr -d '\r')
-          gw=${route%% *}; eth=${route#* }
-          ip4=$(powershell -NoProfile -c "(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias '$eth').IPAddress" | tr -d '\r')
-          echo "gw=$gw eth=$eth ip4=$ip4"
-          netsh interface ipv4 show subinterfaces
-          netsh interface ipv6 show subinterfaces
-          $exe 127.0.0.1 128 1 100 1400 1472 1500 2000 9000 60000
-          $exe ::1 128 1 100 1400 1500 2000 9000 60000
-          $exe ::1 128 0 100 2000
-          $exe "$ip4" 128 1 100 1500 9000
-          $exe "$gw" 128 1 100 1400 1500 1501 2000
-          $exe "$gw" 1 1 100
-          $exe "$gw" 128 0 100 2000
-          $exe 8.8.8.8 1 0 100
-          $exe 8.8.8.8 2 0 100
-          $exe 1.1.1.1 64 1 1500 1501 3000
-          $exe 168.63.129.16 64 1 100 1500 1501
-          netsh interface ipv4 set subinterface "Loopback Pseudo-Interface 1" mtu=1400 store=active
-          netsh interface ipv6 set subinterface "Loopback Pseudo-Interface 1" mtu=1400 store=active
-          netsh interface ipv4 show subinterfaces
-          $exe 127.0.0.1 128 1 100 1400 1401 1500 2000
-          $exe 127.0.0.1 128 0 1500 2000
-          $exe ::1 128 1 100 1400 1401 1500 2000
-          $exe ::1 128 0 1500 2000
-          netsh interface ipv4 set subinterface "$eth" mtu=1400 store=active
-          netsh interface ipv4 show subinterfaces
-          $exe "$gw" 128 1 100 1400 1401 1500
-          $exe "$gw" 128 0 1500 2000
-          $exe 1.1.1.1 64 1 1400 1401 1500
-          $exe 168.63.129.16 64 1 1400 1401 1500
-          $exe "$ip4" 128 1 1400 1401 1500
+          for t in 1 2 8 12 14 15 16 17 20 30 64; do $exe 1.1.1.1 $t 0 100 | cut -c1-120; done
+          echo "--- parallel, 30 processes"
+          for t in $(seq 1 30); do ($exe 1.1.1.1 $t 0 100 | cut -c1-120) & done; wait
+          echo "--- 8.8.8.8"
+          for t in 10 16 20 64; do $exe 8.8.8.8 $t 0 100 | cut -c1-120; done
