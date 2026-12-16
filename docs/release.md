@@ -89,11 +89,17 @@ repository is public, so a pull request from a fork could run code on it.
 (no signing key needed), which:
 
 1. builds `hoplens` for `aarch64-apple-darwin` and `x86_64-apple-darwin`
-   (one macOS runner), `x86_64-unknown-linux-gnu` (on Ubuntu 22.04, so
-   glibc 2.35+) and `aarch64-unknown-linux-gnu`, and packs each with `LICENSE-MIT`,
+   (one macOS runner), and on each Linux runner (x86-64, ARM64) a glibc
+   build (`*-unknown-linux-gnu`, on Ubuntu 22.04, so glibc 2.35+) and a
+   static one (`*-unknown-linux-musl`, with `musl-tools` for ring's C code),
+   and packs each with `LICENSE-MIT`,
    `LICENSE-APACHE`, `THIRD-PARTY-LICENSES.md` (cargo-about with
    `cli/about.toml`, `.github/scripts/cli-licenses.py`) and `docs/cli.md`
-   into `hoplens-<version>-<target>.tar.gz` plus a `.sha256`;
+   into `hoplens-<version>-<target>.tar.gz` plus a `.sha256`; from each
+   static build `.github/scripts/cli-deb.sh` makes `hoplens_<version>_amd64`
+   / `_arm64.deb` (no dependencies; xz, which Debian 11's dpkg can read;
+   copyright file, changelog, stripped binary; lintian clean but for the
+   missing man page);
 2. attaches them to the GitHub Release of the tag;
 3. writes `Formula/hoplens.rb` in
    [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) through
@@ -114,8 +120,8 @@ token as Verified: check the first one; if not, a GitHub App token instead
 of the personal one gives verified commits.
 
 By hand: `gh workflow run cli-release -R rusnino/hoplens --ref vX.Y.Z`
-(from a branch it only builds the archives, as run artifacts:
-`hoplens-cli-macos` holds both Mac archives).
+(from a branch it only builds the archives and packages, as run artifacts:
+`hoplens-cli-macos`, `hoplens-cli-linux-x86_64`, `hoplens-cli-linux-aarch64`).
 
 ## Android
 

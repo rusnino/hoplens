@@ -12,16 +12,32 @@ screen in Flutter, a monitoring console) is in [ROADMAP.md](../ROADMAP.md).
 brew install rusnino/tap/hoplens
 ```
 
-Or download `hoplens-<version>-<target>.tar.gz` from the
-[GitHub Releases](https://github.com/rusnino/hoplens/releases) (with a
+On Debian, Ubuntu and their relatives, the `.deb` from the
+[GitHub Releases](https://github.com/rusnino/hoplens/releases) (`amd64` or
+`arm64`, with a `.sha256` beside it) installs `/usr/bin/hoplens`. It holds
+the static build below, so it has no dependencies and installs on old
+releases too (Debian 11, Ubuntu 20.04):
+
+```bash
+sudo apt install ./hoplens_<version>_amd64.deb     # removal: sudo apt remove hoplens
+```
+
+Or download `hoplens-<version>-<target>.tar.gz` from the releases (with a
 `.sha256` beside it), unpack it and put `hoplens` on your `PATH`:
 
 | System | Target |
 |---|---|
 | macOS, Apple silicon | `aarch64-apple-darwin` |
 | macOS, Intel | `x86_64-apple-darwin` |
+| Linux, x86-64, any distribution (static, musl) | `x86_64-unknown-linux-musl` |
+| Linux, ARM64, any distribution (static, musl) | `aarch64-unknown-linux-musl` |
 | Linux, x86-64 (glibc 2.35+: Ubuntu 22.04, Debian 12 and newer) | `x86_64-unknown-linux-gnu` |
-| Linux, ARM64 | `aarch64-unknown-linux-gnu` |
+| Linux, ARM64 (glibc 2.35+) | `aarch64-unknown-linux-gnu` |
+
+The static builds use musl's resolver for host names: `/etc/hosts` and the
+servers in `/etc/resolv.conf`, without the system's NSS modules (mDNS
+`.local` names, LDAP and the like). Homebrew on Linux installs the glibc
+build.
 
 The macOS binaries are not signed: installed with Homebrew they run as they
 are; downloaded with a browser, clear the quarantine first
@@ -34,7 +50,7 @@ of the Rust workspace in `core/`).
 ## Commands
 
 ```text
-hoplens ping <host>      Echo Requests, loss and latency (-c count, -i interval, -t TTL)
+hoplens ping <host>      Echo Requests until Ctrl-C, then loss and latency (-c count, -i interval, -t TTL)
 hoplens trace <host>     Traceroute report: all hops for -c rounds on one path, like mtr --report
 hoplens mtu <host>       Path MTU: the largest unfragmented packet, black holes located
 hoplens dns <name> [T]   DNS query (A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA, SRV); -s servers
@@ -44,6 +60,10 @@ hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
 ```
+
+Ctrl-C ends `ping` with its summary, like ping(8) (a request still waiting
+for its reply is not counted), and `trace` early with the report of the
+rounds it has finished; a second Ctrl-C ends either at once.
 
 Every probing command takes `-4` / `-6` to choose the IP version of a host
 name (`-6` reaches an IPv4-only host through the network's NAT64, as in the
@@ -90,7 +110,8 @@ Latencies are in milliseconds, sizes in bytes (IP header included).
 ### Exit status
 
 0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`) or no
-public address was found (`myip`); 2 — an error (message on stderr).
+public address was found (`myip`); 2 — an error (message on stderr);
+130 — Ctrl-C before `trace` finished its first round.
 
 ## Permissions
 
@@ -112,19 +133,20 @@ What raw sockets would add (TCP SYN traceroute, LLDP/CDP) is not in the CLI
 yet; it would be a desktop-only option on top of the core, which stays free
 of anything a phone's sandbox forbids.
 
-## Scope of this first version
+## Scope
 
-In: the commands above, text and JSON. Not yet (backlog in
-[ROADMAP.md](../ROADMAP.md)): a live TUI (`ratatui`), ping until Ctrl-C,
-traceroute over UDP and all-paths (multipath) traces, LAN scan, bandwidth
-tests, Windows, `.deb` / AUR / Scoop packages, `hoplens mcp` and
-`hoplens agent`.
+In: the commands above, text and JSON; Homebrew, `.deb` and archives for
+macOS and Linux. Not yet (backlog in [ROADMAP.md](../ROADMAP.md)): a live
+TUI (`ratatui`), traceroute over UDP and all-paths (multipath) traces, LAN
+scan, bandwidth tests, Windows, AUR / Scoop packages, a man page,
+`hoplens mcp` and `hoplens agent`.
 
 ## Releases
 
 The CLI has the version of the whole project (`[workspace.package]` in
 `core/Cargo.toml`) and is released with every `vX.Y.Z`: `tag-release`
-starts the `cli-release` workflow, which builds the four targets, attaches
-the archives to the GitHub Release and writes `Formula/hoplens.rb` in
+starts the `cli-release` workflow, which builds the six targets and the two
+`.deb` packages, attaches them to the GitHub Release and writes
+`Formula/hoplens.rb` in
 [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) — see
 [release.md](release.md).

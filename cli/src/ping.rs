@@ -10,6 +10,7 @@ use hoplens_stats::HopStats;
 use serde::Serialize;
 
 use crate::errors::probe_error;
+use crate::interrupt;
 use crate::target::{seconds, TargetArgs};
 use crate::text::{cell, ms};
 
@@ -17,9 +18,9 @@ use crate::text::{cell, ms};
 pub struct PingArgs {
     #[command(flatten)]
     pub target: TargetArgs,
-    /// Echo Requests to send.
-    #[arg(short = 'c', long, default_value_t = 4, value_parser = clap::value_parser!(u16).range(1..))]
-    pub count: u16,
+    /// Echo Requests to send [default: until Ctrl-C, then the summary].
+    #[arg(short = 'c', long, value_parser = clap::value_parser!(u32).range(1..))]
+    pub count: Option<u32>,
     /// Seconds between requests (at least 0.2).
     #[arg(short = 'i', long, default_value_t = 1.0)]
     pub interval: f64,
@@ -86,12 +87,24 @@ pub fn run(args: &PingArgs, json: bool) -> anyhow::Result<ExitCode> {
     if !json {
         println!("PING {}", args.target.label(ip));
     }
+    interrupt::catch();
     let mut stats = HopStats::default();
     let mut probes = Vec::new();
-    for seq in 1..=args.count {
+    let mut n: u32 = 0;
+    while args.count.is_none_or(|count| n < count) && !interrupt::interrupted() {
+        n += 1;
+        let seq = wire_seq(n);
         let started = Instant::now();
+        let ttl = args.ttl;
         let outcome =
-            hoplens_probe::ping(ip, seq, args.ttl, timeout).map_err(|e| probe_error(ip, e))?;
+            match interrupt::unless_interrupted(move || hoplens_probe::ping(ip, seq, ttl, timeout))
+            {
+                // Ctrl-C while waiting: that request is not counted (it had
+                // no chance to be answered).
+                None => break,
+                Some(Ok(outcome)) => outcome,
+                Some(Err(e)) => return Err(probe_error(ip, e)),
+            };
         let probe = describe(seq, &outcome);
         stats.record(match outcome {
             Outcome::EchoReply { rtt, .. } => Some(rtt),
@@ -101,8 +114,8 @@ pub fn run(args: &PingArgs, json: bool) -> anyhow::Result<ExitCode> {
             println!("{}", line(&probe));
         }
         probes.push(probe);
-        if seq < args.count {
-            std::thread::sleep(interval.saturating_sub(started.elapsed()));
+        if args.count.is_none_or(|count| n < count) {
+            interrupt::sleep(interval.saturating_sub(started.elapsed()));
         }
     }
     let summary = Summary::from(&stats);
@@ -125,6 +138,12 @@ pub fn run(args: &PingArgs, json: bool) -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::from(1)
     })
+}
+
+/// The ICMP sequence number of the `n`th request (from 1): 1..=65535, then
+/// round again, as ping(8) wraps.
+fn wire_seq(n: u32) -> u16 {
+    ((n - 1) % u32::from(u16::MAX) + 1) as u16
 }
 
 fn describe(seq: u16, o: &Outcome) -> Probe {
@@ -159,6 +178,11 @@ fn line(p: &Probe) -> String {
 }
 
 pub fn print_summary(s: &Summary) {
+    if s.sent == 0 {
+        // Ctrl-C before the first reply or timeout.
+        println!("0 sent");
+        return;
+    }
     println!(
         "{} sent, {} received, {:.1}% loss",
         s.sent, s.received, s.loss_pct
@@ -205,6 +229,14 @@ mod tests {
             line(&unreachable),
             "seq=5: destination unreachable (code 3) from 192.0.2.1"
         );
+    }
+
+    #[test]
+    fn sequence_numbers_wrap_after_65535() {
+        assert_eq!(wire_seq(1), 1);
+        assert_eq!(wire_seq(65_535), 65_535);
+        assert_eq!(wire_seq(65_536), 1);
+        assert_eq!(wire_seq(u32::MAX), 65_535);
     }
 
     #[test]

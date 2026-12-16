@@ -64,6 +64,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.53 ✅ | A target in a large window: a hop's details and actions beside the hops (trace, monitor, MTU); Android's rail beside every page; iPad action sheets as popovers beside what was tapped — [docs/ux/tablet-review.md](docs/ux/tablet-review.md) |
 | v0.54 ✅ | Measurements in sight on a tablet: **Measuring** in the iPad sidebar and Android's expanded rail (1200 dp and up), a tap brings a measurement to the front; Overview as a two-column dashboard with a live card per measurement (chart of the last 60 values, Stop, Clear) — [docs/running.md](docs/running.md) |
 | v0.54.1 ✅ | Ping, Path MTU and the LAN scan over IPv4 from an iPhone, iPad or Mac behind NATs that drop ICMP identifier 0; `hoplens trace` shows its progress, waits at most 4 s for the routers' names and exits with 1 when the target never answered — [docs/probing.md](docs/probing.md), [docs/cli.md](docs/cli.md) |
+| v0.55 ✅ | `hoplens` on any Linux: `.deb` packages (`amd64`, `arm64`) and static musl builds on every release; `hoplens ping` runs until Ctrl-C with its summary, Ctrl-C ends `trace` early with its report — [docs/cli.md](docs/cli.md) |
 
 ## Backlog
 
@@ -173,12 +174,10 @@ Play review if left undone. UX items come from the
       `TCP_ICMP_ERROR_INFO` for a TCP trace without admin; then the CLI for
       Windows in Scoop (`rusnino/scoop-bucket`) and winget —
       [docs/desktop.md](docs/desktop.md)
-- [ ] CLI: a live TUI for `trace` and `ping` (ratatui), ping until Ctrl-C
-      with its summary, UDP and all-paths traces, LAN scan and bandwidth
-      commands; `.deb` and AUR packages — [docs/cli.md](docs/cli.md)
-- [ ] CLI: a static Linux build (musl) besides the glibc one, which needs
-      glibc 2.34 or newer and so does not start on Debian 11 or Ubuntu 20.04
-      — [docs/cli.md](docs/cli.md)
+- [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
+      traces, LAN scan and bandwidth commands; an AUR package, a man page
+      (clap_mangen) and an APT repository for the `.deb` —
+      [docs/cli.md](docs/cli.md)
 - [ ] `hoplens mcp` (the diagnostics as tools for AI agents) and
       `hoplens agent` (a remote vantage point for reverse traces) —
       [docs/cli.md](docs/cli.md)
