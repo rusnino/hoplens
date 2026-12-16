@@ -179,9 +179,13 @@ Play review if left undone. UX items come from the
       `TCP_ICMP_ERROR_INFO` for a TCP trace without admin —
       [docs/probing.md](docs/probing.md#windows), [docs/desktop.md](docs/desktop.md)
 - [ ] CLI on Windows: winget, a native ARM64 build (ring needs clang
-      there), `TCP_INFO`-style statistics for bandwidth tests (`SIO_TCP_INFO`),
-      VPN adapters recognised by their driver, not only by name —
+      there), VPN adapters recognised by their driver, not only by name —
       [docs/cli.md](docs/cli.md)
+- [ ] Bandwidth tests on Windows (before a `hoplens` bandwidth command or
+      HopLens desktop there): xfr's UDP at a fixed rate reaches about 4 of
+      50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
+      the test is skipped on Windows), and the computer's own RTT and
+      retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
       traces, LAN scan and bandwidth commands; an AUR package, a man page
       (clap_mangen) and an APT repository for the `.deb` —
