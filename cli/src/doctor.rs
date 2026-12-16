@@ -5,6 +5,7 @@
 use std::io::IsTerminal;
 use std::net::IpAddr;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use clap::Args;
 use hoplens_doctor::{self as doctor, mask, Layer, Options, Report, Status, Step, Target};
@@ -78,6 +79,7 @@ struct ReportJson<'a> {
     host_name: Option<String>,
     os: String,
     hoplens: &'static str,
+    duration_ms: f64,
     target: Option<String>,
     steps: Vec<StepJson<'a>>,
     facts: FactsJson<'a>,
@@ -86,6 +88,8 @@ struct ReportJson<'a> {
 
 /// The machine, for the report's header.
 struct Context {
+    /// How long the checks took.
+    took: Duration,
     time: String,
     host_name: Option<String>,
     os: String,
@@ -101,6 +105,7 @@ pub fn run(args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
         mtu: !args.no_mtu,
     };
     let progress = !json && std::io::stderr().is_terminal();
+    let started = Instant::now();
     let mut report = doctor::run(&opts, |layer| {
         if progress {
             eprint!("\r\x1b[2Kchecking {}…", layer.title().to_lowercase());
@@ -113,6 +118,7 @@ pub fn run(args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
         note_hosts_file(&mut report, &t.host);
     }
     let ctx = Context {
+        took: started.elapsed(),
         time: local_time(),
         host_name: crate::hosts::own_host_name(),
         os: os_name(),
@@ -350,23 +356,17 @@ fn interfaces_text(report: &Report) -> Vec<String> {
         .facts
         .interfaces
         .iter()
-        .map(|i| {
-            let addrs: Vec<String> = i
-                .addrs
-                .iter()
-                .map(|a| format!("{}/{}", a.ip, a.prefix_len))
-                .collect();
-            format!("{} {}", i.name, addrs.join(", "))
-        })
+        .filter_map(doctor::describe_interface)
         .collect()
 }
 
 fn text(report: &Report, ctx: &Context) -> String {
     let mut out = format!(
-        "hoplens doctor · {} · {} · hoplens {}\n",
+        "hoplens doctor · {} · {} · hoplens {} · {:.1} s\n",
         ctx.time,
         ctx.os,
-        env!("CARGO_PKG_VERSION")
+        env!("CARGO_PKG_VERSION"),
+        ctx.took.as_secs_f64()
     );
     let width = report
         .steps
@@ -421,6 +421,7 @@ fn markdown(report: &Report, ctx: &Context, target: Option<&str>) -> String {
             },
         ),
         ("hoplens", env!("CARGO_PKG_VERSION").to_owned()),
+        ("Checked in", format!("{:.1} s", ctx.took.as_secs_f64())),
         ("Interfaces", interfaces_text(report).join("; ")),
     ];
     if !f.vpn.is_empty() {
@@ -498,6 +499,7 @@ fn to_json<'a>(report: &'a Report, ctx: &'a Context, target: Option<&str>) -> Re
         host_name: ctx.host_name.clone(),
         os: ctx.os.clone(),
         hoplens: env!("CARGO_PKG_VERSION"),
+        duration_ms: crate::text::ms(ctx.took),
         target: target.map(str::to_owned),
         steps: report
             .steps
