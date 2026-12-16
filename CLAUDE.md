@@ -85,7 +85,8 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   green on that commit, the `tag-release` workflow tags it, publishes the
   GitHub Release and starts the CLI build (`cli-release`) automatically
   (agent sessions cannot push tags or create releases themselves) — see
-  `docs/release.md`. Check that run after pushing.
+  `docs/release.md`. Check that run after pushing. A job cancelled because no
+  macOS runner took it is re-run by the `requeue` workflow (twice at most).
 - Ideas and follow-ups that come up while working (limitations, "later",
   "possible follow-up") go into the **Backlog** of `ROADMAP.md` as checklist items,
   with a link to the doc that explains them — not only into `docs/`. When a
