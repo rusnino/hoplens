@@ -67,6 +67,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.55 ✅ | `hoplens` on any Linux: `.deb` packages (`amd64`, `arm64`) and static musl builds on every release; `hoplens ping` runs until Ctrl-C with its summary, Ctrl-C ends `trace` early with its report — [docs/cli.md](docs/cli.md) |
 | v0.56 ✅ | `hoplens doctor`: interfaces, gateway, internet, DNS, captive portal and clock, IPv6, path MTU and a host checked in order, the first layer that breaks named with what to do, a Markdown report for a ticket (own addresses hidden on request); checks in `core/doctor` for the app later. `hoplens hosts`: blocks, overrides of DNS, conflicts, names checked against the resolver and DNS — [docs/doctor.md](docs/doctor.md), [docs/cli.md](docs/cli.md) |
 | v0.56.1 ✅ | `hoplens doctor` on a Mac: interfaces without link-local noise (awdl0, llw0, idle utun), IPv6 addresses of one /64 counted, the grouped prefix hidden by `--hide-addresses`, "clock in sync", the run's duration — [docs/doctor.md](docs/doctor.md) |
+| v0.57 ✅ | `hoplens mcp`: the diagnostics (doctor, ping, traceroute, path MTU, DNS, WHOIS, ASN, public IP, interfaces, port scan, hosts file) as Model Context Protocol tools on stdio for AI agents; MCP 2026-07-28 (stateless) and 2024-11-05 to 2025-11-25 (`initialize`); each call a `hoplens --json` child with a time limit, cancellable — [docs/mcp.md](docs/mcp.md) |
 
 ## Backlog
 
@@ -180,9 +181,9 @@ Play review if left undone. UX items come from the
       traces, LAN scan and bandwidth commands; an AUR package, a man page
       (clap_mangen) and an APT repository for the `.deb` —
       [docs/cli.md](docs/cli.md)
-- [ ] `hoplens mcp` (the diagnostics as tools for AI agents) and
-      `hoplens agent` (a remote vantage point for reverse traces) —
-      [docs/cli.md](docs/cli.md)
+- [ ] `hoplens agent` (a remote vantage point for reverse traces), and
+      for `hoplens mcp` the Streamable HTTP transport (an agent on another
+      machine) — [docs/cli.md](docs/cli.md), [docs/mcp.md](docs/mcp.md)
 - [ ] HopLens desktop: the Flutter app on macOS and Windows (macos_ui /
       fluent_ui, tray, launch at login); macOS via Developer ID +
       notarization → cask in `rusnino/homebrew-tap`, Mac App Store later;

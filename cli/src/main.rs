@@ -12,6 +12,7 @@ mod hops;
 mod hosts;
 mod interrupt;
 mod lookups;
+mod mcp;
 mod mtu;
 mod netinfo;
 mod ping;
@@ -64,6 +65,9 @@ enum Command {
     /// portal and clock, IPv6, path MTU and a host, checked in order; -r for
     /// a report to paste into a ticket.
     Doctor(doctor::DoctorArgs),
+    /// Serve these diagnostics to AI agents (Claude, Hermes and others) as
+    /// Model Context Protocol tools on stdin/stdout.
+    Mcp,
 }
 
 fn main() -> ExitCode {
@@ -88,6 +92,7 @@ fn main() -> ExitCode {
         Command::Ports(a) => ports::run(&a, json),
         Command::Hosts(a) => hosts::run(&a, json),
         Command::Doctor(a) => doctor::run(&a, json),
+        Command::Mcp => mcp::run(),
     };
     match result {
         Ok(code) => code,

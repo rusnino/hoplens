@@ -13,7 +13,7 @@ path monitoring, [`ttl`](https://github.com/lance0/ttl) and
 [`xfr`](https://github.com/lance0/xfr). HopLens is an independent project and
 is not affiliated with any of them.
 
-> Status: v0.56.1. Ping, traceroute (Paris single path or all ECMP paths,
+> Status: v0.57.0. Ping, traceroute (Paris single path or all ECMP paths,
 > over ICMP or, on Android, UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and port
 > scan, continuous path monitoring, bandwidth tests against public iperf3
 > servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups and
@@ -27,7 +27,9 @@ is not affiliated with any of them.
 > Linux, and since v0.55 a `.deb` and static builds for any Linux. New in
 > v0.56: `hoplens doctor` finds the layer where the network breaks and
 > writes a report for a ticket; `hoplens hosts` explains the hosts file
-> ([docs/cli.md](docs/cli.md), [docs/doctor.md](docs/doctor.md)). Plans for the desktop:
+> ([docs/cli.md](docs/cli.md), [docs/doctor.md](docs/doctor.md)). New in
+> v0.57: `hoplens mcp` gives AI agents (Claude Code, Claude Desktop, Hermes)
+> these diagnostics as tools ([docs/mcp.md](docs/mcp.md)). Plans for the desktop:
 > [docs/desktop.md](docs/desktop.md).
 
 <p align="center">

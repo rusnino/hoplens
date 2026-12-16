@@ -61,6 +61,7 @@ hoplens netinfo          Interfaces, addresses and their scope (private, carrier
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report
 hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
+hoplens mcp              These diagnostics as MCP tools for AI agents, on stdin/stdout (docs/mcp.md)
 ```
 
 Ctrl-C ends `ping` with its summary, like ping(8) (a request still waiting
@@ -159,8 +160,8 @@ of anything a phone's sandbox forbids.
 In: the commands above, text and JSON; Homebrew, `.deb` and archives for
 macOS and Linux. Not yet (beyond [doctor.md](doctor.md)'s own list) (backlog in [ROADMAP.md](../ROADMAP.md)): a live
 TUI (`ratatui`), traceroute over UDP and all-paths (multipath) traces, LAN
-scan, bandwidth tests, Windows, AUR / Scoop packages, a man page,
-`hoplens mcp` and `hoplens agent`.
+scan, bandwidth tests, Windows, AUR / Scoop packages, a man page and
+`hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
 
 ## Releases
 
