@@ -28,28 +28,34 @@ is not affiliated with any of them.
 > [docs/desktop.md](docs/desktop.md).
 
 <p align="center">
-  <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="23%">
+  <img src="docs/screenshots/ios/hop-preview-light.png" alt="iOS: touch and hold a traceroute hop: its AS, prefix, country and registry above the hop actions" width="30%">
   &nbsp;
-  <img src="docs/screenshots/ios/trace-all-paths-light.png" alt="iOS: traceroute, all paths: both routers of a load-balanced hop with their share of flows" width="23%">
+  <img src="docs/screenshots/ios/trace-all-paths-light.png" alt="iOS: traceroute, all paths: both routers of a load-balanced hop with their share of flows" width="30%">
   &nbsp;
-  <img src="docs/screenshots/ios/lan-scan-light.png" alt="iOS: LAN scan with the router, a NAS, an iPhone that ignores ping, a printer and Home Assistant" width="23%">
-  &nbsp;
-  <img src="docs/screenshots/ios/monitor-dark.png" alt="iOS: path monitor, dark theme" width="23%">
+  <img src="docs/screenshots/ios/lan-scan-light.png" alt="iOS: LAN scan with the router, a NAS, an iPhone that ignores ping, a printer and Home Assistant" width="30%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/android/overview-light.png" alt="Android: Overview with this network and quick checks" width="23%">
+  <img src="docs/screenshots/android/overview-light.png" alt="Android: Overview with this network and quick checks" width="30%">
   &nbsp;
-  <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="23%">
+  <img src="docs/screenshots/android/target-trace-light.png" alt="Android: target screen with secondary tabs and traceroute" width="30%">
   &nbsp;
-  <img src="docs/screenshots/android/mtu-black-hole-light.png" alt="Android: Path MTU black hole: packets over 1428 bytes vanish without a report, located between hop 2 and hop 4" width="23%">
+  <img src="docs/screenshots/android/mtu-black-hole-light.png" alt="Android: Path MTU black hole: packets over 1428 bytes vanish without a report, located between hop 2 and hop 4" width="30%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/ios/monitor-dark.png" alt="iOS: path monitor, dark theme" width="30%">
   &nbsp;
-  <img src="docs/screenshots/android/compare-dark.png" alt="Android: two traceroutes compared: the path changed at hop 3 and the target got slower, dark theme" width="23%">
+  <img src="docs/screenshots/android/compare-dark.png" alt="Android: two traceroutes compared: the path changed at hop 3 and the target got slower, dark theme" width="30%">
+  &nbsp;
+  <img src="docs/screenshots/ios/ping-dark.png" alt="iOS: ping to 1.1.1.1: average, loss, jitter and p95 above a latency chart with two lost replies, dark theme" width="30%">
 </p>
 
-iOS on top (HIG: navigation bar, segmented control, context menu),
-Android below (Material 3: top app bar, navigation bar, tabs, extended
-FAB). All screens, both themes:
-[docs/screenshots/ios](docs/screenshots/ios), [docs/screenshots/android](docs/screenshots/android).
+Three to a row, so they fit a phone too. iOS on top (HIG: navigation bar,
+segmented control, context menu), Android in the middle (Material 3: top
+app bar, navigation bar, tabs, extended FAB), the dark theme below (iOS
+path monitor, Android comparison of two traces, iOS ping). All
+screens, both themes:
+[docs/screenshots/ios](docs/screenshots/ios), [docs/screenshots/android](docs/screenshots/android);
+tablets: [docs/screenshots/store](docs/screenshots/store).
 Screenshots are rendered from the real widgets with simulated network data:
 `cd app && flutter test screenshots --update-goldens` (Inter stands in for
 SF Pro, which cannot be redistributed).
@@ -111,6 +117,11 @@ namespaces, and checks DNS / ASN / WHOIS against the live internet.
 
 Release builds, signing and store preparation: [docs/release.md](docs/release.md).
 Privacy policy: [docs/privacy.md](docs/privacy.md).
+
+## Contributing
+
+Bug reports, ideas and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
+Security problems are reported privately: [SECURITY.md](SECURITY.md).
 
 ## License
 

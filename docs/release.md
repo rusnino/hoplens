@@ -196,3 +196,12 @@ API key in secrets, and certificates managed with `fastlane match`.
       device run proves nothing native is stripped.
 - [ ] Replace the rendered screenshots with real device captures.
 - [ ] Play feature graphic (1024×500).
+
+## Repository settings
+
+The About box (description, topics), the tabs the repository uses and its
+security features are kept in
+[`.github/scripts/repo-settings.sh`](../.github/scripts/repo-settings.sh).
+Agent sessions cannot change repository settings, so the owner runs it with
+his own `gh` login. The social preview, `docs/social-preview.png`
+(1280 × 640), is uploaded by hand: Settings › General › Social preview.
