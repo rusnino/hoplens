@@ -12,7 +12,7 @@ front ends and a Windows probe backend, not a new app. One repository
 
 ```
 core/      Rust core (as today) — stays usable inside a phone's sandbox
-cli/       hoplens: CLI now; later a TUI, `hoplens agent`, `hoplens mcp`
+cli/       hoplens: CLI and `hoplens mcp` (docs/mcp.md); later a TUI and `hoplens agent`
 app/       Flutter: iOS, Android — and macOS, Windows (HopLens desktop)
 console/   the monitoring console (after the spike below)
 ```
