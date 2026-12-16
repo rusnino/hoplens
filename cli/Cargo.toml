@@ -25,6 +25,8 @@ hoplens-scan = { path = "../core/scan" }
 hoplens-stats = { path = "../core/stats" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+# SIGPIPE back to its default (main.rs).
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 # preserve_order: `format` stays the first key of the trace report, which
 # adds fields to the monitor's own export.

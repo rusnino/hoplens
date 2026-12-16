@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use hoplens_lookup::{self as lookup, AsnInfo, DnsConfig};
 use serde::Serialize;
@@ -53,49 +53,59 @@ impl Asn {
 }
 
 /// Reverse name and origin AS of every address, all looked up in parallel.
-/// Failures leave the fields empty: they are context, not results.
-pub fn lookup_all(ips: &[IpAddr]) -> BTreeMap<IpAddr, HopInfo> {
-    let cfg = DnsConfig {
+/// Failures leave the fields empty: they are context, not results. So does
+/// whatever has not come back within `wait`: a slow or blocked DNS server
+/// (every query tries four servers in turn) must not hold the report back.
+/// Those lookups finish on their own.
+pub fn lookup_all(ips: &[IpAddr], wait: Duration) -> BTreeMap<IpAddr, HopInfo> {
+    let cfg = Arc::new(DnsConfig {
         timeout: Duration::from_millis(1200),
         ..DnsConfig::default()
-    };
-    std::thread::scope(|s| {
-        let jobs: Vec<_> = ips
-            .iter()
-            .map(|&ip| {
-                let cfg = &cfg;
-                let host = s.spawn(move || {
-                    // Private addresses have no public reverse DNS: ask the
-                    // system resolver (DHCP names, mDNS) instead.
-                    if lookup::is_public(ip) {
-                        lookup::ptr(ip, cfg).ok().flatten()
-                    } else {
-                        system_name_within(ip, Duration::from_millis(1500))
-                    }
-                });
-                let asn = s.spawn(move || lookup::asn_for_ip(ip, cfg).ok().flatten());
-                (ip, host, asn)
-            })
-            .collect();
-        jobs.into_iter()
-            .map(|(ip, host, asn)| {
-                let info = HopInfo {
-                    hostname: host.join().ok().flatten(),
-                    asn: asn.join().ok().flatten().map(Into::into),
-                };
-                (ip, info)
-            })
-            .collect()
-    })
+    });
+    let (tx, rx) = mpsc::channel();
+    for &ip in ips {
+        let (tx_host, cfg_host) = (tx.clone(), Arc::clone(&cfg));
+        std::thread::spawn(move || {
+            // Private addresses have no public reverse DNS: ask the system
+            // resolver (DHCP names, mDNS) instead.
+            let name = if lookup::is_public(ip) {
+                lookup::ptr(ip, &cfg_host).ok().flatten()
+            } else {
+                lookup::system_name(ip)
+            };
+            let _ = tx_host.send(Found::Host(ip, name));
+        });
+        let (tx_asn, cfg_asn) = (tx.clone(), Arc::clone(&cfg));
+        std::thread::spawn(move || {
+            let asn = lookup::asn_for_ip(ip, &cfg_asn).ok().flatten();
+            let _ = tx_asn.send(Found::Asn(ip, asn));
+        });
+    }
+    drop(tx);
+    gather(ips, &rx, wait)
 }
 
-/// [`lookup::system_name`] with a deadline; a slow lookup finishes on its own.
-fn system_name_within(ip: IpAddr, wait: Duration) -> Option<String> {
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(lookup::system_name(ip));
-    });
-    rx.recv_timeout(wait).ok().flatten()
+/// One lookup's result.
+enum Found {
+    Host(IpAddr, Option<String>),
+    Asn(IpAddr, Option<AsnInfo>),
+}
+
+/// The results that arrive within `wait` (or until every lookup is done);
+/// every address has an entry.
+fn gather(ips: &[IpAddr], rx: &mpsc::Receiver<Found>, wait: Duration) -> BTreeMap<IpAddr, HopInfo> {
+    let mut out: BTreeMap<IpAddr, HopInfo> =
+        ips.iter().map(|&ip| (ip, HopInfo::default())).collect();
+    let deadline = Instant::now() + wait;
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        match rx.recv_timeout(left) {
+            Ok(Found::Host(ip, name)) => out.entry(ip).or_default().hostname = name,
+            Ok(Found::Asn(ip, asn)) => out.entry(ip).or_default().asn = asn.map(Into::into),
+            // Out of time, or every lookup has answered.
+            Err(_) => break,
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -115,5 +125,34 @@ mod tests {
         assert_eq!(a.short(), "AS13335 CLOUDFLARENET");
         a.as_name = None;
         assert_eq!(a.short(), "AS13335");
+    }
+
+    #[test]
+    fn lookups_stop_waiting_at_the_deadline() {
+        let a: IpAddr = "192.0.2.1".parse().unwrap();
+        let b: IpAddr = "192.0.2.2".parse().unwrap();
+        let (tx, rx) = mpsc::channel();
+        tx.send(Found::Host(a, Some("router.example".into())))
+            .unwrap();
+        // `tx` stays open: `b`'s lookups never answer.
+        let started = Instant::now();
+        let got = gather(&[a, b], &rx, Duration::from_millis(100));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(got[&a].hostname.as_deref(), Some("router.example"));
+        assert!(got[&b].hostname.is_none() && got[&b].asn.is_none());
+        drop(tx);
+    }
+
+    #[test]
+    fn lookups_end_when_every_one_has_answered() {
+        let a: IpAddr = "10.0.0.1".parse().unwrap();
+        let (tx, rx) = mpsc::channel();
+        tx.send(Found::Host(a, None)).unwrap();
+        tx.send(Found::Asn(a, None)).unwrap();
+        drop(tx);
+        let started = Instant::now();
+        let got = gather(&[a], &rx, Duration::from_secs(30));
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert_eq!(got.len(), 1);
     }
 }

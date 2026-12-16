@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use socket2::{Domain, Protocol, Socket, Type};
 
 use crate::{
-    build_echo_request, build_echo_request_v6, strip_ipv4_header, strip_ipv6_header,
+    build_echo_request, build_echo_request_v6, echo_id, strip_ipv4_header, strip_ipv6_header,
     ICMP6_ECHO_REPLY, ICMP_ECHO_REPLY,
 };
 
@@ -147,9 +147,9 @@ fn run(
             let k = round * n + i;
             let seq = base.wrapping_add(k as u16);
             let packet = if v6 {
-                build_echo_request_v6(0, seq)
+                build_echo_request_v6(echo_id(), seq)
             } else {
-                build_echo_request(0, seq)
+                build_echo_request(echo_id(), seq)
             };
             // One address that cannot be sent to (no route) is just silent.
             match send(sock, &packet, SocketAddr::new(targets[i], 0)) {

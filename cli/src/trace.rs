@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::io::IsTerminal;
 use std::net::IpAddr;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use clap::Args;
 use hoplens_monitor::{HopTrack, Monitor, MonitorOptions, PathEvent};
@@ -49,19 +49,20 @@ pub fn run(args: &TraceArgs, json: bool) -> anyhow::Result<ExitCode> {
             history: args.rounds.into(),
         },
     );
+    // Progress on stderr while the report is being made, on a terminal only.
     let progress = !json && std::io::stderr().is_terminal();
+    let status = |text: String| {
+        if progress {
+            eprint!("\r\x1b[2K{}: {text}", args.target.label(ip));
+        }
+    };
     for round in 1..=args.rounds {
         let started = Instant::now();
+        status(format!("round {round}/{}", args.rounds));
         monitor.round().map_err(|e| probe_error(ip, e))?;
-        if progress {
-            eprint!("\r{}: round {round}/{}", args.target.label(ip), args.rounds);
-        }
         if round < args.rounds {
             std::thread::sleep(interval.saturating_sub(started.elapsed()));
         }
-    }
-    if progress {
-        eprint!("\r\x1b[2K");
     }
 
     let addresses: Vec<IpAddr> = {
@@ -74,11 +75,19 @@ pub fn run(args: &TraceArgs, json: bool) -> anyhow::Result<ExitCode> {
         all.dedup();
         all
     };
-    let info = if args.no_lookup {
+    let info = if args.no_lookup || addresses.is_empty() {
         BTreeMap::new()
     } else {
-        hops::lookup_all(&addresses)
+        let n = addresses.len();
+        status(format!(
+            "names and AS of {n} router{}",
+            if n == 1 { "" } else { "s" }
+        ));
+        hops::lookup_all(&addresses, LOOKUP_WAIT)
     };
+    if progress {
+        eprint!("\r\x1b[2K");
+    }
 
     if json {
         // The app's session export (format hoplens-monitor/1, docs/monitor.md)
@@ -94,7 +103,20 @@ pub fn run(args: &TraceArgs, json: bool) -> anyhow::Result<ExitCode> {
     } else {
         print_report(&args.target, &monitor, &info);
     }
-    Ok(ExitCode::SUCCESS)
+    Ok(exit_code(&monitor))
+}
+
+/// How long the report waits for the routers' names and AS; what is not
+/// back by then stays empty (`-n` skips the lookups).
+const LOOKUP_WAIT: Duration = Duration::from_secs(4);
+
+/// 0 once the target answered in some round, 1 if it never did (like ping).
+fn exit_code(m: &Monitor) -> ExitCode {
+    if m.target_ttl().is_some() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 fn print_report(target: &TargetArgs, m: &Monitor, info: &BTreeMap<IpAddr, HopInfo>) {
@@ -102,10 +124,11 @@ fn print_report(target: &TargetArgs, m: &Monitor, info: &BTreeMap<IpAddr, HopInf
         Some(ttl) => format!("target at hop {ttl}"),
         None => "target not reached".into(),
     };
+    let rounds = m.rounds();
     println!(
-        "hoplens trace to {}: {} rounds, Paris flow {}, {reached}",
+        "hoplens trace to {}: {rounds} round{}, Paris flow {}, {reached}",
         target.label(m.target()),
-        m.rounds(),
+        if rounds == 1 { "" } else { "s" },
         m.flow()
     );
     let rows: Vec<Row> = m.hops().iter().map(|h| Row::of(h, info)).collect();
@@ -190,7 +213,7 @@ impl Row {
 mod tests {
     use super::*;
     use crate::hops::Asn;
-    use std::time::Duration;
+    use hoplens_probe::Outcome;
 
     #[test]
     fn rows_name_routers_and_silent_hops() {
@@ -225,5 +248,34 @@ mod tests {
         let row = Row::of(&answered, &info);
         assert_eq!(row.host, "r1.example (192.0.2.1)");
         assert_eq!(row.asn, "AS64496 EXAMPLE-NET");
+    }
+
+    #[test]
+    fn exit_status_says_whether_the_target_answered() {
+        let target: IpAddr = "192.0.2.9".parse().unwrap();
+        let options = MonitorOptions {
+            max_hops: 4,
+            timeout: Duration::from_millis(10),
+            history: 4,
+        };
+        let mut silent = Monitor::new(target, options.clone());
+        silent.round_with(|_, _| Ok(Outcome::Timeout)).unwrap();
+        assert_eq!(exit_code(&silent), ExitCode::from(1));
+
+        let mut answered = Monitor::new(target, options);
+        let rtt = Duration::from_millis(5);
+        answered
+            .round_with(|ttl, _| {
+                Ok(if ttl < 3 {
+                    Outcome::TimeExceeded {
+                        from: "198.51.100.1".parse().unwrap(),
+                        rtt,
+                    }
+                } else {
+                    Outcome::EchoReply { from: target, rtt }
+                })
+            })
+            .unwrap();
+        assert_eq!(exit_code(&answered), ExitCode::SUCCESS);
     }
 }

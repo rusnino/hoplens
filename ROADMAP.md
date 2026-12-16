@@ -63,6 +63,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.52 ✅ | `hoplens` command-line tool for macOS and Linux on the same core: ping, traceroute report (one Paris flow, mtr-style, names and AS per hop), path MTU with black holes, DNS, WHOIS, ASN, public IP, interfaces, port scan — text or JSON; release archives for 4 targets and `brew install rusnino/tap/hoplens` — [docs/cli.md](docs/cli.md) |
 | v0.53 ✅ | A target in a large window: a hop's details and actions beside the hops (trace, monitor, MTU); Android's rail beside every page; iPad action sheets as popovers beside what was tapped — [docs/ux/tablet-review.md](docs/ux/tablet-review.md) |
 | v0.54 ✅ | Measurements in sight on a tablet: **Measuring** in the iPad sidebar and Android's expanded rail (1200 dp and up), a tap brings a measurement to the front; Overview as a two-column dashboard with a live card per measurement (chart of the last 60 values, Stop, Clear) — [docs/running.md](docs/running.md) |
+| v0.54.1 ✅ | Ping, Path MTU and the LAN scan over IPv4 from an iPhone, iPad or Mac behind NATs that drop ICMP identifier 0; `hoplens trace` shows its progress, waits at most 4 s for the routers' names and exits with 1 when the target never answered — [docs/probing.md](docs/probing.md), [docs/cli.md](docs/cli.md) |
 
 ## Backlog
 
@@ -175,6 +176,9 @@ Play review if left undone. UX items come from the
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), ping until Ctrl-C
       with its summary, UDP and all-paths traces, LAN scan and bandwidth
       commands; `.deb` and AUR packages — [docs/cli.md](docs/cli.md)
+- [ ] CLI: a static Linux build (musl) besides the glibc one, which needs
+      glibc 2.34 or newer and so does not start on Debian 11 or Ubuntu 20.04
+      — [docs/cli.md](docs/cli.md)
 - [ ] `hoplens mcp` (the diagnostics as tools for AI agents) and
       `hoplens agent` (a remote vantage point for reverse traces) —
       [docs/cli.md](docs/cli.md)
