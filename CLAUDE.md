@@ -1,8 +1,8 @@
 # HopLens — notes for coding agents
 
 Mobile network diagnostics app: Flutter UI (`app/`) + Rust networking core
-(`core/`), plus the `hoplens` command-line tool (`cli/`, macOS / Linux) on the
-same core — `docs/cli.md`; desktop plans in `docs/desktop.md`.
+(`core/`), plus the `hoplens` command-line tool (`cli/`, macOS / Linux /
+Windows) on the same core — `docs/cli.md`; desktop plans in `docs/desktop.md`.
 
 ## Commands
 

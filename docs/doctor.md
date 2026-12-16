@@ -32,7 +32,7 @@ gateway, DNS fails too, and the verdict names the internet.
 | Interfaces | connected interfaces and their addresses (IPv6 link-local left out, one /64's addresses counted); VPN tunnels (utun, wg, tun, ppp… with an address) | nothing is connected; only a self-assigned 169.254.x.x (DHCP did not answer); no address |
 | Gateway | the router that answers a TTL 1 probe toward 1.1.1.1, then 3 pings to it | there is no route at all. A silent first router is a warning; loss or a slow LAN too |
 | Internet | TCP 443 to 1.1.1.1 and 8.8.8.8 (IPv6 ones on an IPv6-only network), 2 pings | no TCP 443 anywhere. Ping answering, or public DNS answering, then means a firewall or a required proxy; nothing answering, a dead line |
-| DNS | `example.com` through the system resolver (its servers from `/etc/resolv.conf`) and from 1.1.1.1 and 8.8.8.8 directly | the system resolver fails: "the network's DNS fails" when public DNS answers, "DNS is blocked" when nothing does. Slow (> 1.5 s) is a warning; blocked public DNS a note (normal on company networks) |
+| DNS | `example.com` through the system resolver (its servers from `/etc/resolv.conf`; on Windows those of the connected adapters) and from 1.1.1.1 and 8.8.8.8 directly | the system resolver fails: "the network's DNS fails" when public DNS answers, "DNS is blocked" when nothing does. Slow (> 1.5 s) is a warning; blocked public DNS a note (normal on company networks) |
 | Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Its `Date` header gives the clock skew | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail) |
 | IPv6 | with a global IPv6 address: TCP 443 to Cloudflare's and Google's IPv6 | never; IPv6 set up but not working is a warning (apps stall before falling back to IPv4). No IPv6 is a note |
 | Path MTU | the path MTU toward 1.1.1.1 ([probing.md](probing.md)) | never; a black hole is a warning, a smaller MTU a note |
@@ -65,10 +65,11 @@ no one and help the reader. `--json` gives the same as `hoplens-doctor/1`
 The command lists the proxies that programs on this machine use: the
 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` environment variables and, on
 macOS, the system's (`scutil --proxy`: HTTP, HTTPS, SOCKS, a PAC file,
-WPAD). The checks themselves connect directly: when the internet layer
+WPAD); on Windows the one in Internet Settings (`ProxyServer` when enabled,
+`AutoConfigURL`). The checks themselves connect directly: when the internet layer
 fails with a proxy set, the network probably allows only the proxy.
 
-With a target, a line for it in `/etc/hosts` is shown under the host check
+With a target, a line for it in the hosts file is shown under the host check
 (`hoplens hosts` explains the whole file).
 
 ## Not yet

@@ -1,5 +1,6 @@
 //! The system's DNS servers as `/etc/resolv.conf` lists them (macOS writes
-//! the current ones there too). Phones have no such file: the list is empty.
+//! the current ones there too); on Windows the adapters' servers. Phones
+//! have no such file: the list is empty.
 
 use std::net::IpAddr;
 
@@ -15,7 +16,14 @@ pub fn nameservers(text: &str) -> Vec<IpAddr> {
         .collect()
 }
 
+/// The servers of the connected adapters (Windows has no resolv.conf).
+#[cfg(windows)]
+pub fn system_nameservers() -> Vec<IpAddr> {
+    hoplens_netinfo::dns_servers().unwrap_or_default()
+}
+
 /// The servers of this machine, if it has `/etc/resolv.conf`.
+#[cfg(not(windows))]
 pub fn system_nameservers() -> Vec<IpAddr> {
     std::fs::read_to_string("/etc/resolv.conf")
         .map(|t| nameservers(&t))

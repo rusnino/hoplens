@@ -161,7 +161,7 @@ pub(crate) async fn scan_all_with(
 
 async fn probe(addr: SocketAddr, opts: &ScanOptions) -> PortState {
     let started = Instant::now();
-    match timeout(opts.timeout, TcpStream::connect(addr)).await {
+    match timeout(opts.timeout, connect(addr)).await {
         None => PortState::Filtered,
         Some(Ok(mut stream)) => {
             let rtt = started.elapsed();
@@ -173,6 +173,53 @@ async fn probe(addr: SocketAddr, opts: &ScanOptions) -> PortState {
         }
         Some(Err(e)) => classify(&e, started.elapsed()),
     }
+}
+
+#[cfg(not(windows))]
+async fn connect(addr: SocketAddr) -> io::Result<TcpStream> {
+    TcpStream::connect(addr).await
+}
+
+/// Windows answers a reset to its SYN by sending the SYN again, twice, so a
+/// closed port takes about two seconds to refuse — longer than the scan
+/// waits, and it would show as filtered. Without SYN retransmissions the
+/// reset ends the attempt at once (Windows 10 1709 and later; libuv does the
+/// same for loopback). Within the scan's timeout a lost SYN would not have
+/// been sent again anyway.
+#[cfg(windows)]
+async fn connect(addr: SocketAddr) -> io::Result<TcpStream> {
+    use std::os::windows::io::AsRawSocket;
+    use windows_sys::Win32::Networking::WinSock::{
+        WSAIoctl, SIO_TCP_INITIAL_RTO, TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS,
+        TCP_INITIAL_RTO_PARAMETERS,
+    };
+    let socket = if addr.is_ipv4() {
+        tokio::net::TcpSocket::new_v4()?
+    } else {
+        tokio::net::TcpSocket::new_v6()?
+    };
+    let params = TCP_INITIAL_RTO_PARAMETERS {
+        Rtt: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS,
+        MaxSynRetransmissions: TCP_INITIAL_RTO_NO_SYN_RETRANSMISSIONS as u8,
+    };
+    let mut returned = 0u32;
+    // SAFETY: a valid socket; the input buffer is `params` with its size, no
+    // output, no overlapped I/O. Failure (older Windows) only keeps the
+    // retries.
+    unsafe {
+        WSAIoctl(
+            socket.as_raw_socket() as usize,
+            SIO_TCP_INITIAL_RTO,
+            std::ptr::from_ref(&params).cast(),
+            std::mem::size_of_val(&params) as u32,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+            None,
+        );
+    }
+    socket.connect(addr).await
 }
 
 async fn timeout<T>(d: Duration, f: impl Future<Output = T>) -> Option<T> {

@@ -75,6 +75,7 @@ fn main() -> ExitCode {
     // closed pipe. Restore the default, like other command-line tools: the
     // process ends quietly when the reader goes away.
     // SAFETY: called first in main, before any thread exists.
+    #[cfg(unix)]
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }

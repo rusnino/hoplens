@@ -5,7 +5,9 @@
 //! Apple platforms, in multicast DNS. `getnameinfo` asks exactly those, the
 //! way the platform itself would.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
+#[cfg(any(unix, windows))]
+use std::net::SocketAddr;
 
 /// The system resolver's name for `ip`, without a trailing dot. Blocking:
 /// run it on a worker thread with a timeout of your own.
@@ -35,7 +37,41 @@ pub fn system_name(ip: IpAddr) -> Option<String> {
         let name = name.to_str().ok()?.trim_end_matches('.');
         (!name.is_empty() && name.parse::<IpAddr>().is_err()).then(|| name.to_owned())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Networking::WinSock::{
+            GetNameInfoW, WSAStartup, NI_NAMEREQD, WSADATA,
+        };
+        static WINSOCK: std::sync::Once = std::sync::Once::new();
+        // SAFETY: WSAStartup fills `data`; Winsock stays loaded for the
+        // process (std's own sockets do the same).
+        WINSOCK.call_once(|| unsafe {
+            let mut data: WSADATA = std::mem::zeroed();
+            WSAStartup(0x0202, &mut data);
+        });
+        let addr = socket2::SockAddr::from(SocketAddr::new(ip, 0));
+        let mut host = [0u16; 1025];
+        // SAFETY: as getnameinfo above, with a UTF-16 buffer.
+        let rc = unsafe {
+            GetNameInfoW(
+                addr.as_ptr().cast(),
+                addr.len(),
+                host.as_mut_ptr(),
+                host.len() as u32,
+                std::ptr::null_mut(),
+                0,
+                NI_NAMEREQD as i32,
+            )
+        };
+        if rc != 0 {
+            return None;
+        }
+        let end = host.iter().position(|&c| c == 0).unwrap_or(host.len());
+        let name = String::from_utf16(&host[..end]).ok()?;
+        let name = name.trim_end_matches('.');
+        (!name.is_empty() && name.parse::<IpAddr>().is_err()).then(|| name.to_owned())
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         let _ = ip;
         None

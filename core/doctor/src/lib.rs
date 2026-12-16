@@ -280,7 +280,9 @@ fn has_global_v6(facts: &Facts) -> bool {
 }
 
 /// Interface names that VPN clients use; with an address other than
-/// link-local (macOS keeps idle utun interfaces with only fe80::).
+/// link-local (macOS keeps idle utun interfaces with only fe80::). Windows
+/// adapters carry names people can change ("Ethernet 2"), so only the
+/// clients that name their own adapter are recognised there.
 fn is_vpn(iface: &Interface) -> bool {
     const PREFIXES: &[&str] = &[
         "tun",
@@ -296,8 +298,10 @@ fn is_vpn(iface: &Interface) -> bool {
         "cscotun",
         "vpn",
     ];
+    /// Windows adapter names: "OpenVPN Wintun", "WireGuard Tunnel", "ZeroTier One [...]".
+    const ANYWHERE: &[&str] = &["vpn", "wireguard", "wintun", "zerotier"];
     let name = iface.name.to_ascii_lowercase();
-    PREFIXES.iter().any(|p| name.starts_with(p))
+    (PREFIXES.iter().any(|p| name.starts_with(p)) || ANYWHERE.iter().any(|w| name.contains(w)))
         && iface
             .addrs
             .iter()
@@ -1116,6 +1120,9 @@ mod tests {
         assert!(is_vpn(&iface("utun4", "10.8.0.2")));
         assert!(is_vpn(&iface("wg0", "10.0.0.2")));
         assert!(!is_vpn(&iface("en0", "192.168.1.5")));
+        assert!(is_vpn(&iface("OpenVPN Wintun", "10.8.0.6")));
+        assert!(is_vpn(&iface("Tailscale", "100.101.102.103")));
+        assert!(!is_vpn(&iface("Ethernet 2", "192.168.1.5")));
     }
 
     #[test]

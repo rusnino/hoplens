@@ -8,12 +8,35 @@ use std::time::{Duration, Instant};
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
+#[cfg(unix)]
 extern "C" fn on_sigint(_: libc::c_int) {
     // Only an atomic store: async-signal-safe.
     INTERRUPTED.store(true, Ordering::SeqCst);
 }
 
+/// Windows runs this on a thread of its own: TRUE handles the first Ctrl-C
+/// (or Ctrl-Break); FALSE on the second lets the default handler end the
+/// process.
+#[cfg(windows)]
+unsafe extern "system" fn on_ctrl(kind: u32) -> windows_sys::core::BOOL {
+    use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT};
+    if kind != CTRL_C_EVENT && kind != CTRL_BREAK_EVENT {
+        return 0;
+    }
+    i32::from(!INTERRUPTED.swap(true, Ordering::SeqCst))
+}
+
 /// Catch the next Ctrl-C instead of dying from it.
+#[cfg(windows)]
+pub fn catch() {
+    // SAFETY: registers a handler that only touches an atomic.
+    unsafe {
+        windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(on_ctrl), 1);
+    }
+}
+
+/// Catch the next Ctrl-C instead of dying from it.
+#[cfg(unix)]
 pub fn catch() {
     // SAFETY: a plain sigaction whose handler only stores an atomic. Without
     // SA_RESTART a receive that is waiting for a reply returns at once, so
@@ -68,6 +91,13 @@ pub fn unless_interrupted<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'sta
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_finished_job_is_taken() {
+        // Whatever the flag says: a result already there wins.
+        assert_eq!(unless_interrupted(|| 7), Some(7));
+    }
+
+    #[cfg(unix)]
     #[test]
     fn sleep_ends_early_once_interrupted() {
         // The only test that touches the flag (tests share the process).

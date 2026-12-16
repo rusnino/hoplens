@@ -25,12 +25,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs the live ping test the way iOS sockets behave (Darwin).
-        os: [ubuntu-latest, macos-latest]
+        # macOS runs the live ping test the way iOS sockets behave (Darwin);
+        # Windows runs it through the IP Helper API (the CLI's Windows build).
+        os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: core
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
@@ -43,7 +45,9 @@ jobs:
       - name: Allow unprivileged ping sockets (Linux)
         if: runner.os == 'Linux'
         run: sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
+      # No iperf3 package on the Windows runner: its tests are skipped there.
       - name: iperf3, the peer for the iperf3 client tests
+        if: runner.os != 'Windows'
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get update -q
@@ -56,7 +60,7 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test -- --nocapture
         env:
-          HOPLENS_IPERF3: "1"
+          HOPLENS_IPERF3: ${{ runner.os != 'Windows' && '1' || '' }}
 
   bridge:
     name: Bridge crate + generated bindings up to date

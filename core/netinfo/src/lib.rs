@@ -1,4 +1,5 @@
-//! Local network interfaces (via `getifaddrs`) and address classification.
+//! Local network interfaces (via `getifaddrs`; on Windows
+//! `GetAdaptersAddresses`) and address classification.
 //!
 //! `getifaddrs` is available to sandboxed apps on iOS and on Android API 24+
 //! (our minSdk), unlike `/proc/net/*` or routing sockets. Hardware (MAC)
@@ -217,12 +218,168 @@ mod imp {
     }
 }
 
-#[cfg(not(unix))]
+/// Windows: `GetAdaptersAddresses` (IP Helper API).
+#[cfg(windows)]
+mod imp {
+    use std::io;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST,
+        IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH,
+    };
+    use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+    use windows_sys::Win32::Networking::WinSock::{
+        AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6, SOCKET_ADDRESS,
+    };
+
+    use super::{IfAddr, Interface};
+
+    /// The adapters list, in a buffer of u64 cells (aligned for the structs).
+    fn adapters() -> io::Result<Vec<u64>> {
+        let mut size: u32 = 16 * 1024;
+        for _ in 0..4 {
+            let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+            // SAFETY: the buffer is `size` bytes; the call writes within it
+            // or reports the size it needs.
+            let rc = unsafe {
+                GetAdaptersAddresses(
+                    u32::from(AF_UNSPEC),
+                    GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST,
+                    std::ptr::null(),
+                    buf.as_mut_ptr().cast(),
+                    &mut size,
+                )
+            };
+            match rc {
+                ERROR_SUCCESS => return Ok(buf),
+                ERROR_BUFFER_OVERFLOW => continue,
+                other => return Err(io::Error::from_raw_os_error(other as i32)),
+            }
+        }
+        Err(io::Error::other(
+            "GetAdaptersAddresses: the list keeps growing",
+        ))
+    }
+
+    /// The address in a SOCKET_ADDRESS.
+    ///
+    /// # Safety
+    /// `a` comes from GetAdaptersAddresses, whose buffer is still alive.
+    unsafe fn ip(a: &SOCKET_ADDRESS) -> Option<IpAddr> {
+        let sa: *const SOCKADDR = a.lpSockaddr;
+        if sa.is_null() {
+            return None;
+        }
+        // SAFETY: per the function's contract; the family says which
+        // sockaddr it is.
+        unsafe {
+            match (*sa).sa_family {
+                AF_INET => {
+                    let v4 = &*(sa as *const SOCKADDR_IN);
+                    Some(IpAddr::V4(Ipv4Addr::from(
+                        v4.sin_addr.S_un.S_addr.to_ne_bytes(),
+                    )))
+                }
+                AF_INET6 => {
+                    let v6 = &*(sa as *const SOCKADDR_IN6);
+                    Some(IpAddr::V6(Ipv6Addr::from(v6.sin6_addr.u.Byte)))
+                }
+                _ => None,
+            }
+        }
+    }
+
+    fn wide(p: *const u16) -> String {
+        if p.is_null() {
+            return String::new();
+        }
+        // SAFETY: a NUL-terminated UTF-16 string from the adapters list.
+        unsafe {
+            let len = (0..).take_while(|&i| *p.add(i) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+        }
+    }
+
+    /// Walks the adapters with `f`.
+    fn each(mut f: impl FnMut(&IP_ADAPTER_ADDRESSES_LH)) -> io::Result<()> {
+        let buf = adapters()?;
+        let mut cur = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
+        while !cur.is_null() {
+            // SAFETY: a list node inside `buf`, which lives until we return.
+            let a = unsafe { &*cur };
+            f(a);
+            cur = a.Next;
+        }
+        Ok(())
+    }
+
+    pub fn raw() -> io::Result<Vec<Interface>> {
+        let mut out = Vec::new();
+        each(|a| {
+            let up = a.OperStatus == IfOperStatusUp;
+            let mut addrs = Vec::new();
+            let mut u = a.FirstUnicastAddress;
+            while !u.is_null() {
+                // SAFETY: a node of the unicast list in the same buffer.
+                let ua = unsafe { &*u };
+                // SAFETY: as above.
+                if let Some(ip) = unsafe { ip(&ua.Address) } {
+                    addrs.push(IfAddr {
+                        ip,
+                        prefix_len: ua.OnLinkPrefixLength,
+                    });
+                }
+                u = ua.Next;
+            }
+            out.push(Interface {
+                name: wide(a.FriendlyName),
+                up,
+                running: up,
+                loopback: a.IfType == IF_TYPE_SOFTWARE_LOOPBACK,
+                addrs,
+            });
+        })?;
+        Ok(out)
+    }
+
+    pub fn dns_servers() -> io::Result<Vec<IpAddr>> {
+        let mut out: Vec<IpAddr> = Vec::new();
+        each(|a| {
+            if a.OperStatus != IfOperStatusUp {
+                return;
+            }
+            let mut d = a.FirstDnsServerAddress;
+            while !d.is_null() {
+                // SAFETY: a node of the DNS server list in the same buffer.
+                let da = unsafe { &*d };
+                // SAFETY: as above.
+                if let Some(ip) = unsafe { ip(&da.Address) } {
+                    if !out.contains(&ip) {
+                        out.push(ip);
+                    }
+                }
+                d = da.Next;
+            }
+        })?;
+        Ok(out)
+    }
+}
+
+/// The DNS servers of the connected adapters (Windows; elsewhere the system
+/// resolver's are in `/etc/resolv.conf`).
+#[cfg(windows)]
+pub fn dns_servers() -> io::Result<Vec<IpAddr>> {
+    imp::dns_servers()
+}
+
+#[cfg(not(any(unix, windows)))]
 mod imp {
     pub fn raw() -> std::io::Result<Vec<super::Interface>> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
-            "interface listing is implemented for Unix-like systems only",
+            "interface listing is implemented for Unix-like systems and Windows only",
         ))
     }
 }
@@ -258,14 +415,14 @@ mod tests {
         assert_eq!(s("ff02::1"), Scope::Special);
     }
 
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     #[test]
     fn lists_loopback_last_with_its_address() {
         let list = interfaces().unwrap();
         let lo = list
             .iter()
             .find(|i| i.loopback)
-            .expect("every Unix host has a loopback interface");
+            .expect("every Unix and Windows host has a loopback interface");
         assert!(lo
             .addrs
             .iter()

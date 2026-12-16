@@ -29,6 +29,37 @@ with another identifier got replies (IPv6 and the local network, without
 NAT, were fine). Linux never puts 0 on the wire (the kernel picks the
 identifier), so the CI tests could not show it.
 
+## Windows
+
+Windows (the CLI; HopLens desktop later) has no ICMP datagram sockets, and
+raw sockets need an administrator. Without one, the IP Helper API sends
+Echo Requests for the program: `IcmpSendEcho2` (IPv4) and `Icmp6SendEcho2`
+(IPv6) in `core/probe/src/windows.rs`, with the TTL / hop limit and the
+Don't Fragment flag in `IP_OPTION_INFORMATION`. The call returns the
+answer's status, its source and the round trip, not the packet:
+
+| Status | `Outcome` |
+|---|---|
+| `IP_SUCCESS` | Echo Reply |
+| `IP_TTL_EXPIRED_TRANSIT`, `IP_TTL_EXPIRED_REASSEM`, `IP_HOP_LIMIT_EXCEEDED` | Time Exceeded |
+| `IP_DEST_NET_UNREACHABLE` … `IP_DEST_PORT_UNREACHABLE`, `IP_PACKET_TOO_BIG`, `IP_DEST_PROHIBITED` | Unreachable with the ICMP (v4) or ICMPv6 code |
+| `IP_REQ_TIMED_OUT` (also as the call's error) | Timeout |
+
+Windows picks the identifier and the sequence number itself, so `ping` and
+the doctor's gateway (TTL 1) and internet checks work as on the other
+systems. What needs a flow of our own does not: Paris traceroute keeps the
+checksum constant through the identifier and sequence number, which
+`IcmpSendEcho2` does not let us choose, and path MTU reads the MTU from the
+quoted error, which the API does not return. Until those move to the API
+(a plain ICMP traceroute, path MTU by size alone — backlog), `open_socket`
+returns `Unsupported` on Windows with a message saying so.
+
+The TCP connect scan on Windows turns off SYN retransmissions per socket
+(`SIO_TCP_INITIAL_RTO`, Windows 10 1709+): otherwise Windows answers a
+reset by sending its SYN again, twice, and a closed port takes about two
+seconds to refuse — longer than the scan waits, so it would show as
+filtered.
+
 ## Choosing the address (IPv4, IPv6, NAT64)
 
 `hoplens_probe::resolve_with(host, family)` turns what the user typed into

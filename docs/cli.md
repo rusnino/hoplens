@@ -33,6 +33,7 @@ Or download `hoplens-<version>-<target>.tar.gz` from the releases (with a
 | Linux, ARM64, any distribution (static, musl) | `aarch64-unknown-linux-musl` |
 | Linux, x86-64 (glibc 2.35+: Ubuntu 22.04, Debian 12 and newer) | `x86_64-unknown-linux-gnu` |
 | Linux, ARM64 (glibc 2.35+) | `aarch64-unknown-linux-gnu` |
+| Windows 10 / 11, x86-64 (ARM64 runs it emulated) — a `.zip` with `hoplens.exe` | `x86_64-pc-windows-msvc` |
 
 The static builds use musl's resolver for host names: `/etc/hosts` and the
 servers in `/etc/resolv.conf`, without the system's NSS modules (mDNS
@@ -41,8 +42,27 @@ build.
 
 The macOS binaries are not signed: installed with Homebrew they run as they
 are; downloaded with a browser, clear the quarantine first
-(`xattr -d com.apple.quarantine hoplens`). Windows comes later — its ICMP
-works differently ([ROADMAP.md](../ROADMAP.md), backlog).
+(`xattr -d com.apple.quarantine hoplens`).
+
+On Windows, with [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add rusnino https://github.com/rusnino/scoop-bucket
+scoop install hoplens
+```
+
+or unpack the `.zip` and put the folder on your `PATH`. The `.exe` is not
+signed, so SmartScreen may warn the first time it runs from a downloaded
+zip (*More info › Run anyway*); Scoop does not trigger it.
+
+Windows has no ICMP datagram sockets: `ping` (and the doctor's gateway and
+internet checks) go through the IP Helper API (`IcmpSendEcho2`), which needs
+no administrator rights. In this version `trace`, `mtu` and the doctor's
+path MTU say they are not available there yet; DNS, WHOIS, ASN, `myip`,
+`netinfo` (adapters by their names in *Network Connections*), `ports`,
+`hosts` (`C:\Windows\System32\drivers\etc\hosts`), `doctor` (DNS servers
+of the adapters, the system proxy from Internet Settings) and `mcp` work —
+[probing.md](probing.md#windows).
 
 From source: `cd core && cargo install --path ../cli` (the CLI is a member
 of the Rust workspace in `core/`).
@@ -158,17 +178,19 @@ of anything a phone's sandbox forbids.
 ## Scope
 
 In: the commands above, text and JSON; Homebrew, `.deb` and archives for
-macOS and Linux. Not yet (beyond [doctor.md](doctor.md)'s own list) (backlog in [ROADMAP.md](../ROADMAP.md)): a live
+macOS and Linux, Scoop and a zip for Windows. Not yet (beyond [doctor.md](doctor.md)'s own list) (backlog in [ROADMAP.md](../ROADMAP.md)): a live
 TUI (`ratatui`), traceroute over UDP and all-paths (multipath) traces, LAN
-scan, bandwidth tests, Windows, AUR / Scoop packages, a man page and
-`hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
+scan, bandwidth tests, traceroute and path MTU on Windows, winget and AUR
+packages, a man page and `hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
 
 ## Releases
 
 The CLI has the version of the whole project (`[workspace.package]` in
 `core/Cargo.toml`) and is released with every `vX.Y.Z`: `tag-release`
-starts the `cli-release` workflow, which builds the six targets and the two
+starts the `cli-release` workflow, which builds the seven targets and the two
 `.deb` packages, attaches them to the GitHub Release and writes
 `Formula/hoplens.rb` in
-[rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) — see
+[rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) and
+`bucket/hoplens.json` in
+[rusnino/scoop-bucket](https://github.com/rusnino/scoop-bucket) — see
 [release.md](release.md).

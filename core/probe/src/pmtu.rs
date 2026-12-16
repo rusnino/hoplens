@@ -656,6 +656,7 @@ fn set_dont_fragment(sock: &UdpSocket, v6: bool) -> io::Result<bool> {
         (libc::IPPROTO_IP, libc::IP_DONTFRAG, 1)
     };
     #[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+    #[allow(clippy::needless_return)]
     {
         let _ = (sock, v6);
         return Err(io::Error::new(
