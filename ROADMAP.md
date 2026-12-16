@@ -61,6 +61,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.50 ✅ | List–detail in large windows: History and Tools show their list beside the opened run or tool; the open page moves between the pane and a pushed page when the window changes, still measuring. Resizing and multitasking (iPad windows, Stage Manager, split screen, desktop windows): every layout follows the window, tested frame by frame — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.51 ✅ | Keyboard and pointer: ⌘R / Ctrl+R runs the page's main action, Esc stops it, a secondary click opens a hop's actions or a saved target's menu — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.52 ✅ | `hoplens` command-line tool for macOS and Linux on the same core: ping, traceroute report (one Paris flow, mtr-style, names and AS per hop), path MTU with black holes, DNS, WHOIS, ASN, public IP, interfaces, port scan — text or JSON; release archives for 4 targets and `brew install rusnino/tap/hoplens` — [docs/cli.md](docs/cli.md) |
+| v0.53 ✅ | A target in a large window: a hop's details and actions beside the hops (trace, monitor, MTU); Android's rail beside every page; iPad action sheets as popovers beside what was tapped — [docs/ux/tablet-review.md](docs/ux/tablet-review.md) |
 
 ## Backlog
 
@@ -112,9 +113,17 @@ Play review if left undone. UX items come from the
 **Screen sizes: small and large phones, foldables, tablets** —
 [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 
-- [ ] A target in a large window: the hops beside the selected hop (or the
-      graph and the charts) instead of one column. Android: pages opened
-      from Overview beside the rail, not over it
+- [ ] Measurements in sight on a tablet: a "Measuring" section with live
+      rows in the iPad sidebar and an expanded rail on Android (840+), and
+      Overview as a two-column dashboard with live cards of what is
+      running; later a workspace of pinned live tiles —
+      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §4
+- [ ] iPad between 600 and 840 pt (11" and mini upright): the iPadOS 18
+      tab bar at the top instead of the bottom —
+      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1
+- [ ] iPad pointer: hover effects on buttons and rows, and the shortcuts
+      listed when ⌘ is held (UIKeyCommand discoverability) —
+      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1
 - [ ] ⛔ Tablet screenshots into the stores: the 13" iPad set to App Store
       Connect, the 10" set to Play (both rendered in
       `docs/screenshots/store/`), and Play's large-screen app quality

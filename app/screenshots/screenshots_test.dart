@@ -435,9 +435,14 @@ void main() {
   // beside what was opened from them. Light only.
   final tablet = <String, Future<void> Function(WidgetTester)>{
     'overview': (_) async {},
+    // A router chosen in the graph: who runs it, beside the paths.
     'trace-all-paths': (tester) async {
       await openTarget(tester);
       await tester.tap(find.text('All paths'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.bySemanticsLabel(RegExp(r'198\.51\.100\.17')).first,
+      );
       await tester.pumpAndSettle();
     },
     'tools-traceroute': (tester) async {

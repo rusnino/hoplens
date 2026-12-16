@@ -2,15 +2,15 @@
 // phones in landscape, foldables and tablets — docs/ux/screen-sizes.md.
 // A screen that overflows fails the test (Flutter reports it as an error);
 // one whose controls slide out of reach fails where the tour taps them.
+import 'package:flutter/foundation.dart' show TargetPlatform;
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show
         CupertinoNavigationBarBackButton,
         CupertinoSliverNavigationBar,
         CupertinoTabBar;
 import 'package:flutter/widgets.dart'
-    show EdgeInsets, Scrollable, Size, SizedBox, ValueKey;
-import 'package:material_ui/material_ui.dart'
-    show BackButton, NavigationBar, NavigationRail, TabBar;
+    show EdgeInsets, Offset, Scrollable, Semantics, Size, SizedBox, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
@@ -20,8 +20,11 @@ import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
 import 'package:hoplens/net/run_network.dart';
+import 'package:hoplens/target/target_screen.dart' show TargetScreen;
 import 'package:hoplens/ui/adaptive.dart' show readableWidth;
 import 'package:hoplens/ui/live.dart';
+import 'package:material_ui/material_ui.dart'
+    show BackButton, NavigationBar, NavigationRail, TabBar;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
@@ -468,6 +471,100 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
     }, variant: both);
+
+    testWidgets('a target: a hop’s details beside the hops', (tester) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[2]);
+      await tester.enterText(field.first, '1.1.1.1');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Tap a hop to see who runs it and what you can do with it.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('10.20.0.1').first);
+      await tester.pumpAndSettle();
+      // Beside the list, not in a sheet; its row is marked.
+      expect(find.text('Ping this hop'), findsOneWidget);
+      expect(find.text('Cancel'), findsNothing);
+      expect(
+        find.ancestor(
+          of: find.text('10.20.0.1').first,
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.selected == true,
+          ),
+        ),
+        findsOneWidget,
+      );
+      // Its actions open from there.
+      await tester.tap(find.text('Ping this hop'));
+      await tester.pumpAndSettle();
+      expect(find.text('10.20.0.1'), findsWidgets);
+      expect(find.byType(TargetScreen, skipOffstage: false), findsNWidgets(2));
+
+      // Narrower: a sheet again.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await _in(tester, _large[1]);
+      await tester.tap(find.text('198.51.100.17').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Ping this hop'), findsOneWidget);
+      expect(find.text('Copy IP address').hitTestable(), findsOneWidget);
+    }, variant: both);
+
+    testWidgets('Android: pages from Overview stay beside the rail', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[2]);
+      await tester.enterText(field.first, '1.1.1.1');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(find.byType(TargetScreen), findsOneWidget);
+      expect(rail.hitTestable(), findsOneWidget);
+
+      // A sheet open over the page: the rail waits.
+      await tester.tap(find.byTooltip('Share').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('History'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.byType(TargetScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      // Another section from the rail: the page closes, as with Back.
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TargetScreen), findsNothing);
+      expect(find.text('History'), findsWidgets);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('iPad: actions in a popover beside what was tapped', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[2]);
+      await tester.enterText(field.first, '1.1.1.1');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      final share = find.bySemanticsLabel('Share').first;
+      final at = tester.getCenter(share);
+      await tester.tap(share);
+      await tester.pumpAndSettle();
+      // No Cancel (a tap outside closes it), and below the button.
+      expect(find.text('JSON file'), findsOneWidget);
+      expect(find.text('Cancel'), findsNothing);
+      expect(tester.getTopLeft(find.text('Text')).dy, greaterThan(at.dy));
+      await tester.tapAt(const Offset(700, 760));
+      await tester.pumpAndSettle();
+      expect(find.text('JSON file'), findsNothing);
+
+      // On a phone: the action sheet with Cancel.
+      await _in(tester, _phones[3]);
+      await tester.tap(find.bySemanticsLabel('Share').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Cancel'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('lists and forms keep a readable width', (tester) async {
       await pumpApp(tester, FakeNetEngine());

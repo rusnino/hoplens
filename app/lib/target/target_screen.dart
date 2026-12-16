@@ -241,6 +241,7 @@ class HopPreview extends StatefulWidget {
     this.info,
     this.paths = 1,
     this.engine,
+    this.width = 320,
   });
 
   final int? ttl;
@@ -248,6 +249,9 @@ class HopPreview extends StatefulWidget {
   final HopInfo? info;
   final int paths;
   final NetEngine? engine;
+
+  /// 320 lifted over a context menu; null fills the panel beside a list.
+  final double? width;
 
   @override
   State<HopPreview> createState() => _HopPreviewState();
@@ -259,10 +263,25 @@ class _HopPreviewState extends State<HopPreview> {
   @override
   void initState() {
     super.initState();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(HopPreview old) {
+    super.didUpdateWidget(old);
+    // Beside a list, another hop chosen.
+    if (old.ip != widget.ip) {
+      _found = null;
+      _look();
+    }
+  }
+
+  void _look() {
     final engine = widget.engine;
+    final ip = widget.ip;
     if (widget.info == null && engine != null) {
-      engine.hopInfo(widget.ip).then((info) {
-        if (mounted) setState(() => _found = info);
+      engine.hopInfo(ip).then((info) {
+        if (mounted && widget.ip == ip) setState(() => _found = info);
       }, onError: (_) {});
     }
   }
@@ -273,10 +292,18 @@ class _HopPreviewState extends State<HopPreview> {
     final ip = widget.ip;
     final info = widget.info ?? _found;
     final paths = widget.paths;
-    final base = CupertinoTheme.of(context).textTheme.textStyle;
+    final apple = isApple(context);
+    final theme = Theme.of(context);
+    final base = apple
+        ? CupertinoTheme.of(context).textTheme.textStyle
+        : theme.textTheme.bodyLarge!.copyWith(
+            color: theme.colorScheme.onSurface,
+          );
     final secondary = base.copyWith(
       fontSize: 15,
-      color: CupertinoColors.secondaryLabel.resolveFrom(context),
+      color: apple
+          ? CupertinoColors.secondaryLabel.resolveFrom(context)
+          : theme.colorScheme.onSurfaceVariant,
     );
     final asn = info?.asn;
     final hostname = info?.hostname;
@@ -298,12 +325,14 @@ class _HopPreviewState extends State<HopPreview> {
     return DefaultTextStyle(
       style: base.copyWith(fontSize: 15),
       child: Container(
-        width: 320,
+        width: widget.width,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
-            context,
-          ),
+          color: apple
+              ? CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+                  context,
+                )
+              : theme.colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(

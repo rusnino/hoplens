@@ -26,19 +26,22 @@ import 'saved_targets.dart';
 /// M3 navigation bar on Android. Larger windows (docs/ux/screen-sizes.md): a
 /// navigation rail on Android from 600 wide, a sidebar on iPad from 840.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, required this.engine, this.initialTab = 0});
+  const HomeShell({super.key, required this.engine});
 
   final NetEngine engine;
-  final int initialTab;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  late int _tab = widget.initialTab;
-  late final _iosTabs = CupertinoTabController(initialIndex: widget.initialTab)
-    ..addListener(_iosTabChanged);
+  /// Android: the open section, shared with the rail ([AppFrame]).
+  ShellTabs? _shared;
+  final _local = ShellTabs();
+  ShellTabs get _sections => _shared ?? _local;
+  int get _tab => _sections.value;
+  set _tab(int i) => _sections.value = i;
+  late final _iosTabs = CupertinoTabController()..addListener(_iosTabChanged);
 
   /// iOS: the Overview tab's own navigation stack.
   final _overview = GlobalKey<NavigatorState>();
@@ -49,9 +52,29 @@ class _HomeShellState extends State<HomeShell> {
   final _pagesKey = GlobalKey();
 
   void _iosTabChanged() => setState(() {});
+  void _tabChanged() => setState(() {});
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shared = ShellTabs.maybeOf(context);
+    if (shared != _shared) {
+      _sections.removeListener(_tabChanged);
+      _shared = shared;
+      _sections.addListener(_tabChanged);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _local.addListener(_tabChanged);
+  }
 
   @override
   void dispose() {
+    _sections.removeListener(_tabChanged);
+    _local.dispose();
     _iosTabs.dispose();
     super.dispose();
   }
@@ -101,7 +124,7 @@ class _HomeShellState extends State<HomeShell> {
       _iosTabs.index = 0;
       return _overview.currentState;
     }
-    if (_tab != 0) setState(() => _tab = 0);
+    _tab = 0;
     return Navigator.of(context);
   }
 
@@ -158,52 +181,18 @@ class _HomeShellState extends State<HomeShell> {
       index: _tab,
       children: [_page(0), _page(1), _page(2)],
     );
-    void select(int i) => setState(() => _tab = i);
-    if (mediumWidth(width)) {
-      final rail = _railWidth(context);
-      final inset = MediaQuery.paddingOf(context).left;
-      return Scaffold(
-        body: Row(
-          children: [
-            SafeArea(
-              right: false,
-              child: NavigationRail(
-                minWidth: rail,
-                selectedIndex: _tab,
-                onDestinationSelected: select,
-                labelType: NavigationRailLabelType.all,
-                destinations: [
-                  for (var i = 0; i < 3; i++)
-                    NavigationRailDestination(
-                      icon: _icon(i, selected: false),
-                      selectedIcon: _icon(i, selected: true),
-                      label: Text(_labels[i]),
-                    ),
-                ],
-              ),
-            ),
-            // The rail keeps the left inset (a camera cutout on its side).
-            Expanded(
-              child: _BesidePanel(
-                sidebar: false,
-                width: width - rail - inset,
-                child: pages,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    // A tablet's rail is the app's, beside every page (AppFrame).
+    if (AppFrame.railShown(context)) return Scaffold(body: pages);
     return Scaffold(
       body: pages,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: select,
+        onDestinationSelected: (i) => _tab = i,
         destinations: [
           for (var i = 0; i < 3; i++)
             NavigationDestination(
-              icon: _icon(i, selected: false),
-              selectedIcon: _icon(i, selected: true),
+              icon: _sectionIcon(context, i, selected: false),
+              selectedIcon: _sectionIcon(context, i, selected: true),
               label: _labels[i],
             ),
         ],
@@ -218,17 +207,91 @@ class _HomeShellState extends State<HomeShell> {
     if (isApple(context)) {
       return expandedWidth(w) ? w - _Sidebar.widthFor(w) : w;
     }
-    if (!mediumWidth(w)) return w;
-    return w - _railWidth(context) - MediaQuery.paddingOf(context).left;
+    // Android: AppFrame already gives the app the room beside the rail.
+    return w;
   }
 
+  Widget _icon(int i, {required bool selected}) =>
+      _sectionIcon(context, i, selected: selected);
+}
+
+const _sectionLabels = _HomeShellState._labels;
+
+Widget _sectionIcon(BuildContext context, int i, {required bool selected}) {
+  final apple = isApple(context);
+  final icon = Icon(switch ((i, apple, selected)) {
+    (0, true, _) => CupertinoIcons.dot_radiowaves_left_right,
+    (1, true, _) => CupertinoIcons.clock,
+    (_, true, _) => CupertinoIcons.wrench,
+    (0, false, false) => Icons.radar_outlined,
+    (0, false, true) => Icons.radar,
+    (1, false, false) => Icons.history_outlined,
+    (1, false, true) => Icons.history,
+    (_, false, false) => Icons.handyman_outlined,
+    (_, false, true) => Icons.handyman,
+  });
+  return i == 0 ? _LiveBadge(child: icon) : icon;
+}
+
+/// The open section on Android, shared by the rail ([AppFrame]) and
+/// [HomeShell] through [ShellScope]; with the app's navigator, which the rail
+/// returns to its first page.
+class ShellTabs extends ValueNotifier<int> {
+  ShellTabs() : super(0);
+
+  final navigator = GlobalKey<NavigatorState>();
+
+  /// Watches the app's navigator for dialogs and sheets.
+  final modals = ModalWatch();
+
+  static ShellTabs? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellScope>()?.tabs;
+
+  /// Opens section [i] from the rail: the pages over the sections close as
+  /// with Back (a measurement on one keeps running, listed on Overview).
+  void select(int i) {
+    navigator.currentState?.popUntil((r) => r.isFirst);
+    value = i;
+  }
+
+  @override
+  void dispose() {
+    modals.barrier.dispose();
+    super.dispose();
+  }
+}
+
+/// Puts [tabs] above the app, for its rail and its sections.
+class ShellScope extends InheritedWidget {
+  const ShellScope({super.key, required this.tabs, required super.child});
+
+  final ShellTabs tabs;
+
+  @override
+  bool updateShouldNotify(ShellScope old) => old.tabs != tabs;
+}
+
+/// Android from 600 wide: the navigation rail beside the whole app, so the
+/// pages opened from a section stay beside it (Material 3: the rail stays
+/// in place across a destination's pages), above them the app's navigator
+/// with the room that is left. A dialog or a sheet dims and blocks it too.
+class AppFrame extends StatelessWidget {
+  const AppFrame({super.key, required this.child});
+
+  /// The app's navigator.
+  final Widget child;
+
+  /// True inside the app when the rail is beside it.
+  static bool railShown(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RailShown>() != null;
+
   /// The rail as wide as its longest label at the user's text size, and
-  /// known before layout (the section beside it lays out for the rest).
-  double _railWidth(BuildContext context) {
+  /// known before layout (the app beside it lays out for the rest).
+  static double railWidth(BuildContext context) {
     final style = Theme.of(context).textTheme.labelMedium
         ?.copyWith(fontWeight: FontWeight.w700);
     var widest = 0.0;
-    for (final label in _labels) {
+    for (final label in _sectionLabels) {
       final p = TextPainter(
         text: TextSpan(text: label, style: style),
         textDirection: TextDirection.ltr,
@@ -240,20 +303,129 @@ class _HomeShellState extends State<HomeShell> {
     return widest + 32 > 80 ? widest + 32 : 80;
   }
 
-  Widget _icon(int i, {required bool selected}) {
-    final apple = isApple(context);
-    final icon = Icon(switch ((i, apple, selected)) {
-      (0, true, _) => CupertinoIcons.dot_radiowaves_left_right,
-      (1, true, _) => CupertinoIcons.clock,
-      (_, true, _) => CupertinoIcons.wrench,
-      (0, false, false) => Icons.radar_outlined,
-      (0, false, true) => Icons.radar,
-      (1, false, false) => Icons.history_outlined,
-      (1, false, true) => Icons.history,
-      (_, false, false) => Icons.handyman_outlined,
-      (_, false, true) => Icons.handyman,
-    });
-    return i == 0 ? _LiveBadge(child: icon) : icon;
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final tabs = ShellTabs.maybeOf(context);
+    if (tabs == null || isApple(context) || !mediumWidth(media.size.width)) {
+      return child;
+    }
+    final rail = railWidth(context);
+    final width = media.size.width - rail - media.padding.left;
+    return Material(
+      child: Row(
+        children: [
+          SafeArea(
+            right: false,
+            child: ValueListenableBuilder<Color?>(
+              valueListenable: tabs.modals.barrier,
+              builder: (context, barrier, _) => Stack(
+                children: [
+                  IgnorePointer(
+                    ignoring: barrier != null,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: tabs,
+                      builder: (context, tab, _) => NavigationRail(
+                        minWidth: rail,
+                        selectedIndex: tab,
+                        onDestinationSelected: tabs.select,
+                        labelType: NavigationRailLabelType.all,
+                        destinations: [
+                          for (var i = 0; i < 3; i++)
+                            NavigationRailDestination(
+                              icon: _sectionIcon(context, i, selected: false),
+                              selectedIcon: _sectionIcon(
+                                context,
+                                i,
+                                selected: true,
+                              ),
+                              label: Text(_sectionLabels[i]),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        color: barrier ?? const Color(0x00000000),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // The rail keeps the left inset (a camera cutout on its side).
+          Expanded(
+            child: MediaQuery(
+              data: media
+                  .removePadding(removeLeft: true)
+                  .removeViewPadding(removeLeft: true)
+                  .copyWith(size: Size(width, media.size.height)),
+              // Its own semantics container: modal routes block what was
+              // painted before them, and the rail stays readable.
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: _RailShown(child: child),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RailShown extends InheritedWidget {
+  const _RailShown({required super.child});
+
+  @override
+  bool updateShouldNotify(_RailShown old) => false;
+}
+
+/// The barrier colour of the dialog or sheet on top of the app's navigator,
+/// if one is open.
+class ModalWatch extends NavigatorObserver {
+  final barrier = ValueNotifier<Color?>(null);
+  final _open = <Route<dynamic>>[];
+
+  void _update() {
+    final top = _open.lastOrNull;
+    barrier.value = top is ModalRoute
+        ? (top.barrierColor ?? const Color(0x8A000000))
+        : null;
+  }
+
+  void _add(Route<dynamic>? route) {
+    if (route is PopupRoute) {
+      _open.add(route);
+      _update();
+    }
+  }
+
+  void _remove(Route<dynamic>? route) {
+    if (_open.remove(route)) _update();
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _add(route);
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _remove(route);
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      _remove(route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    _remove(oldRoute);
+    _add(newRoute);
   }
 }
 

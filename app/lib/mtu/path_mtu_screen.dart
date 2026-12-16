@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../net/local_network.dart';
 import '../net/net_engine.dart';
+import '../target/hop_inspector.dart';
 import '../target/target_screen.dart';
 import '../target/ip_version.dart';
 import '../ui/live.dart';
@@ -43,7 +44,11 @@ class PathMtuScreen extends StatefulWidget {
 
 enum _Phase { idle, running, done, stopped, failed }
 
-class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
+class _PathMtuScreenState extends State<PathMtuScreen>
+    with LiveTool, HopInspecting {
+  @override
+  NetEngine get inspectEngine => widget.engine;
+
   /// IP version for the host typed here (the target screen passes its own).
   late IpFamily _family = widget.family;
 
@@ -167,6 +172,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
 
     return AdaptivePage(
       title: 'Path MTU',
+      side: hopSide(),
       actions: [
         if (!embedded)
           ipVersionAction(
@@ -210,8 +216,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
             result: result!,
             mtu: mtu,
             v6: v6,
-            onRouter: (ip) =>
-                showHopActions(context, engine: widget.engine, ip: ip),
+            onRouter: (ip) => inspectHop(ip: ip),
           ),
           if (result.blackHole)
             _BlackHoleNotice(
@@ -219,8 +224,7 @@ class _PathMtuScreenState extends State<PathMtuScreen> with LiveTool {
               mtu: mtu,
               linkMtu: result.linkMtu,
               trace: result.blackHoleTrace,
-              onRouter: (ip) =>
-                  showHopActions(context, engine: widget.engine, ip: ip),
+              onRouter: (ip) => inspectHop(ip: ip),
             ),
         ],
         if (_probes.isNotEmpty)

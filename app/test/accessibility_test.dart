@@ -520,6 +520,16 @@ void main() {
           .first,
     );
     expect(row.flagsCollection.isSelected, Tristate.isTrue);
+
+    // A target: a hop's details beside the hops.
+    await tester.tap(find.text('Overview').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(field.first, '1.1.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('10.20.0.1').first);
+    await tester.pumpAndSettle();
+    await _checkGuidelines(tester);
     semantics.dispose();
   }, variant: both);
 

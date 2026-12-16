@@ -15,6 +15,7 @@ import '../net/path_verdict.dart';
 import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../target/hop_inspector.dart';
 import '../target/target_screen.dart';
 import '../target/ip_version.dart';
 import '../ui/live.dart';
@@ -58,7 +59,10 @@ class PathMonitorScreen extends StatefulWidget {
 }
 
 class _PathMonitorScreenState extends State<PathMonitorScreen>
-    with KeepsScreenOn, RecordsNetwork, LiveTool {
+    with KeepsScreenOn, RecordsNetwork, LiveTool, HopInspecting {
+  @override
+  NetEngine get inspectEngine => widget.engine;
+
   /// IP version for the host typed here (the target screen passes its own).
   late IpFamily _family = widget.family;
 
@@ -366,6 +370,7 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
     final embedded = EmbeddedPage.of(context);
     return AdaptivePage(
       title: 'Path monitor',
+      side: hopSide(info: (ip) => _info[ip]),
       actions: [
         if (!embedded)
           ipVersionAction(
@@ -474,11 +479,10 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
               offset: shown - h.historyMs.length,
               limited: verdict?.of(h.ttl) == HopLoss.limited,
               gaps: gaps,
+              selected: inspected(h.ttl, h.address),
               onTap: h.address == null
                   ? null
-                  : () => showHopActions(
-                      context,
-                      engine: widget.engine,
+                  : () => inspectHop(
                       ttl: h.ttl,
                       ip: h.address!,
                       info: _info[h.address!],
@@ -652,8 +656,12 @@ class _HopRow extends StatelessWidget {
     this.offset = 0,
     this.limited = false,
     this.gaps = const [],
+    this.selected = false,
     this.onTap,
   });
+
+  /// Its details are beside the list.
+  final bool selected;
 
   /// The hop's loss is only ICMP rate limiting (see [judgePath]).
   final bool limited;
@@ -696,6 +704,7 @@ class _HopRow extends StatelessWidget {
     return AdaptiveCard(
       margin: const EdgeInsets.only(bottom: 6),
       highlight: isTarget,
+      selected: selected,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),

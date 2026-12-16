@@ -7,6 +7,8 @@
 // (not `dart:io`), so widget tests and screenshots can render both.
 // See docs/ux/ux-review.md §6.
 
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
@@ -188,7 +190,12 @@ class AdaptivePage extends StatelessWidget {
     this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 16),
     this.largeTitle = false,
     this.onRefresh,
+    this.side,
   });
+
+  /// Shown beside the list on a page at least 840 wide ([besideShown]): the
+  /// details of what was chosen in it (a hop). Not shown on narrower pages.
+  final Widget? side;
 
   final String title;
   final String? subtitle;
@@ -228,10 +235,35 @@ class AdaptivePage extends StatelessWidget {
     final physics = refresh == null
         ? null
         : const AlwaysScrollableScrollPhysics();
-    // A readable column in a large window, centred.
-    Widget readable(Widget Function(EdgeInsets padding) list) => LayoutBuilder(
-      builder: (context, c) => list(readableInsets(listPadding, c.maxWidth)),
-    );
+    // A readable column in a large window, centred; and [side] beside it.
+    final side = besideShown(context) ? this.side : null;
+    final sideWidth = besideWidth(context);
+    Widget readable(Widget Function(EdgeInsets padding) list) {
+      final column = LayoutBuilder(
+        builder: (context, c) => list(readableInsets(listPadding, c.maxWidth)),
+      );
+      if (side == null) return column;
+      return Row(
+        children: [
+          Expanded(child: column),
+          apple
+              ? ColoredBox(
+                  color: CupertinoColors.separator.resolveFrom(context),
+                  child: const SizedBox(width: 0.5),
+                )
+              : const VerticalDivider(width: 1),
+          SizedBox(
+            width: sideWidth,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              child: side,
+            ),
+          ),
+        ],
+      );
+    }
+
     final trailing = actions.isEmpty
         ? null
         : Row(
@@ -305,11 +337,14 @@ class AdaptivePage extends StatelessWidget {
             action: primary!,
             child: _Fab(action: primary!),
           );
+    // The main action stays with the list it acts on, not over [side].
+    final fabAt = side == null ? null : _BesideEndFloat(sideWidth + 1);
     if (embedded) {
       return Scaffold(
         backgroundColor: Colors.transparent,
         body: list,
         floatingActionButton: fab,
+        floatingActionButtonLocation: fabAt,
       );
     }
     return Scaffold(
@@ -320,8 +355,30 @@ class AdaptivePage extends StatelessWidget {
       ),
       body: list,
       floatingActionButton: fab,
+      floatingActionButtonLocation: fabAt,
     );
   }
+}
+
+/// A page wide enough for [AdaptivePage.side] beside its list: at least 840
+/// (the page's window, which a sidebar, a rail or a list beside it leaves).
+bool besideShown(BuildContext context) =>
+    expandedWidth(MediaQuery.sizeOf(context).width);
+
+/// The width of [AdaptivePage.side].
+double besideWidth(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= 1100 ? 380 : 340;
+
+/// The FAB at the end of the list, left of the panel beside it.
+class _BesideEndFloat extends StandardFabLocation
+    with FabEndOffsetX, FabFloatOffsetY {
+  const _BesideEndFloat(this.side);
+
+  final double side;
+
+  @override
+  double getOffsetX(ScaffoldPrelayoutGeometry geometry, double adjustment) =>
+      super.getOffsetX(geometry, adjustment) - side;
 }
 
 class _Title extends StatelessWidget {
@@ -1055,6 +1112,7 @@ class AdaptiveCard extends StatelessWidget {
     super.key,
     required this.child,
     this.highlight = false,
+    this.selected = false,
     this.margin = const EdgeInsets.only(bottom: 8),
   });
 
@@ -1062,14 +1120,20 @@ class AdaptiveCard extends StatelessWidget {
 
   /// Emphasised card (the target hop, a summary).
   final bool highlight;
+
+  /// The card whose details are shown beside the list: outlined in the
+  /// tint, and read as selected.
+  final bool selected;
   final EdgeInsets margin;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    Widget card;
     if (isApple(context)) {
+      final tint = CupertinoTheme.of(context).primaryColor;
       // A Material, so ListTiles and InkWells inside keep their highlights.
-      return Padding(
+      card = Padding(
         padding: margin,
         child: Material(
           color: highlight
@@ -1077,19 +1141,33 @@ class AdaptiveCard extends StatelessWidget {
               : CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
                   context,
                 ),
-          borderRadius: BorderRadius.circular(10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: selected
+                ? BorderSide(color: tint, width: 2)
+                : BorderSide.none,
+          ),
           clipBehavior: Clip.antiAlias,
           child: child,
         ),
       );
+    } else {
+      final edge = selected
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: scheme.primary, width: 2),
+            )
+          : null;
+      card = highlight
+          ? Card.filled(
+              margin: margin,
+              color: scheme.primaryContainer,
+              shape: edge,
+              child: child,
+            )
+          : Card.outlined(margin: margin, shape: edge, child: child);
     }
-    return highlight
-        ? Card.filled(
-            margin: margin,
-            color: scheme.primaryContainer,
-            child: child,
-          )
-        : Card.outlined(margin: margin, child: child);
+    return selected ? Semantics(selected: true, child: card) : card;
   }
 }
 
@@ -1312,8 +1390,259 @@ class SheetAction {
   final bool selected;
 }
 
-/// Actions on an item: `CupertinoActionSheet` with Cancel on iOS, M3 modal
-/// bottom sheet with list items on Android.
+/// Where the last touch or click went down in the window, and when: a
+/// popover on an iPad opens beside the button that opened it. The app's
+/// root records it (main.dart).
+abstract final class PointerSpot {
+  static Offset? _at;
+  static DateTime _when = DateTime(0);
+
+  static void down(Offset at) {
+    _at = at;
+    _when = DateTime.now();
+  }
+
+  /// The last spot if it is fresh (not from a keyboard shortcut later on).
+  static Offset? get recent =>
+      DateTime.now().difference(_when) < const Duration(seconds: 2)
+      ? _at
+      : null;
+}
+
+/// The window is a regular width (an iPad, not a phone; Stage Manager and
+/// Split View windows of 600 and up).
+bool _regularWidth(BuildContext context) {
+  final view = View.of(context);
+  return view.physicalSize.width / view.devicePixelRatio >= 600;
+}
+
+/// A popover: a small panel beside [anchor] (centred without one), closed
+/// by a tap outside it or by Esc; the app behind is not dimmed.
+class _PopoverRoute extends PopupRoute<void> {
+  _PopoverRoute({
+    required this.anchor,
+    required this.label,
+    required this.builder,
+  });
+
+  final Offset? anchor;
+  final String label;
+  final WidgetBuilder builder;
+
+  @override
+  Color? get barrierColor => const Color(0x00000000);
+
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String get barrierLabel => 'Close $label';
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 180);
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => SafeArea(
+    child: CustomSingleChildLayout(
+      delegate: _PopoverLayout(
+        anchor: anchor,
+        // The window's insets are left out by the SafeArea.
+        origin: MediaQuery.paddingOf(context).topLeft,
+      ),
+      child: builder(context),
+    ),
+  );
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final curve = CurvedAnimation(parent: animation, curve: Curves.easeOut);
+    return FadeTransition(
+      opacity: curve,
+      child: ScaleTransition(
+        scale: Tween(begin: 0.96, end: 1.0).animate(curve),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _PopoverLayout extends SingleChildLayoutDelegate {
+  _PopoverLayout({required this.anchor, required this.origin});
+
+  final Offset? anchor;
+  final Offset origin;
+  static const _margin = 12.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxWidth: math.min(320, constraints.maxWidth - 2 * _margin),
+        maxHeight: constraints.maxHeight * 0.7,
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final a = anchor == null ? null : anchor! - origin;
+    if (a == null) {
+      return Offset(
+        (size.width - child.width) / 2,
+        (size.height - child.height) / 2,
+      );
+    }
+    double clamp(double v, double lo, double hi) =>
+        hi < lo ? lo : v.clamp(lo, hi);
+    final x = clamp(
+      a.dx - child.width / 2,
+      _margin,
+      size.width - child.width - _margin,
+    );
+    // Below what was tapped when it fits, above it otherwise.
+    final below = a.dy + 24;
+    final y = below + child.height <= size.height - _margin
+        ? below
+        : clamp(
+            a.dy - 24 - child.height,
+            _margin,
+            size.height - child.height - _margin,
+          );
+    return Offset(x, y);
+  }
+
+  @override
+  bool shouldRelayout(_PopoverLayout old) =>
+      old.anchor != anchor || old.origin != origin;
+}
+
+/// The actions of [showActionSheet] in a popover, as an iPad menu: the
+/// label, its symbol on the right, a check mark by the current choice.
+class _ActionPopover extends StatelessWidget {
+  const _ActionPopover({
+    required this.title,
+    this.message,
+    required this.actions,
+  });
+
+  final String title;
+  final String? message;
+  final List<SheetAction> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = CupertinoTheme.of(context).textTheme.textStyle;
+    final label = CupertinoColors.label.resolveFrom(context);
+    final secondary = CupertinoColors.secondaryLabel.resolveFrom(context);
+    final separator = CupertinoColors.separator.resolveFrom(context);
+    final message = this.message;
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: title,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+            context,
+          ),
+          borderRadius: BorderRadius.circular(13),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 30,
+              offset: Offset(0, 10),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(13),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          style: text.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: secondary,
+                          ),
+                        ),
+                      ),
+                      if (message != null && message.isNotEmpty)
+                        Text(
+                          message,
+                          style: text.copyWith(fontSize: 13, color: secondary),
+                        ),
+                    ],
+                  ),
+                ),
+                for (final a in actions) ...[
+                  ColoredBox(
+                    color: separator,
+                    child: const SizedBox(height: 0.5),
+                  ),
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 11,
+                    ),
+                    minimumSize: const Size(44, 44),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      a.onPressed();
+                    },
+                    child: Row(
+                      children: [
+                        if (a.selected) ...[
+                          Icon(
+                            CupertinoIcons.checkmark,
+                            size: 17,
+                            color: label,
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            a.label,
+                            style: text.copyWith(fontSize: 17, color: label),
+                          ),
+                        ),
+                        if (a.cupertinoIcon != null) ...[
+                          const SizedBox(width: 12),
+                          Icon(a.cupertinoIcon, size: 20, color: label),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Actions on an item: `CupertinoActionSheet` with Cancel on an iPhone, a
+/// popover beside what was tapped on an iPad, M3 modal bottom sheet with
+/// list items on Android.
 Future<void> showActionSheet(
   BuildContext context, {
   required String title,
@@ -1321,6 +1650,18 @@ Future<void> showActionSheet(
   required List<SheetAction> actions,
 }) {
   if (isApple(context)) {
+    // An iPad: a popover beside what was tapped (Apple HIG: action sheets
+    // on iPad are popovers, without Cancel).
+    if (_regularWidth(context)) {
+      return Navigator.of(context, rootNavigator: true).push(
+        _PopoverRoute(
+          anchor: PointerSpot.recent,
+          label: title,
+          builder: (ctx) =>
+              _ActionPopover(title: title, message: message, actions: actions),
+        ),
+      );
+    }
     return showCupertinoModalPopup<void>(
       context: context,
       builder: (ctx) => CupertinoActionSheet(
@@ -1355,6 +1696,8 @@ Future<void> showActionSheet(
   }
   return showModalBottomSheet<void>(
     context: context,
+    // Over the whole app, not only the pane a page sits in.
+    useRootNavigator: true,
     showDragHandle: true,
     useSafeArea: true,
     // As tall as its actions need, and scrolling past that: large text, a

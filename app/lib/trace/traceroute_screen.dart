@@ -9,6 +9,7 @@ import '../net/path_verdict.dart';
 import '../share/hops.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
+import '../target/hop_inspector.dart';
 import '../target/target_screen.dart';
 import '../target/ip_version.dart';
 import '../ui/live.dart';
@@ -73,7 +74,10 @@ class TracerouteScreen extends StatefulWidget {
 enum _Phase { idle, running, done, stopped, failed }
 
 class _TracerouteScreenState extends State<TracerouteScreen>
-    with RecordsNetwork, LiveTool {
+    with RecordsNetwork, LiveTool, HopInspecting {
+  @override
+  NetEngine get inspectEngine => widget.engine;
+
   /// IP version for the host typed here (the target screen passes its own).
   late IpFamily _family = widget.family;
 
@@ -513,14 +517,8 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     );
   }
 
-  void _actions(int ttl, String ip, {int paths = 1}) => showHopActions(
-    context,
-    engine: widget.engine,
-    ttl: ttl,
-    ip: ip,
-    info: _info[ip],
-    paths: paths,
-  );
+  void _actions(int ttl, String ip, {int paths = 1}) =>
+      inspectHop(ttl: ttl, ip: ip, info: _info[ip], paths: paths);
 
   @override
   Widget build(BuildContext context) {
@@ -531,6 +529,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
 
     return AdaptivePage(
       title: 'Traceroute',
+      side: hopSide(info: (ip) => _info[ip]),
       actions: [
         if (!embedded)
           ipVersionAction(
@@ -602,6 +601,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
                 hop: hop,
                 info: _info,
                 limited: verdict?.of(hop.ttl) == HopLoss.limited,
+                selected: inspected(hop.ttl, hop.responders.firstOrNull),
                 onTap: hop.responders.isEmpty
                     ? null
                     : () => _actions(
@@ -770,10 +770,14 @@ class _HopTile extends StatelessWidget {
     required this.hop,
     required this.info,
     this.limited = false,
+    this.selected = false,
     this.onTap,
   });
 
   final TraceHop hop;
+
+  /// Its details are beside the list.
+  final bool selected;
   final Map<String, HopInfo> info;
 
   /// The hop's loss is only ICMP rate limiting (see [judgePath]).
@@ -813,6 +817,7 @@ class _HopTile extends StatelessWidget {
 
     return AdaptiveCard(
       highlight: hop.isFinal,
+      selected: selected,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),

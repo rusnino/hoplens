@@ -91,6 +91,21 @@ Android tablet (`docs/screenshots/store/`, [listing](../store/listing.md)).
 Uploading them and Play's large-screen checklist are left to the owner of
 the store accounts.
 
+**Since v0.53 (item 3, the target).** On a page at least 840 wide (a
+target beside the iPad sidebar, an Android tablet), a tapped hop in a
+trace, the path monitor or Path MTU opens beside the list instead of in a
+sheet: who runs the address (AS, prefix, country, registry, its name) and
+what to do with it. Its row is outlined and read as selected; until one is
+chosen the panel says what tapping does. The main action stays with the
+list. Android's rail is drawn beside the app's navigator, so every page —
+a target opened from Overview included — stays beside it; picking another
+section closes the pages over the sections, as Back does, and a dialog or
+a sheet dims and blocks the rail too. On an iPad (a window 600 wide and
+up) the actions of an action sheet open in a popover beside what was
+tapped, without Cancel, as Apple's guidelines ask. The review of the
+tablet layouts against Apple's and Google's guidelines and the customer
+journeys: [tablet-review.md](tablet-review.md).
+
 ## Think in window sizes, not devices
 
 A window is not a device: split screen, Slide Over, iPadOS 26 windows,
