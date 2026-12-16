@@ -33,9 +33,10 @@ jobs:
           # Both Mac targets on one runner (macOS runners are the scarce
           # ones, docs/release.md); the Intel binary is cross-compiled.
           - { os: macos-latest, name: macos, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
-          # 22.04: binaries that run on glibc 2.35 and newer.
-          - { os: ubuntu-22.04, name: x86_64-unknown-linux-gnu, targets: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-22.04-arm, name: aarch64-unknown-linux-gnu, targets: aarch64-unknown-linux-gnu }
+          # Linux: glibc builds on 22.04 (run on glibc 2.35 and newer) and
+          # static musl builds that run anywhere, the .deb packages included.
+          - { os: ubuntu-22.04, name: linux-x86_64, targets: "x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl" }
+          - { os: ubuntu-22.04-arm, name: linux-aarch64, targets: "aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl" }
     runs-on: ${{ matrix.os }}
     env:
       TARGETS: ${{ matrix.targets }}
@@ -49,6 +50,9 @@ jobs:
         with:
           workspaces: core
           key: ${{ matrix.name }}
+      - name: musl C toolchain (ring's C code)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
 
       - name: Version
         run: |
@@ -65,11 +69,13 @@ jobs:
           for t in ${TARGETS//,/ }; do args+=(--target "$t"); done
           cargo build --release --locked -p hoplens-cli "${args[@]}"
 
-      - name: Check the binary runs (the runner's own target)
+      - name: Check the binaries run (the runner's own architecture)
         run: |
           host=$(rustc -vV | sed -n 's/^host: //p')
           for t in ${TARGETS//,/ }; do
-            if [ "$t" = "$host" ]; then "core/target/$t/release/hoplens" --version; fi
+            if [ "$t" = "$host" ] || [ "$t" = "${host%-gnu}-musl" ]; then
+              "core/target/$t/release/hoplens" --version
+            fi
           done
 
       # Same version as app/tool/rust_licenses.py.
@@ -88,6 +94,12 @@ jobs:
             tar -C dist -czf "dist/$name.tar.gz" "$name"
             (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
             cat "dist/$name.tar.gz.sha256"
+            # One .deb per architecture, from the static binary.
+            if [[ "$t" == *-linux-musl ]]; then
+              SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) .github/scripts/cli-deb.sh \
+                "$t" "$VERSION" "core/target/$t/release/hoplens" THIRD-PARTY-LICENSES.md dist
+              cat dist/*.deb.sha256
+            fi
           done
 
       - uses: actions/upload-artifact@v7
@@ -95,6 +107,7 @@ jobs:
           name: hoplens-cli-${{ matrix.name }}
           path: |
             dist/*.tar.gz
+            dist/*.deb
             dist/*.sha256
           retention-days: 30
 
@@ -122,7 +135,7 @@ jobs:
             gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
             sleep 20
           done
-          gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.sha256 --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.deb dist/*.sha256 --clobber
 
       - name: Update the formula in the Homebrew tap
         env:

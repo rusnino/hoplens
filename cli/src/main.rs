@@ -8,6 +8,7 @@ use clap::{Parser, Subcommand};
 
 mod errors;
 mod hops;
+mod interrupt;
 mod lookups;
 mod mtu;
 mod netinfo;

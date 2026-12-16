@@ -13,6 +13,7 @@ use hoplens_monitor::{HopTrack, Monitor, MonitorOptions, PathEvent};
 
 use crate::errors::probe_error;
 use crate::hops::{self, HopInfo};
+use crate::interrupt;
 use crate::target::{seconds, TargetArgs};
 use crate::text::{cell, ms, named};
 
@@ -56,13 +57,30 @@ pub fn run(args: &TraceArgs, json: bool) -> anyhow::Result<ExitCode> {
             eprint!("\r\x1b[2K{}: {text}", args.target.label(ip));
         }
     };
+    // Ctrl-C ends the rounds early: the report covers the finished ones.
+    interrupt::catch();
     for round in 1..=args.rounds {
+        if interrupt::interrupted() {
+            break;
+        }
         let started = Instant::now();
         status(format!("round {round}/{}", args.rounds));
-        monitor.round().map_err(|e| probe_error(ip, e))?;
-        if round < args.rounds {
-            std::thread::sleep(interval.saturating_sub(started.elapsed()));
+        match monitor.round() {
+            Ok(_) => {}
+            // Interrupted while waiting for replies: that round is dropped.
+            Err(_) if interrupt::interrupted() => break,
+            Err(e) => return Err(probe_error(ip, e)),
         }
+        if round < args.rounds {
+            interrupt::sleep(interval.saturating_sub(started.elapsed()));
+        }
+    }
+    if monitor.rounds() == 0 {
+        // Ctrl-C before the first round was done: nothing to report.
+        if progress {
+            eprint!("\r\x1b[2K");
+        }
+        return Ok(ExitCode::from(130));
     }
 
     let addresses: Vec<IpAddr> = {
