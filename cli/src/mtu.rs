@@ -214,8 +214,14 @@ fn print_result(r: &Report) {
         "Path MTU: {mtu} bytes{exact}, TCP MSS {}",
         r.tcp_mss.unwrap_or_default()
     );
-    if let (Some(by), Some(m)) = (r.reported_by, r.reported_mtu) {
-        println!("Limited by {by}, which reports a next-hop MTU of {m}.");
+    match (r.reported_by, r.reported_mtu) {
+        (Some(by), Some(m)) => println!("Limited by {by}, which reports a next-hop MTU of {m}."),
+        // Windows (and macOS over IPv6) do not send sizes above a path MTU
+        // they already know from a router's report.
+        (None, Some(m)) => {
+            println!("The system already knows a path MTU of {m} from an earlier report.")
+        }
+        _ => {}
     }
     if r.local_limit {
         println!("This computer's own link sets the limit.");

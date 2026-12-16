@@ -68,7 +68,8 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.56 ✅ | `hoplens doctor`: interfaces, gateway, internet, DNS, captive portal and clock, IPv6, path MTU and a host checked in order, the first layer that breaks named with what to do, a Markdown report for a ticket (own addresses hidden on request); checks in `core/doctor` for the app later. `hoplens hosts`: blocks, overrides of DNS, conflicts, names checked against the resolver and DNS — [docs/doctor.md](docs/doctor.md), [docs/cli.md](docs/cli.md) |
 | v0.56.1 ✅ | `hoplens doctor` on a Mac: interfaces without link-local noise (awdl0, llw0, idle utun), IPv6 addresses of one /64 counted, the grouped prefix hidden by `--hide-addresses`, "clock in sync", the run's duration — [docs/doctor.md](docs/doctor.md) |
 | v0.57 ✅ | `hoplens mcp`: the diagnostics (doctor, ping, traceroute, path MTU, DNS, WHOIS, ASN, public IP, interfaces, port scan, hosts file) as Model Context Protocol tools on stdio for AI agents; MCP 2026-07-28 (stateless) and 2024-11-05 to 2025-11-25 (`initialize`); each call a `hoplens --json` child with a time limit, cancellable — [docs/mcp.md](docs/mcp.md) |
-| v0.58 | `hoplens` on Windows: ping through the IP Helper API (`IcmpSendEcho2`, no administrator), interfaces and DNS servers from the adapters, the system proxy, the Windows hosts file, closed ports refused at once; DNS, WHOIS, ASN, `myip`, ports, `hosts`, `doctor` and `mcp`; a zip on every release and `scoop install hoplens` — [docs/cli.md](docs/cli.md), [docs/probing.md](docs/probing.md#windows) |
+| v0.58 ✅ | `hoplens` on Windows: ping through the IP Helper API (`IcmpSendEcho2`, no administrator), interfaces and DNS servers from the adapters, the system proxy, the Windows hosts file, closed ports refused at once; DNS, WHOIS, ASN, `myip`, ports, `hosts`, `doctor` and `mcp`; a zip on every release and `scoop install hoplens` — [docs/cli.md](docs/cli.md), [docs/probing.md](docs/probing.md#windows) |
+| v0.59 | `hoplens trace` and `hoplens mtu` on Windows through the IP Helper API: every TTL of a round in parallel (a classic ICMP traceroute — Windows picks the identifier, so no Paris flow), path MTU with Don't Fragment and the MTU a router reported from Windows' path cache, jumbo frames from the adapter's MTU; the doctor's path MTU and the LAN sweep in the core too — [docs/probing.md](docs/probing.md#windows), [docs/cli.md](docs/cli.md) |
 
 ## Backlog
 
@@ -173,10 +174,10 @@ Play review if left undone. UX items come from the
       (size, RAM / CPU with 10 targets, start-up, tray, ease for agents) —
       the winner becomes the console; Flutter desktop traceroute and monitor
       screens on macOS and Windows — [docs/desktop.md](docs/desktop.md)
-- [ ] Windows probe backend, the rest: an ICMP traceroute and path MTU (by
-      size alone: the API returns no MTU) through `IcmpSendEcho2`, the LAN
-      sweep; raw sockets with UAC for UDP / Paris, check
-      `TCP_ICMP_ERROR_INFO` for a TCP trace without admin —
+- [ ] Windows probe backend, the rest: raw sockets with UAC for UDP and
+      Paris traces, check `TCP_ICMP_ERROR_INFO` for a TCP trace without
+      admin; path MTU and traceroute through real routers checked on a
+      Windows PC (CI runners filter ICMP beyond the host) —
       [docs/probing.md](docs/probing.md#windows), [docs/desktop.md](docs/desktop.md)
 - [ ] CLI on Windows: winget, a native ARM64 build (ring needs clang
       there), VPN adapters recognised by their driver, not only by name —

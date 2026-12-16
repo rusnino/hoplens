@@ -294,7 +294,8 @@ impl Monitor {
         serde_json::to_string_pretty(&SessionJson {
             format: "hoplens-monitor/1",
             target: self.target,
-            flow: self.flow(),
+            // No flow on Windows (the system picks the identifier).
+            flow: hoplens_probe::paris_flows().then(|| self.flow()),
             rounds: self.rounds,
             target_ttl: self.target_ttl,
             hops,
@@ -309,8 +310,9 @@ struct SessionJson<'a> {
     format: &'static str,
     target: IpAddr,
     /// ICMP identifier of the session's one flow (Paris): every probe
-    /// carried it, with the same checksum.
-    flow: FlowId,
+    /// carried it, with the same checksum. `null` on Windows, where the
+    /// system picks the identifier.
+    flow: Option<FlowId>,
     rounds: u64,
     target_ttl: Option<u8>,
     hops: Vec<HopJson>,

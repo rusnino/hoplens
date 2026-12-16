@@ -139,7 +139,9 @@ core exports it:
 `flow` (since v0.27) is the ICMP identifier every probe carried: the
 session's random flow id, or on Linux and Android the one the kernel chose
 if binding that id failed (the socket is kept, so it never changes within a
-session). `addresses` lists every responder seen at that TTL, most recent first;
+session); `null` from `hoplens trace` on Windows, where the system picks the
+identifier and there is no flow ([probing.md](probing.md#windows)).
+`addresses` lists every responder seen at that TTL, most recent first;
 `history_ms` is oldest first, `null` = no answer in that round. Statistics
 follow the same definitions as `ttl` (loss, Welford standard deviation,
 percentiles over the last 256 samples), but the file layout is HopLens' own.

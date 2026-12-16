@@ -13,6 +13,10 @@
 //!   source, and that size would seem to pass: such sizes are not sent, the
 //!   cached value counts as reported instead.
 //!
+//! - Windows: the IP Helper API with Don't Fragment ([`crate::windows`]);
+//!   sizes above the path MTU Windows has cached are not sent, the cache
+//!   counts as reported instead (as on Darwin over IPv6).
+//!
 //! A router that drops large packets without reporting it (filtered ICMP) is
 //! a PMTU "black hole": the size limit is still found, by timeouts, and
 //! flagged as such.
@@ -24,15 +28,20 @@
 //! docs/probing.md.
 
 use std::io;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::IpAddr;
+#[cfg(not(windows))]
+use std::net::{SocketAddr, UdpSocket};
 use std::ops::ControlFlow;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(windows))]
+use std::time::Instant;
 
 use crate::{
-    checksum, echo_id, open, strip_ipv4_header, strip_ipv6_header, ICMP6_ECHO_REPLY,
-    ICMP6_ECHO_REQUEST, ICMP_DEST_UNREACHABLE, ICMP_ECHO_REPLY, ICMP_ECHO_REQUEST, IPV6_HEADER_LEN,
-    PAYLOAD,
+    checksum, echo_id, strip_ipv4_header, strip_ipv6_header, ICMP6_ECHO_REQUEST,
+    ICMP_DEST_UNREACHABLE, ICMP_ECHO_REQUEST, IPV6_HEADER_LEN, PAYLOAD,
 };
+#[cfg(not(windows))]
+use crate::{open, ICMP6_ECHO_REPLY, ICMP_ECHO_REPLY};
 
 const ICMP_FRAG_NEEDED: u8 = 4;
 const ICMP6_PACKET_TOO_BIG: u8 = 2;
@@ -160,8 +169,7 @@ pub fn path_mtu_with(
     mut on_probe: impl FnMut(&PmtuProbe) -> ControlFlow<()>,
 ) -> io::Result<PmtuResult> {
     let v6 = target.is_ipv6();
-    let sock = open(v6, None)?;
-    let known = (!set_dont_fragment(&sock, v6)?).then(|| KnownPmtu::new(target));
+    let prober = Prober::open(target, None)?;
     let header = if v6 { IPV6_HEADER_LEN } else { IPV4_HEADER_LEN } + ICMP_HEADER_LEN;
     let smallest = (header + PAYLOAD.len()) as u16;
     let link_mtu = if opts.jumbo && crate::is_local_network(target) {
@@ -190,8 +198,8 @@ pub fn path_mtu_with(
             break;
         }
         let mut outcome = PmtuOutcome::Timeout;
-        if let Some(mtu) = known.as_ref().and_then(KnownPmtu::get).filter(|&m| s > m) {
-            outcome = PmtuOutcome::Known { mtu };
+        if let Some(not_sent) = prober.not_sent(s) {
+            outcome = not_sent;
         } else {
             let wait = if s > ETHERNET_MTU {
                 jumbo_wait
@@ -200,7 +208,7 @@ pub fn path_mtu_with(
             };
             for _ in 0..opts.tries.max(1) {
                 seq = seq.wrapping_add(1);
-                outcome = probe(&sock, target, v6, s, seq, wait)?;
+                outcome = prober.probe(s, seq, wait)?;
                 if outcome != PmtuOutcome::Timeout {
                     break;
                 }
@@ -249,6 +257,78 @@ pub fn path_mtu_with(
     result.exact = search.exact();
     result.black_hole = search.black_hole && search.good.is_some();
     Ok(result)
+}
+
+/// Sends the probes of one search (or of one hop of [`locate_black_hole`]):
+/// an ICMP socket with Don't Fragment, or on Windows the IP Helper API.
+struct Prober {
+    #[cfg(not(windows))]
+    sock: UdpSocket,
+    /// Set where Don't Fragment cannot be (Darwin, IPv6).
+    #[cfg(not(windows))]
+    known: Option<KnownPmtu>,
+    target: IpAddr,
+    #[cfg(windows)]
+    ttl: Option<u8>,
+}
+
+impl Prober {
+    #[cfg(not(windows))]
+    fn open(target: IpAddr, ttl: Option<u8>) -> io::Result<Self> {
+        let v6 = target.is_ipv6();
+        let sock = open(v6, ttl.map(u32::from))?;
+        let known = (!set_dont_fragment(&sock, v6)?).then(|| KnownPmtu::new(target));
+        Ok(Self {
+            sock,
+            known,
+            target,
+        })
+    }
+
+    #[cfg(windows)]
+    fn open(target: IpAddr, ttl: Option<u8>) -> io::Result<Self> {
+        Ok(Self { target, ttl })
+    }
+
+    /// Probes carry Don't Fragment, or sizes the system would fragment are
+    /// never sent (Windows).
+    fn dont_fragment(&self) -> bool {
+        #[cfg(not(windows))]
+        return self.known.is_none();
+        #[cfg(windows)]
+        true
+    }
+
+    /// The outcome of a size that is not sent: the system already knows a
+    /// smaller path MTU (or, on Windows, its own link is smaller).
+    fn not_sent(&self, size: u16) -> Option<PmtuOutcome> {
+        #[cfg(not(windows))]
+        return self
+            .known
+            .as_ref()
+            .and_then(KnownPmtu::get)
+            .filter(|&m| size > m)
+            .map(|mtu| PmtuOutcome::Known { mtu });
+        #[cfg(windows)]
+        crate::windows::refused(self.target, size)
+    }
+
+    fn probe(&self, size: u16, seq: u16, timeout: Duration) -> io::Result<PmtuOutcome> {
+        #[cfg(not(windows))]
+        return probe(
+            &self.sock,
+            self.target,
+            self.target.is_ipv6(),
+            size,
+            seq,
+            timeout,
+        );
+        #[cfg(windows)]
+        {
+            let _ = seq;
+            crate::windows::pmtu_probe(self.target, self.ttl.map(u32::from), size, timeout)
+        }
+    }
 }
 
 /// One hop of [`locate_black_hole`]: what a small and a large probe with
@@ -301,24 +381,26 @@ pub fn locate_black_hole(
     max_hops: u8,
     opts: &PmtuOptions,
 ) -> io::Result<Option<BlackHoleTrace>> {
-    let v6 = target.is_ipv6();
     let first = crate::random_u16();
     let hops: Vec<Option<HopSizes>> = std::thread::scope(|s| {
         let handles: Vec<_> = (1..=max_hops.max(1))
             .map(|ttl| {
                 s.spawn(move || -> io::Result<Option<HopSizes>> {
-                    let sock = open(v6, Some(ttl.into()))?;
-                    if !set_dont_fragment(&sock, v6)? {
+                    let prober = Prober::open(target, Some(ttl))?;
+                    if !prober.dont_fragment() {
                         return Ok(None);
                     }
                     // Distinct sequence numbers per hop and size: Darwin
                     // delivers every ICMP message to every ICMP socket.
                     let mut seq = first.wrapping_add(u16::from(ttl) * 8);
                     let mut send = |size| -> io::Result<PmtuOutcome> {
+                        if let Some(not_sent) = prober.not_sent(size) {
+                            return Ok(not_sent);
+                        }
                         let mut outcome = PmtuOutcome::Timeout;
                         for _ in 0..opts.tries.max(1) {
                             seq = seq.wrapping_add(1);
-                            outcome = probe(&sock, target, v6, size, seq, opts.timeout)?;
+                            outcome = prober.probe(size, seq, opts.timeout)?;
                             if outcome != PmtuOutcome::Timeout {
                                 break;
                             }
@@ -478,15 +560,20 @@ impl Search {
 /// anything: what the route's interface takes (Linux may lower it to a path
 /// MTU it has cached for the target). `None` where it cannot be read.
 pub fn link_mtu(target: IpAddr) -> Option<u16> {
-    let any = if target.is_ipv6() {
-        SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0))
-    } else {
-        SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0))
-    };
-    let sock = UdpSocket::bind(any).ok()?;
-    // Connecting a UDP socket picks the route; nothing is sent.
-    sock.connect(SocketAddr::new(target, 9)).ok()?;
-    route_mtu(&sock, target.is_ipv6())
+    #[cfg(windows)]
+    return crate::windows::link_mtu(target);
+    #[cfg(not(windows))]
+    {
+        let any = if target.is_ipv6() {
+            SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0))
+        } else {
+            SocketAddr::from((std::net::Ipv4Addr::UNSPECIFIED, 0))
+        };
+        let sock = UdpSocket::bind(any).ok()?;
+        // Connecting a UDP socket picks the route; nothing is sent.
+        sock.connect(SocketAddr::new(target, 9)).ok()?;
+        route_mtu(&sock, target.is_ipv6())
+    }
 }
 
 /// Linux / Android: `IP_MTU` / `IPV6_MTU` of a connected socket.
@@ -573,15 +660,22 @@ fn route_mtu(sock: &UdpSocket, _v6: bool) -> Option<u16> {
         .map(|(_, mtu)| u16::try_from(mtu).unwrap_or(u16::MAX))
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple")))]
+#[cfg(not(any(
+    target_os = "linux",
+    target_os = "android",
+    target_vendor = "apple",
+    windows
+)))]
 fn route_mtu(_sock: &UdpSocket, _v6: bool) -> Option<u16> {
     None
 }
 
+#[cfg(not(windows))]
 /// The path MTU the system has cached for a destination, read through a
 /// connected UDP socket (`IPV6_PATHMTU`, RFC 3542); connecting sends nothing.
 struct KnownPmtu(Option<UdpSocket>);
 
+#[cfg(not(windows))]
 impl KnownPmtu {
     fn new(target: IpAddr) -> Self {
         let any = if target.is_ipv6() {
@@ -631,6 +725,7 @@ impl KnownPmtu {
     }
 }
 
+#[cfg(not(windows))]
 /// Set Don't Fragment. `Ok(false)`: the platform does not let apps set it
 /// for this family (iOS / macOS, ICMPv6) — the search then avoids sizes the
 /// system would fragment, see [`KnownPmtu`].
@@ -745,6 +840,7 @@ pub fn parse_too_big(buf: &[u8], v6: bool, seq: u16) -> Option<Option<u16>> {
     }
 }
 
+#[cfg(not(windows))]
 fn probe(
     sock: &UdpSocket,
     target: IpAddr,
@@ -770,6 +866,7 @@ fn probe(
     wait(sock, v6, seq, started, timeout)
 }
 
+#[cfg(not(windows))]
 fn is_too_big(e: &io::Error) -> bool {
     #[cfg(unix)]
     {
@@ -856,7 +953,7 @@ fn wait(
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
 fn wait(
     sock: &UdpSocket,
     v6: bool,
@@ -918,6 +1015,7 @@ fn wait(
     }
 }
 
+#[cfg(not(windows))]
 fn is_echo_reply(buf: &[u8], v6: bool, seq: u16) -> bool {
     let icmp = if v6 {
         strip_ipv6_header(buf)

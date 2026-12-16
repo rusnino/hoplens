@@ -20,16 +20,33 @@
 //! module): the flow id is then the source port. Dublin traceroute's NAT
 //! detection (from the IP ID of quoted packets) needs raw sockets and is not
 //! possible in a mobile app. See docs/probing.md.
+//!
+//! Windows sends Echo Requests only through the IP Helper API, which picks
+//! identifier and sequence number itself: no flow can be fixed there
+//! ([`paris_flows`] is false). The same calls still probe every TTL, as a
+//! classic ICMP traceroute.
 
 use std::collections::BTreeMap;
 use std::io;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::IpAddr;
+#[cfg(not(windows))]
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(windows))]
+use std::time::Instant;
 
-use crate::{
-    checksum, classify, open_socket, Hop, Outcome, ICMP6_ECHO_REQUEST, ICMP_ECHO_REQUEST, PAYLOAD,
-};
+use crate::{checksum, Hop, Outcome, ICMP6_ECHO_REQUEST, ICMP_ECHO_REQUEST, PAYLOAD};
+#[cfg(not(windows))]
+use crate::{classify, open_socket};
+
+/// Probes of one flow keep one identifier and checksum, so per-flow load
+/// balancers keep them on one path (Paris traceroute). False on Windows,
+/// where the system picks identifier and sequence number: its traces are
+/// classic ICMP traceroutes.
+pub const fn paris_flows() -> bool {
+    !cfg!(windows)
+}
 
 /// A load-balancing flow; probes with the same id take the same path through
 /// per-flow load balancers. Prefer ids in 32768..=60999 (the usual ephemeral
@@ -299,6 +316,7 @@ fn distinct_responders(probes: &[FlowProbe]) -> usize {
 }
 
 /// A socket whose probes all carry `flow`'s identifier.
+#[cfg(not(windows))]
 fn open_flow_socket(v6: bool, ttl: Option<u8>, flow: FlowId) -> io::Result<UdpSocket> {
     let socket = open_socket(v6, ttl.map(u32::from))?;
     #[cfg(any(target_os = "linux", target_os = "android"))]
@@ -406,6 +424,7 @@ fn random_u64() -> u64 {
 /// cannot change between rounds even when [`FlowId`]'s bind failed and the
 /// kernel picked one.
 pub struct PathFlow {
+    #[cfg(not(windows))]
     sock: UdpSocket,
     target: IpAddr,
     flow: FlowId,
@@ -414,9 +433,9 @@ pub struct PathFlow {
 
 impl PathFlow {
     pub fn open(target: IpAddr, flow: FlowId) -> io::Result<Self> {
-        let sock = open_flow_socket(target.is_ipv6(), None, flow)?;
         Ok(Self {
-            sock,
+            #[cfg(not(windows))]
+            sock: open_flow_socket(target.is_ipv6(), None, flow)?,
             target,
             flow,
             _hold: Hold::new(flow),
@@ -438,6 +457,21 @@ impl PathFlow {
 
     /// Probe each TTL of `ttls` once, in parallel; probe `i` has sequence
     /// number `first_seq + i`. Outcomes in the order of `ttls`.
+    #[cfg(windows)]
+    pub fn probe(
+        &self,
+        ttls: &[u8],
+        first_seq: u16,
+        timeout: Duration,
+    ) -> io::Result<Vec<Outcome>> {
+        let _ = first_seq;
+        let target = self.target;
+        echo_all(ttls.iter().map(|&ttl| (target, ttl)), timeout)
+    }
+
+    /// Probe each TTL of `ttls` once, in parallel; probe `i` has sequence
+    /// number `first_seq + i`. Outcomes in the order of `ttls`.
+    #[cfg(not(windows))]
     pub fn probe(
         &self,
         ttls: &[u8],
@@ -464,8 +498,47 @@ impl PathFlow {
     }
 }
 
+/// Windows: one API call per (target, TTL), all in parallel; outcomes in
+/// order.
+#[cfg(windows)]
+fn echo_all(
+    probes: impl Iterator<Item = (IpAddr, u8)>,
+    timeout: Duration,
+) -> io::Result<Vec<Outcome>> {
+    let probes: Vec<(IpAddr, u8)> = probes.collect();
+    std::thread::scope(|s| {
+        let handles: Vec<_> = probes
+            .iter()
+            .map(|&(target, ttl)| {
+                s.spawn(move || {
+                    crate::windows::echo(target, Some(ttl.into()), timeout, PAYLOAD, false)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("probe thread panicked"))
+            .collect()
+    })
+}
+
+/// Windows: the probes of one "flow" as independent API calls (no flow can
+/// be fixed there).
+#[cfg(windows)]
+fn probe_flow(
+    target: IpAddr,
+    ttl: u8,
+    flow: FlowId,
+    seqs: &[u16],
+    timeout: Duration,
+) -> io::Result<Vec<Outcome>> {
+    let _hold = Hold::new(flow);
+    echo_all(seqs.iter().map(|_| (target, ttl)), timeout)
+}
+
 /// Send the probes of one flow from one socket and collect their outcomes,
 /// in the order of `seqs`.
+#[cfg(not(windows))]
 fn probe_flow(
     target: IpAddr,
     ttl: u8,
@@ -486,6 +559,7 @@ fn probe_flow(
 
 /// Send one probe; a send that only reported an earlier probe's ICMP error
 /// is repeated.
+#[cfg(not(windows))]
 fn send(sock: &UdpSocket, packet: &[u8], to: SocketAddr) -> io::Result<()> {
     let mut retries = 0;
     loop {
@@ -557,7 +631,7 @@ fn wait_all(
     Ok(out)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
 fn wait_all(
     sock: &UdpSocket,
     v6: bool,
@@ -599,6 +673,7 @@ fn slot(seqs: &[u16], out: &[Outcome], seq: u16) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+#[cfg(not(windows))]
 fn record(
     buf: &[u8],
     v6: bool,
