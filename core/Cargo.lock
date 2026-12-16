@@ -687,7 +687,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-bandwidth"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -698,8 +698,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "hoplens-cli"
+version = "0.52.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "hoplens-lookup",
+ "hoplens-monitor",
+ "hoplens-netinfo",
+ "hoplens-probe",
+ "hoplens-scan",
+ "hoplens-stats",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hoplens-lookup"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "critical-section",
  "hickory-proto",
@@ -709,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-monitor"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "hoplens-probe",
  "hoplens-stats",
@@ -719,14 +735,14 @@ dependencies = [
 
 [[package]]
 name = "hoplens-netinfo"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "hoplens-probe"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "libc",
  "socket2",
@@ -734,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-scan"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "hoplens-lookup",
  "hoplens-netinfo",
@@ -745,7 +761,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-stats"
-version = "0.51.0"
+version = "0.52.0"
 
 [[package]]
 name = "http"
@@ -1783,6 +1799,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",

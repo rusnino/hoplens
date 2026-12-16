@@ -1,0 +1,31 @@
+[package]
+name = "hoplens-cli"
+description = "HopLens on the command line: ping, traceroute report, path MTU, DNS, WHOIS, ASN, port scan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+# A member of the Rust workspace in core/ (one Cargo.lock, one version), kept
+# outside core/ because the CLI may later do what the mobile sandbox cannot
+# (docs/cli.md).
+workspace = "../core"
+publish = false
+
+[[bin]]
+name = "hoplens"
+path = "src/main.rs"
+
+[dependencies]
+hoplens-lookup = { path = "../core/lookup" }
+hoplens-monitor = { path = "../core/monitor" }
+hoplens-netinfo = { path = "../core/netinfo" }
+hoplens-probe = { path = "../core/probe" }
+hoplens-scan = { path = "../core/scan" }
+hoplens-stats = { path = "../core/stats" }
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: `format` stays the first key of the trace report, which
+# adds fields to the monitor's own export.
+serde_json = { version = "1", features = ["preserve_order"] }

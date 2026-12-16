@@ -1,0 +1,140 @@
+//! `hoplens`: the HopLens network diagnostics on the command line, over the
+//! same Rust core as the app (`core/`). Every command is a thin adapter: the
+//! networking lives in the core crates. See docs/cli.md.
+
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+mod errors;
+mod hops;
+mod lookups;
+mod mtu;
+mod netinfo;
+mod ping;
+mod ports;
+mod target;
+mod text;
+mod trace;
+
+#[derive(Parser)]
+#[command(
+    name = "hoplens",
+    version,
+    about = "Network diagnostics: ping, traceroute report, path MTU, DNS, WHOIS, ASN, port scan",
+    long_about = None,
+    after_help = "Docs: https://github.com/rusnino/hoplens/blob/main/docs/cli.md"
+)]
+struct Cli {
+    /// Print the result as one JSON document on stdout instead of text.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Echo Requests to a host, with loss and latency statistics.
+    Ping(ping::PingArgs),
+    /// Traceroute report: every hop probed for several rounds along one
+    /// path (Paris flow), like `mtr --report`.
+    Trace(trace::TraceArgs),
+    /// Largest packet that reaches a host without fragmentation.
+    Mtu(mtu::MtuArgs),
+    /// DNS query to public resolvers (or the servers given).
+    Dns(lookups::DnsArgs),
+    /// WHOIS for a domain, an IP address or an AS number, following referrals.
+    Whois(lookups::WhoisArgs),
+    /// Origin AS of an IP address (Team Cymru).
+    Asn(lookups::AsnArgs),
+    /// The public IPv4 and IPv6 addresses the internet sees.
+    Myip(lookups::MyipArgs),
+    /// Local network interfaces and their addresses.
+    Netinfo,
+    /// TCP connect scan of a host's ports.
+    Ports(ports::PortsArgs),
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let json = cli.json;
+    let result = match cli.command {
+        Command::Ping(a) => ping::run(&a, json),
+        Command::Trace(a) => trace::run(&a, json),
+        Command::Mtu(a) => mtu::run(&a, json),
+        Command::Dns(a) => lookups::dns(&a, json),
+        Command::Whois(a) => lookups::whois(&a, json),
+        Command::Asn(a) => lookups::asn(&a, json),
+        Command::Myip(a) => lookups::myip(&a, json),
+        Command::Netinfo => netinfo::run(json),
+        Command::Ports(a) => ports::run(&a, json),
+    };
+    match result {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("hoplens: {}", error_text(&e));
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// The error and its causes, "outer: inner", without repeating a cause that
+/// the message above it already quotes (lookup errors include their source).
+fn error_text(e: &anyhow::Error) -> String {
+    let mut out = String::new();
+    for cause in e.chain() {
+        let msg = cause.to_string();
+        if out.ends_with(&msg) {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str(": ");
+        }
+        out.push_str(&msg);
+    }
+    out
+}
+
+/// Print `value` as pretty JSON on stdout.
+pub(crate) fn print_json(value: &impl serde::Serialize) -> anyhow::Result<()> {
+    println!("{}", serde_json::to_string_pretty(value)?);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn the_command_line_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn json_is_accepted_after_the_command() {
+        let cli =
+            Cli::try_parse_from(["hoplens", "ping", "-c", "2", "example.com", "--json"]).unwrap();
+        assert!(cli.json);
+        assert!(matches!(cli.command, Command::Ping(_)));
+    }
+
+    #[test]
+    fn errors_do_not_repeat_their_cause() {
+        let io = std::io::Error::other("connection refused");
+        let e = anyhow::Error::new(hoplens_lookup::LookupError::Io {
+            server: "whois.iana.org:43".into(),
+            source: io,
+        });
+        assert_eq!(error_text(&e), "whois.iana.org:43: connection refused");
+        let e = anyhow::anyhow!("inner").context("outer");
+        assert_eq!(error_text(&e), "outer: inner");
+    }
+
+    #[test]
+    fn ipv4_and_ipv6_exclude_each_other() {
+        assert!(Cli::try_parse_from(["hoplens", "trace", "-4", "-6", "example.com"]).is_err());
+        assert!(Cli::try_parse_from(["hoplens", "ping", "-c", "0", "example.com"]).is_err());
+    }
+}

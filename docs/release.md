@@ -30,10 +30,10 @@ gh workflow run tag-release -R rusnino/hoplens -f prerelease=false
 
 Re-running for an existing tag only refreshes the notes and flags. A tag
 pushed by a workflow does not start other workflows, but a dispatch does:
-when it publishes a new release and the upload key is in the secrets,
-`tag-release` starts the `release` build for the tag, which attaches the
-signed APK. Without the key it skips that build (a notice in the run says
-so). To build by hand: `gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
+when it publishes a new release, `tag-release` starts the `cli-release`
+build for the tag (the command-line tool, below) and, when the upload key is
+in the secrets, the `release` build, which attaches the signed APK. Without
+the key it skips that build (a notice in the run says so). To build by hand: `gh workflow run release -R rusnino/hoplens --ref vX.Y.Z`.
 
 The workflow token (`GITHUB_TOKEN`) cannot create a tag on a commit whose
 `.github/workflows/` files exist on no branch any more — an older commit,
@@ -57,6 +57,40 @@ git tag -a v0.6.0 <commit> -m "HopLens 0.6.0" && git push origin v0.6.0
 
 Pushing more than three tags at once starts no workflows (GitHub creates no
 events then), so push them in small groups if the `release` build should run.
+
+## Command-line tool (macOS, Linux)
+
+`hoplens` ([cli.md](cli.md)) has the project's version and ships with every
+`vX.Y.Z`. For a new release `tag-release` starts the `cli-release` workflow
+(no signing key needed), which:
+
+1. builds `hoplens` for `aarch64-apple-darwin`, `x86_64-apple-darwin`,
+   `x86_64-unknown-linux-gnu` (on Ubuntu 22.04, so glibc 2.35+) and
+   `aarch64-unknown-linux-gnu`, and packs each with `LICENSE-MIT`,
+   `LICENSE-APACHE`, `THIRD-PARTY-LICENSES.md` (cargo-about with
+   `cli/about.toml`, `.github/scripts/cli-licenses.py`) and `docs/cli.md`
+   into `hoplens-<version>-<target>.tar.gz` plus a `.sha256`;
+2. attaches them to the GitHub Release of the tag;
+3. writes `Formula/hoplens.rb` in
+   [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) through
+   the contents API (`.github/scripts/homebrew-formula.py`), so
+   `brew install rusnino/tap/hoplens` gets the new version.
+
+Step 3 needs a token that may write to the tap — once:
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate:
+   repository access *Only select repositories* → `rusnino/homebrew-tap`,
+   permission *Contents: Read and write*. Note its expiry date.
+2. `gh secret set HOMEBREW_TAP_TOKEN -R rusnino/hoplens` and paste it.
+
+Without the secret the archives are still attached and the run notes that
+the formula was not updated; an expired token fails that step — renew it and
+re-run the job. Whether GitHub shows the tap's commits made with a personal
+token as Verified: check the first one; if not, a GitHub App token instead
+of the personal one gives verified commits.
+
+By hand: `gh workflow run cli-release -R rusnino/hoplens --ref vX.Y.Z`
+(from a branch it only builds the archives, as run artifacts).
 
 ## Android
 

@@ -1,7 +1,8 @@
 name: advisories
 
 # Security advisories for the app's dependencies: RustSec for the Rust crates
-# that ship (app/rust/deny.toml), OSV for the Dart packages (app/pubspec.lock).
+# that ship (app/rust/deny.toml; the `hoplens` CLI's: cli/deny.toml), OSV for
+# the Dart packages (app/pubspec.lock).
 # Daily, and whenever those dependencies change. A scheduled run that finds
 # something opens an issue per ecosystem, or comments on the open one. Agents
 # read these issues (their tokens cannot read Dependabot alerts). Triage:
@@ -15,6 +16,9 @@ on:
       - "app/rust/Cargo.toml"
       - "app/rust/deny.toml"
       - "core/**/Cargo.toml"
+      - "core/Cargo.lock"
+      - "cli/Cargo.toml"
+      - "cli/deny.toml"
       - "app/pubspec.lock"
       - ".github/workflows/advisories.yml"
   pull_request:
@@ -23,6 +27,9 @@ on:
       - "app/rust/Cargo.toml"
       - "app/rust/deny.toml"
       - "core/**/Cargo.toml"
+      - "core/Cargo.lock"
+      - "cli/Cargo.toml"
+      - "cli/deny.toml"
       - "app/pubspec.lock"
       - ".github/workflows/advisories.yml"
   schedule:
@@ -48,6 +55,12 @@ jobs:
         run: |
           set -o pipefail
           cargo deny --color never --manifest-path app/rust/Cargo.toml check advisories 2>&1 | tee deny.log
+      # The command-line tool ships too, built from core/Cargo.lock.
+      - name: cargo deny check advisories (hoplens CLI)
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          cargo deny --color never --manifest-path cli/Cargo.toml --config cli/deny.toml check advisories 2>&1 | tee -a deny.log
       - name: Open or update the advisories issue
         if: failure() && github.event_name == 'schedule'
         env:
