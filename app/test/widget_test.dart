@@ -319,7 +319,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.53.0'), findsOneWidget);
+    expect(find.text('Version 0.54.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -393,7 +393,7 @@ void main() {
     expect(about.path, '/rusnino/hoplens/issues/new');
     expect(about.queryParameters, {
       'template': 'bug.yml',
-      'version': '0.53.0',
+      'version': '0.54.0',
       'system': 'Android 15 (API 35)',
       'device': 'Google Pixel 7',
     });
@@ -420,11 +420,11 @@ void main() {
     );
     await tester.tap(find.text('Open GitHub'));
     await tester.pumpAndSettle();
-    expect(copied, startsWith('HopLens 0.53.0 · Ping · example.com'));
+    expect(copied, startsWith('HopLens 0.54.0 · Ping · example.com'));
     final uri = opened.single;
     expect(uri.queryParameters['tool'], 'Ping');
     expect(uri.queryParameters['title'], 'Ping: ');
-    expect(uri.queryParameters['version'], '0.53.0');
+    expect(uri.queryParameters['version'], '0.54.0');
   }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
@@ -1756,7 +1756,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.53.0 · Ping · example.com'),
+      startsWith('HopLens 0.54.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -2081,7 +2081,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.53.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.54.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -2199,7 +2199,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.53.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.54.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2958,7 +2958,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.53.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.54.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

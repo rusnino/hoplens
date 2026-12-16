@@ -27,6 +27,18 @@ measurements can keep running while the user looks elsewhere.
   stays as "Done · …" with its result until it is opened or cleared (✕).
   The Overview tab shows how many still run in a badge ("2 measuring" to
   screen readers).
+- **On tablets and wide windows** (since v0.54) the same list is in sight
+  from every section: a **Measuring** section in the iPad sidebar (840 pt
+  and up) and in Android's expanded rail (1200 dp and up), one row per
+  measurement — the ones running where they were started (a tool on a
+  target, in Tools) as well as the ones left with Back. The row of the
+  measurement on screen is marked. A tap brings it to the front: its
+  section, the page it is on, its tab on a target; one left with Back
+  reopens. In a rail with more than six, the rest are on Overview. On a
+  wide Overview (808 and up inside the page) the list is a dashboard
+  column: a card per measurement with its status, a bar chart of the last
+  60 values (lost ones in red; Mbit/s for a bandwidth test, read to screen
+  readers as a summary), Stop, and Clear once it is done.
 - Back from a screen whose measurement has ended, or was never started,
   closes it as before; Stop on the screen works as before. A monitor
   session is saved to History when it is paused, stopped from the line or
@@ -52,7 +64,11 @@ app's shell, by a `GlobalKey`: nothing restarts, nothing is copied. The
 host keeps it laid out but not painted, hit-tested, focused, read by screen
 readers or animated, and keeps its heroes (a FAB) from flying. A tap on
 its line in `LiveStrip` moves the subtree back into a new page in the
-Overview tab. Clearing a finished line lets the subtree go (its screen's
+Overview tab. The tablet lists (`app/lib/home/measuring.dart`) read the
+same registry, which also lists tools still on their own page; a tap on
+one of those goes to its section, pops the pages above it and asks the
+target to show its tab (`RevealTool`). Each tool knows whether it is on
+screen (its ticker mode, visibility and current route) and marks its row. Clearing a finished line lets the subtree go (its screen's
 `dispose` runs as on Back before). Screens shown without the shell (the
 screenshot tests) have no host and close on Back as before.
 

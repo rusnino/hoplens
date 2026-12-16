@@ -521,6 +521,31 @@ void main() {
     );
     expect(row.flagsCollection.isSelected, Tristate.isTrue);
 
+    // What is measuring, in the sidebar or the rail and on Overview's
+    // dashboard: a monitor left running.
+    await tester.tap(find.text('Overview').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Monitor path to 8.8.8.8'));
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await tester.binding.handlePopRoute();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 600));
+    }
+    await _checkGuidelines(tester);
+    expect(
+      find.bySemanticsLabel('Stop Path monitor · 8.8.8.8'),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'^Path monitor · 8\.8\.8\.8: ')),
+      findsOneWidget,
+    );
+    LiveMeasurements.instance.stop(LiveMeasurements.instance.listed.single);
+    await tester.pump(const Duration(seconds: 2));
+
     // A target: a hop's details beside the hops.
     await tester.tap(find.text('Overview').first);
     await tester.pumpAndSettle();

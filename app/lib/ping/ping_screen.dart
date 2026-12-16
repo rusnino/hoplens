@@ -91,6 +91,14 @@ class _PingScreenState extends State<PingScreen>
   }
 
   @override
+  List<double?> get liveSeries => [
+    for (final r in _results.skip(
+      _results.length > 60 ? _results.length - 60 : 0,
+    ))
+      r.kind == ProbeKind.echoReply ? r.rttMs : null,
+  ];
+
+  @override
   void liveStop() => _stop();
 
   @override

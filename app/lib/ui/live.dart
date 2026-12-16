@@ -44,6 +44,11 @@ class LiveMeasurements extends ChangeNotifier {
   /// Set by the host.
   void Function(LiveTool tool)? _onEnded;
   void Function()? _onLeft;
+  void Function(LivePageController page)? _openLeft;
+
+  /// Set by the app's shell: brings a measurement on a page into view (its
+  /// section, its tool tab, the pages over it closed as with Back).
+  void Function(LiveTool tool)? reveal;
 
   /// Pages left while measuring, oldest first.
   List<LivePageController> get away => List.unmodifiable(_away);
@@ -53,6 +58,35 @@ class LiveMeasurements extends ChangeNotifier {
 
   /// Running tools that were left: the Overview tab's badge.
   int get running => tools.where((t) => t.liveRunning).length;
+
+  /// What the Measuring lists show (Overview, the iPad sidebar, a tablet's
+  /// rail): every measurement that runs — on a page or left with Back — and
+  /// those left that have ended since; oldest first.
+  List<LiveTool> get listed {
+    final left = tools.toSet();
+    return [
+      for (final t in _all)
+        if (t.liveRunning || left.contains(t)) t,
+    ];
+  }
+
+  /// [tool] was left with Back and runs (or ran) off screen.
+  bool isLeft(LiveTool tool) => _pageOf(tool) != null;
+
+  /// [tool] is on screen now: its page is in front, its section and tool
+  /// tab are the ones shown (as the tool last saw them).
+  bool isShown(LiveTool tool) => !isLeft(tool) && tool._shown;
+
+  /// Goes to [tool]: a page left with Back opens again on Overview; one
+  /// still on a page comes into view.
+  void open(LiveTool tool) {
+    final page = _pageOf(tool);
+    if (page != null) {
+      _openLeft?.call(page);
+    } else if (tool.mounted) {
+      reveal?.call(tool);
+    }
+  }
 
   /// A [LiveHost] is mounted (the app's shell); without one, Back ends a
   /// measurement as it used to.
@@ -149,6 +183,10 @@ mixin LiveTool<T extends StatefulWidget> on State<T> {
   LivePageController? _page;
   bool _wasRunning = false;
 
+  /// On screen: in front, in the section and tab shown ([LiveMeasurements.
+  /// isShown]); updated when any of that changes.
+  bool _shown = false;
+
   bool get liveRunning;
 
   /// "Path monitor · 1.1.1.1".
@@ -156,6 +194,13 @@ mixin LiveTool<T extends StatefulWidget> on State<T> {
 
   /// "34 rounds · 18 ms" — the screen's own status line, short.
   String get liveStatus;
+
+  /// The latest round trips in milliseconds (null: lost), oldest first, for
+  /// a small chart in the Measuring lists; none for a tool without one.
+  List<double?> get liveSeries => const [];
+
+  /// The unit of [liveSeries].
+  String get liveUnit => 'ms';
 
   /// Stop (or pause) the measurement; what it measured is saved as when
   /// the screen's own Stop is pressed.
@@ -175,6 +220,15 @@ mixin LiveTool<T extends StatefulWidget> on State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final shown =
+        TickerMode.valuesOf(context).enabled &&
+        Visibility.of(context) &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    if (shown != _shown) {
+      _shown = shown;
+      // The Measuring lists mark it; not while this tree builds.
+      scheduleMicrotask(LiveMeasurements.instance.changed);
+    }
     LiveMeasurements.instance._all.add(this);
     final page = _LiveScope.maybeOf(context);
     if (page != _page) {
@@ -337,6 +391,7 @@ class _LiveHostState extends State<LiveHost> {
     _live.addListener(_changed);
     _live._onEnded = _ended;
     _live._onLeft = _offer;
+    _live._openLeft = _open;
     MeasurementNotices.onTap = _tapped;
     MeasurementNotices.listen();
     _retick();
@@ -348,6 +403,7 @@ class _LiveHostState extends State<LiveHost> {
     _live.removeListener(_changed);
     if (_live._onEnded == _ended) _live._onEnded = null;
     if (_live._onLeft == _offer) _live._onLeft = null;
+    if (_live._openLeft == _open) _live._openLeft = null;
     if (MeasurementNotices.onTap == _tapped) MeasurementNotices.onTap = null;
     _tick?.cancel();
     super.dispose();
@@ -413,17 +469,17 @@ class _LiveHostState extends State<LiveHost> {
     }
   }
 
-  /// While something left runs, the strip and badge move every second;
-  /// the tick after the last one ends shows it done.
+  /// While something runs, the Measuring lists and the badge move every
+  /// second; the tick after the last one ends shows it done.
   void _changed() {
     _retick();
     if (mounted) setState(() {});
   }
 
   void _retick() {
-    if (_live.running > 0) {
+    if (_live.anyRunning) {
       _tick ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (_live.running == 0) {
+        if (!_live.anyRunning) {
           _tick?.cancel();
           _tick = null;
         }
@@ -457,9 +513,9 @@ class _LiveHostState extends State<LiveHost> {
   );
 }
 
-/// The measurements left with Back, at the top of Overview: each with its
-/// status, a tap to go back to it, Stop while it runs and a way to clear it
-/// once it is done.
+/// The measurements running (and those left with Back that have ended), at
+/// the top of Overview on a phone: each with its status, a tap to go to it,
+/// Stop while it runs and a way to clear it once it is done.
 class LiveStrip extends StatefulWidget {
   const LiveStrip({super.key});
 
@@ -486,15 +542,9 @@ class _LiveStripState extends State<LiveStrip> {
     if (mounted) setState(() {});
   }
 
-  void _open(LiveTool tool) {
-    final page = _live._pageOf(tool);
-    if (page == null) return;
-    _reopen(Navigator.of(context), page, apple: isApple(context));
-  }
-
   @override
   Widget build(BuildContext context) {
-    final tools = _live.tools;
+    final tools = _live.listed;
     if (tools.isEmpty) return const SizedBox.shrink();
     return AdaptiveSection(
       header: 'Measuring',
@@ -520,11 +570,25 @@ class _LiveStripState extends State<LiveStrip> {
                     cupertinoIcon: CupertinoIcons.clear,
                     onPressed: () => _live.dismiss(t),
                   ).build(context),
-            onTap: () => _open(t),
+            onTap: () => _live.open(t),
           ),
       ],
     );
   }
+}
+
+/// Around a tool that shares its page with others (the target screen's
+/// tabs): how to show it when it is opened from a Measuring list.
+class RevealTool extends InheritedWidget {
+  const RevealTool({super.key, required this.onReveal, required super.child});
+
+  final VoidCallback onReveal;
+
+  static VoidCallback? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<RevealTool>()?.onReveal;
+
+  @override
+  bool updateShouldNotify(RevealTool old) => false;
 }
 
 /// Shows a page left with Back again in [navigator]. The host lets go of it

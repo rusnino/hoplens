@@ -121,6 +121,18 @@ class _BandwidthScreenState extends State<BandwidthScreen>
     return '$s of $_seconds s · ${_mbps(last.mbps)}';
   }
 
+  /// Throughput, second by second.
+  @override
+  List<double?> get liveSeries => [
+    for (final s in _samples.skip(
+      _samples.length > 60 ? _samples.length - 60 : 0,
+    ))
+      s.mbps,
+  ];
+
+  @override
+  String get liveUnit => 'Mbit/s';
+
   @override
   void liveStop() => _run?.cancel();
 

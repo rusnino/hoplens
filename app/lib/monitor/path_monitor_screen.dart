@@ -100,6 +100,15 @@ class _PathMonitorScreenState extends State<PathMonitorScreen>
     ].join(' · ');
   }
 
+  /// The target's round trips.
+  @override
+  List<double?> get liveSeries {
+    final snap = _snap;
+    final target = snap?.hops.where((h) => h.ttl == snap.targetTtl).firstOrNull;
+    final ms = target?.historyMs ?? const <double?>[];
+    return ms.length > 60 ? ms.sublist(ms.length - 60) : ms;
+  }
+
   @override
   void liveStop() => _pause();
 

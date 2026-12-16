@@ -62,6 +62,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.51 ✅ | Keyboard and pointer: ⌘R / Ctrl+R runs the page's main action, Esc stops it, a secondary click opens a hop's actions or a saved target's menu — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.52 ✅ | `hoplens` command-line tool for macOS and Linux on the same core: ping, traceroute report (one Paris flow, mtr-style, names and AS per hop), path MTU with black holes, DNS, WHOIS, ASN, public IP, interfaces, port scan — text or JSON; release archives for 4 targets and `brew install rusnino/tap/hoplens` — [docs/cli.md](docs/cli.md) |
 | v0.53 ✅ | A target in a large window: a hop's details and actions beside the hops (trace, monitor, MTU); Android's rail beside every page; iPad action sheets as popovers beside what was tapped — [docs/ux/tablet-review.md](docs/ux/tablet-review.md) |
+| v0.54 ✅ | Measurements in sight on a tablet: **Measuring** in the iPad sidebar and Android's expanded rail (1200 dp and up), a tap brings a measurement to the front; Overview as a two-column dashboard with a live card per measurement (chart of the last 60 values, Stop, Clear) — [docs/running.md](docs/running.md) |
 
 ## Backlog
 
@@ -113,11 +114,10 @@ Play review if left undone. UX items come from the
 **Screen sizes: small and large phones, foldables, tablets** —
 [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 
-- [ ] Measurements in sight on a tablet: a "Measuring" section with live
-      rows in the iPad sidebar and an expanded rail on Android (840+), and
-      Overview as a two-column dashboard with live cards of what is
-      running; later a workspace of pinned live tiles —
-      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §4
+- [ ] A workspace of pinned live tiles on a tablet (as in PingPlotter): up
+      to four targets side by side, each with its own live graph, the set
+      kept between launches —
+      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §4 (C)
 - [ ] iPad between 600 and 840 pt (11" and mini upright): the iPadOS 18
       tab bar at the top instead of the bottom —
       [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1

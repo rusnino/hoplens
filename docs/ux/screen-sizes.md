@@ -106,6 +106,19 @@ tapped, without Cancel, as Apple's guidelines ask. The review of the
 tablet layouts against Apple's and Google's guidelines and the customer
 journeys: [tablet-review.md](tablet-review.md).
 
+**Since v0.54 (measurements in sight).** What runs is listed wherever the
+user is, not only at the top of Overview: under **Measuring** in the iPad
+sidebar (840 and up) and in Android's rail, which widens into an expanded
+rail with labels from 1200 dp. A row shows the tool, the host and the
+status; a tap brings the measurement to the front where it runs (its
+section, its tab on a target) or reopens one left with Back. On a window
+at least 808 wide inside the page, Overview becomes a two-column
+dashboard: search, this network and quick checks on the left; on the
+right a card per measurement with a bar chart of its last 60 values
+(round trips, or Mbit/s for a bandwidth test), Stop or Clear, and the
+saved and recent targets below. Narrower, Overview keeps its single column
+with the Measuring strip at the top — [running.md](../running.md).
+
 ## Think in window sizes, not devices
 
 A window is not a device: split screen, Slide Over, iPadOS 26 windows,

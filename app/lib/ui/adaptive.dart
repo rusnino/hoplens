@@ -129,14 +129,21 @@ const double readableWidth = 720;
 
 /// Side padding that keeps content at most [readableWidth] wide in a box
 /// [width] wide, and never less than [min].
-double readablePadding(double width, double min) =>
-    (width - readableWidth) / 2 > min ? (width - readableWidth) / 2 : min;
+double readablePadding(
+  double width,
+  double min, {
+  double max = readableWidth,
+}) => (width - max) / 2 > min ? (width - max) / 2 : min;
 
 /// [padding] with its sides widened so the content between them is at most
 /// [readableWidth] wide in a box [width] wide.
-EdgeInsets readableInsets(EdgeInsets padding, double width) => padding.copyWith(
-  left: readablePadding(width, padding.left),
-  right: readablePadding(width, padding.right),
+EdgeInsets readableInsets(
+  EdgeInsets padding,
+  double width, {
+  double max = readableWidth,
+}) => padding.copyWith(
+  left: readablePadding(width, padding.left, max: max),
+  right: readablePadding(width, padding.right, max: max),
 );
 
 /// Window size classes of Material 3, used on both platforms: medium from
@@ -191,7 +198,12 @@ class AdaptivePage extends StatelessWidget {
     this.largeTitle = false,
     this.onRefresh,
     this.side,
+    this.maxWidth = readableWidth,
   });
+
+  /// The widest the content gets in a large window: [readableWidth] for
+  /// lists and forms, more for a dashboard of columns.
+  final double maxWidth;
 
   /// Shown beside the list on a page at least 840 wide ([besideShown]): the
   /// details of what was chosen in it (a hop). Not shown on narrower pages.
@@ -236,33 +248,43 @@ class AdaptivePage extends StatelessWidget {
         ? null
         : const AlwaysScrollableScrollPhysics();
     // A readable column in a large window, centred; and [side] beside it.
+    // Laid out for the room the page gets (not its window's width): a page
+    // under another one is not laid out while the window changes, and must
+    // not build for a width its last layout did not have.
     final side = besideShown(context) ? this.side : null;
     final sideWidth = besideWidth(context);
-    Widget readable(Widget Function(EdgeInsets padding) list) {
-      final column = LayoutBuilder(
-        builder: (context, c) => list(readableInsets(listPadding, c.maxWidth)),
-      );
-      if (side == null) return column;
-      return Row(
-        children: [
-          Expanded(child: column),
-          apple
-              ? ColoredBox(
-                  color: CupertinoColors.separator.resolveFrom(context),
-                  child: const SizedBox(width: 0.5),
-                )
-              : const VerticalDivider(width: 1),
-          SizedBox(
-            width: sideWidth,
-            child: Semantics(
-              container: true,
-              explicitChildNodes: true,
-              child: side,
+    Widget readable(Widget Function(EdgeInsets padding) list) => LayoutBuilder(
+      builder: (context, c) {
+        final side = this.side;
+        if (side == null || !expandedWidth(c.maxWidth)) {
+          return list(readableInsets(listPadding, c.maxWidth, max: maxWidth));
+        }
+        final width = c.maxWidth >= 1100 ? 380.0 : 340.0;
+        final divider = apple ? 0.5 : 1.0;
+        final rest = c.maxWidth - width - divider;
+        return Row(
+          children: [
+            Expanded(
+              child: list(readableInsets(listPadding, rest, max: maxWidth)),
             ),
-          ),
-        ],
-      );
-    }
+            apple
+                ? ColoredBox(
+                    color: CupertinoColors.separator.resolveFrom(context),
+                    child: SizedBox(width: divider),
+                  )
+                : VerticalDivider(width: divider),
+            SizedBox(
+              width: width,
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                child: side,
+              ),
+            ),
+          ],
+        );
+      },
+    );
 
     final trailing = actions.isEmpty
         ? null

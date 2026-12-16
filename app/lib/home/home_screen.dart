@@ -20,6 +20,7 @@ import '../ui/adaptive.dart';
 import '../ui/list_detail.dart';
 import '../ui/live.dart';
 import 'favourites_screen.dart';
+import 'measuring.dart';
 import 'saved_targets.dart';
 
 /// Top level: Overview, History and Tools. Phones: a tab bar on iOS and an
@@ -69,10 +70,37 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _local.addListener(_tabChanged);
+    LiveMeasurements.instance.reveal = _reveal;
+  }
+
+  /// A measurement opened from a Measuring list, still on its page: its
+  /// section, the pages over it closed as with Back (from its own navigator
+  /// out to the app's), its tab of a target.
+  void _reveal(LiveTool tool) {
+    final at = tool.context;
+    final section = _SectionIndex.of(at);
+    if (section != null) {
+      if (isApple(context)) {
+        _iosTabs.index = section;
+      } else {
+        _tab = section;
+      }
+    }
+    BuildContext? c = at;
+    while (c != null) {
+      final route = ModalRoute.of(c);
+      final navigator = route?.navigator;
+      if (route == null || navigator == null) break;
+      if (!route.isCurrent) navigator.popUntil((r) => r == route);
+      c = navigator.context;
+    }
+    RevealTool.of(at)?.call();
   }
 
   @override
   void dispose() {
+    final live = LiveMeasurements.instance;
+    if (live.reveal == _reveal) live.reveal = null;
     _sections.removeListener(_tabChanged);
     _local.dispose();
     _iosTabs.dispose();
@@ -132,10 +160,13 @@ class _HomeShellState extends State<HomeShell> {
   /// titles label the Back button of pages pushed above them.
   Widget _iosTab(int i, {required bool sidebar}) => KeyedSubtree(
     key: _tabKeys[i],
-    child: CupertinoTabView(
-      navigatorKey: i == 0 ? _overview : null,
-      defaultTitle: i == 0 && !sidebar ? 'HopLens' : _labels[i],
-      builder: (_) => _page(i),
+    child: _SectionIndex(
+      index: i,
+      child: CupertinoTabView(
+        navigatorKey: i == 0 ? _overview : null,
+        defaultTitle: i == 0 && !sidebar ? 'HopLens' : _labels[i],
+        builder: (_) => _page(i),
+      ),
     ),
   );
 
@@ -179,7 +210,9 @@ class _HomeShellState extends State<HomeShell> {
     final pages = IndexedStack(
       key: _pagesKey,
       index: _tab,
-      children: [_page(0), _page(1), _page(2)],
+      children: [
+        for (var i = 0; i < 3; i++) _SectionIndex(index: i, child: _page(i)),
+      ],
     );
     // A tablet's rail is the app's, beside every page (AppFrame).
     if (AppFrame.railShown(context)) return Scaffold(body: pages);
@@ -303,6 +336,22 @@ class AppFrame extends StatelessWidget {
     return widest + 32 > 80 ? widest + 32 : 80;
   }
 
+  /// The expanded rail: 256 (Material's), wider for large text.
+  static double extendedRailWidth(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    var widest = 0.0;
+    for (final label in _sectionLabels) {
+      final p = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      if (p.width > widest) widest = p.width;
+      p.dispose();
+    }
+    return widest + 112 > 256 ? widest + 112 : 256;
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
@@ -310,7 +359,10 @@ class AppFrame extends StatelessWidget {
     if (tabs == null || isApple(context) || !mediumWidth(media.size.width)) {
       return child;
     }
-    final rail = railWidth(context);
+    // A large window (1200 and up, a 10" tablet on its side): the expanded
+    // rail, labels beside the icons and what is measuring under them.
+    final extended = media.size.width >= 1200;
+    final rail = extended ? extendedRailWidth(context) : railWidth(context);
     final width = media.size.width - rail - media.padding.left;
     return Material(
       child: Row(
@@ -326,10 +378,16 @@ class AppFrame extends StatelessWidget {
                     child: ValueListenableBuilder<int>(
                       valueListenable: tabs,
                       builder: (context, tab, _) => NavigationRail(
-                        minWidth: rail,
+                        minWidth: extended ? 80 : rail,
+                        minExtendedWidth: extended ? rail : null,
+                        extended: extended,
+                        scrollable: extended,
+                        trailing: extended ? RailMeasuring(width: rail) : null,
                         selectedIndex: tab,
                         onDestinationSelected: tabs.select,
-                        labelType: NavigationRailLabelType.all,
+                        labelType: extended
+                            ? NavigationRailLabelType.none
+                            : NavigationRailLabelType.all,
                         destinations: [
                           for (var i = 0; i < 3; i++)
                             NavigationRailDestination(
@@ -377,6 +435,19 @@ class AppFrame extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Which section a widget is in (Overview 0, History 1, Tools 2).
+class _SectionIndex extends InheritedWidget {
+  const _SectionIndex({required this.index, required super.child});
+
+  final int index;
+
+  static int? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_SectionIndex>()?.index;
+
+  @override
+  bool updateShouldNotify(_SectionIndex old) => old.index != index;
 }
 
 class _RailShown extends InheritedWidget {
@@ -606,6 +677,8 @@ class _Sidebar extends StatelessWidget {
             const SizedBox(height: 8),
             for (var i = 0; i < 3; i++)
               _row(context, i, tint: tint, style: theme.textStyle),
+            // What is measuring, in sight from every section.
+            const SidebarMeasuring(),
           ],
         ),
       ),
@@ -879,6 +952,120 @@ class _OverviewScreenState extends State<OverviewScreen> {
     final router = _router;
     final routerIp = router?.ip;
 
+    final search = AdaptiveTextField(
+      controller: _target,
+      label: 'Host, IP address or AS number',
+      helper: _helper(),
+      prefix: const AdaptiveIcon(Icons.search, CupertinoIcons.search),
+      onSubmitted: _open,
+    );
+    final network = AdaptiveSection(
+      header: 'This network',
+      children: [
+        _publicTile('IPv4', v4, _v4Error),
+        _publicTile('IPv6', _v6, _v6Error),
+        AdaptiveTile(
+          icon: const AdaptiveIcon(Icons.router_outlined, CupertinoIcons.wifi),
+          title: 'Router',
+          subtitle: routerIp != null
+              ? [
+                  routerIp,
+                  if (router?.info?.hostname != null) router!.info!.hostname!,
+                ].join(' · ')
+              : router == null
+              ? 'Probing the first hop…'
+              : 'Does not answer ICMP',
+          trailing: router == null
+              ? const AdaptiveSpinner()
+              : _ms(router.ms) == null
+              ? null
+              : Text(
+                  _ms(router.ms)!,
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+          onTap: routerIp == null
+              ? null
+              : () => showHopActions(
+                  context,
+                  engine: e,
+                  ttl: 1,
+                  ip: routerIp,
+                  info: router?.info,
+                ),
+        ),
+        AdaptiveTile(
+          icon: const AdaptiveIcon(Icons.radar, CupertinoIcons.scope),
+          title: 'Devices on this network',
+          subtitle: 'LAN scan',
+          onTap: () => pushPage(
+            context,
+            title: 'LAN scan',
+            builder: (_) => LanScanScreen(engine: e),
+          ),
+        ),
+        AdaptiveTile(
+          icon: const AdaptiveIcon(
+            Icons.lan_outlined,
+            CupertinoIcons.list_bullet,
+          ),
+          title: 'Network details',
+          subtitle: 'Interfaces and first hop',
+          onTap: () => pushPage(
+            context,
+            title: 'Network info',
+            builder: (_) => NetworkInfoScreen(engine: e),
+          ),
+        ),
+      ],
+    );
+    final quick = AdaptiveSection(
+      header: 'Quick checks',
+      footer: 'Tap a hop in any trace for ping, monitoring and WHOIS.',
+      children: [
+        AdaptiveTile(
+          icon: const AdaptiveIcon(
+            Icons.network_ping,
+            CupertinoIcons.waveform_path,
+          ),
+          title: 'Ping the router',
+          subtitle: routerIp ?? 'Waiting for the first hop',
+          onTap: routerIp == null
+              ? null
+              : () => openTarget(
+                  context,
+                  engine: e,
+                  host: routerIp,
+                  tool: TargetTool.ping,
+                ),
+        ),
+        AdaptiveTile(
+          icon: const AdaptiveIcon(
+            Icons.alt_route,
+            CupertinoIcons.arrow_branch,
+          ),
+          title: 'Trace to 1.1.1.1',
+          subtitle: 'Cloudflare DNS',
+          onTap: () => openTarget(context, engine: e, host: '1.1.1.1'),
+        ),
+        AdaptiveTile(
+          icon: const AdaptiveIcon(
+            Icons.timeline,
+            CupertinoIcons.chart_bar_alt_fill,
+          ),
+          title: 'Monitor path to 8.8.8.8',
+          subtitle: 'Google DNS',
+          onTap: () => openTarget(
+            context,
+            engine: e,
+            host: '8.8.8.8',
+            tool: TargetTool.monitor,
+          ),
+        ),
+      ],
+    );
+
     return AdaptivePage(
       // Beside the iPad sidebar, which carries the app's name: the section.
       title: _beside(context) ? 'Overview' : 'HopLens',
@@ -902,129 +1089,69 @@ class _OverviewScreenState extends State<OverviewScreen> {
           onPressed: _loading ? null : _refresh,
         ),
       ],
+      maxWidth: 1120,
       children: [
-        // Measurements left with Back, while there are any.
-        const LiveStrip(),
-        AdaptiveTextField(
-          controller: _target,
-          label: 'Host, IP address or AS number',
-          helper: _helper(),
-          prefix: const AdaptiveIcon(Icons.search, CupertinoIcons.search),
-          onSubmitted: _open,
-        ),
-        const SizedBox(height: 16),
-        _SavedTargets(onOpen: _open, favourites: true),
-        AdaptiveSection(
-          header: 'This network',
-          children: [
-            _publicTile('IPv4', v4, _v4Error),
-            _publicTile('IPv6', _v6, _v6Error),
-            AdaptiveTile(
-              icon: const AdaptiveIcon(
-                Icons.router_outlined,
-                CupertinoIcons.wifi,
-              ),
-              title: 'Router',
-              subtitle: routerIp != null
-                  ? [
-                      routerIp,
-                      if (router?.info?.hostname != null)
-                        router!.info!.hostname!,
-                    ].join(' · ')
-                  : router == null
-                  ? 'Probing the first hop…'
-                  : 'Does not answer ICMP',
-              trailing: router == null
-                  ? const AdaptiveSpinner()
-                  : _ms(router.ms) == null
-                  ? null
-                  : Text(
-                      _ms(router.ms)!,
-                      style: const TextStyle(
-                        fontFeatures: [FontFeature.tabularFigures()],
+        // A dashboard where there is room for two columns (laid out for the
+        // room it gets): this network and quick checks on the left, what is
+        // measuring and recent targets on the right. One readable column
+        // otherwise, under what is measuring.
+        LayoutBuilder(
+          builder: (context, c) {
+            if (c.maxWidth < 808) {
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: readableWidth - 32,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const LiveStrip(),
+                      search,
+                      const SizedBox(height: 16),
+                      _SavedTargets(onOpen: _open, favourites: true),
+                      network,
+                      quick,
+                      _SavedTargets(onOpen: _open, favourites: false),
+                    ],
+                  ),
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                search,
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _SavedTargets(onOpen: _open, favourites: true),
+                          network,
+                          quick,
+                        ],
                       ),
                     ),
-              onTap: routerIp == null
-                  ? null
-                  : () => showHopActions(
-                      context,
-                      engine: e,
-                      ttl: 1,
-                      ip: routerIp,
-                      info: router?.info,
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const MeasuringBoard(),
+                          _SavedTargets(onOpen: _open, favourites: false),
+                        ],
+                      ),
                     ),
-            ),
-            AdaptiveTile(
-              icon: const AdaptiveIcon(Icons.radar, CupertinoIcons.scope),
-              title: 'Devices on this network',
-              subtitle: 'LAN scan',
-              onTap: () => pushPage(
-                context,
-                title: 'LAN scan',
-                builder: (_) => LanScanScreen(engine: e),
-              ),
-            ),
-            AdaptiveTile(
-              icon: const AdaptiveIcon(
-                Icons.lan_outlined,
-                CupertinoIcons.list_bullet,
-              ),
-              title: 'Network details',
-              subtitle: 'Interfaces and first hop',
-              onTap: () => pushPage(
-                context,
-                title: 'Network info',
-                builder: (_) => NetworkInfoScreen(engine: e),
-              ),
-            ),
-          ],
+                  ],
+                ),
+              ],
+            );
+          },
         ),
-        AdaptiveSection(
-          header: 'Quick checks',
-          footer: 'Tap a hop in any trace for ping, monitoring and WHOIS.',
-          children: [
-            AdaptiveTile(
-              icon: const AdaptiveIcon(
-                Icons.network_ping,
-                CupertinoIcons.waveform_path,
-              ),
-              title: 'Ping the router',
-              subtitle: routerIp ?? 'Waiting for the first hop',
-              onTap: routerIp == null
-                  ? null
-                  : () => openTarget(
-                      context,
-                      engine: e,
-                      host: routerIp,
-                      tool: TargetTool.ping,
-                    ),
-            ),
-            AdaptiveTile(
-              icon: const AdaptiveIcon(
-                Icons.alt_route,
-                CupertinoIcons.arrow_branch,
-              ),
-              title: 'Trace to 1.1.1.1',
-              subtitle: 'Cloudflare DNS',
-              onTap: () => openTarget(context, engine: e, host: '1.1.1.1'),
-            ),
-            AdaptiveTile(
-              icon: const AdaptiveIcon(
-                Icons.timeline,
-                CupertinoIcons.chart_bar_alt_fill,
-              ),
-              title: 'Monitor path to 8.8.8.8',
-              subtitle: 'Google DNS',
-              onTap: () => openTarget(
-                context,
-                engine: e,
-                host: '8.8.8.8',
-                tool: TargetTool.monitor,
-              ),
-            ),
-          ],
-        ),
-        _SavedTargets(onOpen: _open, favourites: false),
       ],
     );
   }
@@ -1088,18 +1215,25 @@ class _SavedTargets extends StatelessWidget {
             icon: Icon(starred ? Icons.star : Icons.star_border),
             onPressed: () => saved.toggleFavourite(target),
           );
+    // A mouse or a trackpad: a secondary click, as on a desktop. Out of the
+    // semantics tree: a screen reader has the long press.
     final tile = GestureDetector(
-      onLongPress: () => _more(context, target, starred: starred),
-      // A mouse or a trackpad: a secondary click, as on a desktop.
+      excludeFromSemantics: true,
       onSecondaryTap: () => _more(context, target, starred: starred),
-      child: AdaptiveTile(
-        icon: starred
-            ? const AdaptiveIcon(Icons.place_outlined, CupertinoIcons.location)
-            : const AdaptiveIcon(Icons.history, CupertinoIcons.clock),
-        title: saved.labelOf(target),
-        subtitle: saved.nameOf(target) == null ? null : target,
-        trailing: star,
-        onTap: () => onOpen(target),
+      child: GestureDetector(
+        onLongPress: () => _more(context, target, starred: starred),
+        child: AdaptiveTile(
+          icon: starred
+              ? const AdaptiveIcon(
+                  Icons.place_outlined,
+                  CupertinoIcons.location,
+                )
+              : const AdaptiveIcon(Icons.history, CupertinoIcons.clock),
+          title: saved.labelOf(target),
+          subtitle: saved.nameOf(target) == null ? null : target,
+          trailing: star,
+          onTap: () => onOpen(target),
+        ),
       ),
     );
     return Dismissible(

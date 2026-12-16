@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/history/history_store.dart';
+import 'package:hoplens/home/measuring.dart' show MeasuringBoard;
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/lookup/lookup_screen.dart';
@@ -569,7 +570,8 @@ void main() {
     testWidgets('lists and forms keep a readable width', (tester) async {
       await pumpApp(tester, FakeNetEngine());
       await _in(tester, _large[3]);
-      expect(tester.getSize(field.first).width, lessThan(readableWidth));
+      // Overview is a dashboard there; Tools, a readable list.
+      expect(find.byType(MeasuringBoard), findsOneWidget);
       await tester.tap(find.text('Tools'));
       await tester.pumpAndSettle();
       expect(

@@ -12,6 +12,7 @@ import '../ping/ping_screen.dart';
 import '../scan/port_scan_screen.dart';
 import '../trace/traceroute_screen.dart';
 import '../ui/adaptive.dart';
+import '../ui/live.dart' show RevealTool;
 import 'ip_version.dart';
 
 export 'ip_version.dart' show ipFamilyLabel;
@@ -504,7 +505,14 @@ class _TargetScreenState extends State<TargetScreen> {
         children: [
           for (final t in tools)
             _opened.contains(t)
-                ? KeyedSubtree(key: ValueKey((t, _family)), child: _toolView(t))
+                ? KeyedSubtree(
+                    key: ValueKey((t, _family)),
+                    // Opened from a Measuring list: this tool's tab.
+                    child: RevealTool(
+                      onReveal: () => _select(t),
+                      child: _toolView(t),
+                    ),
+                  )
                 : const SizedBox.shrink(),
         ],
       ),
