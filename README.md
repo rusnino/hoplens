@@ -125,6 +125,7 @@ Privacy policy: [docs/privacy.md](docs/privacy.md).
 
 Bug reports, ideas and pull requests: [CONTRIBUTING.md](CONTRIBUTING.md).
 Security problems are reported privately: [SECURITY.md](SECURITY.md).
+Code of conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## License
 

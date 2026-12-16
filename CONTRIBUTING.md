@@ -1,5 +1,8 @@
 # Contributing to HopLens
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md)
+(Contributor Covenant 2.1).
+
 ## Problems and ideas
 
 - **A bug:** About › Report a problem in the app, or Share › Report a
@@ -24,7 +27,8 @@ agents, the same for people). In short:
 - Tests run offline; tests that need the internet or root are gated
   ([docs/testing.md](docs/testing.md)).
 
-Before a pull request, run the checks CI runs:
+Before a pull request, run the checks CI runs (its template has the
+checklist):
 
 ```bash
 cd core && cargo fmt --all && cargo clippy --all-targets -- -D warnings && cargo test
