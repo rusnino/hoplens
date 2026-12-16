@@ -26,6 +26,7 @@ By hand (Actions → tag-release → Run workflow, or):
 gh workflow run tag-release -R rusnino/hoplens                    # current version
 gh workflow run tag-release -R rusnino/hoplens -f commit=<sha>    # another one
 gh workflow run tag-release -R rusnino/hoplens -f prerelease=false
+gh workflow run tag-release -R rusnino/hoplens -f commit=<sha> -f require_ci=true  # as if CI just finished on <sha>
 ```
 
 Re-running for an existing tag only refreshes the notes and flags. A tag
@@ -58,15 +59,38 @@ git tag -a v0.6.0 <commit> -m "HopLens 0.6.0" && git push origin v0.6.0
 Pushing more than three tags at once starts no workflows (GitHub creates no
 events then), so push them in small groups if the `release` build should run.
 
+### Jobs that get no runner (`requeue`)
+
+GitHub's macOS arm64 runners are sometimes short. A job that no runner takes
+within about 15 minutes is cancelled with the annotation "The job was not
+acquired by Runner of type hosted even after multiple attempts", and the run
+is red although nothing failed — so the version is not tagged.
+
+The `requeue` workflow (`.github/scripts/requeue.sh`) runs after `core`,
+`android`, `ios` and `cli-release` finish red. When every job of the run that
+did not pass was cancelled that way, it re-runs them (`gh run rerun
+--failed`, twice at most), waits for the re-run and, for `core`, `android` or
+`ios` on `main`, starts `tag-release` with `require_ci=true`: it tags only an
+untagged version, and only when all three are green on that commit. A re-run
+started with the workflow token may not start `tag-release` by itself; if it
+does, the second run finds the tag and does nothing. A real failure — a test,
+a crash, a job that ran and was cancelled — is left alone. After two re-runs
+without a runner the run notes it: re-run it by hand,
+`gh run rerun <run id> --failed -R rusnino/hoplens`.
+
+To need fewer macOS runners, `cli-release` builds both Mac binaries on one
+(the Intel one cross-compiled). A self-hosted runner is not used: the
+repository is public, so a pull request from a fork could run code on it.
+
 ## Command-line tool (macOS, Linux)
 
 `hoplens` ([cli.md](cli.md)) has the project's version and ships with every
 `vX.Y.Z`. For a new release `tag-release` starts the `cli-release` workflow
 (no signing key needed), which:
 
-1. builds `hoplens` for `aarch64-apple-darwin`, `x86_64-apple-darwin`,
-   `x86_64-unknown-linux-gnu` (on Ubuntu 22.04, so glibc 2.35+) and
-   `aarch64-unknown-linux-gnu`, and packs each with `LICENSE-MIT`,
+1. builds `hoplens` for `aarch64-apple-darwin` and `x86_64-apple-darwin`
+   (one macOS runner), `x86_64-unknown-linux-gnu` (on Ubuntu 22.04, so
+   glibc 2.35+) and `aarch64-unknown-linux-gnu`, and packs each with `LICENSE-MIT`,
    `LICENSE-APACHE`, `THIRD-PARTY-LICENSES.md` (cargo-about with
    `cli/about.toml`, `.github/scripts/cli-licenses.py`) and `docs/cli.md`
    into `hoplens-<version>-<target>.tar.gz` plus a `.sha256`;
@@ -90,7 +114,8 @@ token as Verified: check the first one; if not, a GitHub App token instead
 of the personal one gives verified commits.
 
 By hand: `gh workflow run cli-release -R rusnino/hoplens --ref vX.Y.Z`
-(from a branch it only builds the archives, as run artifacts).
+(from a branch it only builds the archives, as run artifacts:
+`hoplens-cli-macos` holds both Mac archives).
 
 ## Android
 

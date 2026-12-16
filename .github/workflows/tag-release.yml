@@ -8,7 +8,9 @@ name: tag-release
 # has no tag yet and all three workflows are green on it — normally the bump
 # commit, or the first fix after it if the bump was red.
 # Manual: Actions → tag-release → Run workflow, optionally with a commit, to
-# (re)publish a version or change its pre-release flag. See docs/release.md.
+# (re)publish a version or change its pre-release flag. With require_ci it
+# acts like the automatic run for that commit (requeue starts it so after a
+# re-run, which may not trigger workflow_run). See docs/release.md.
 
 on:
   workflow_run:
@@ -24,6 +26,10 @@ on:
         description: Mark as pre-release (until tested on a phone)
         type: boolean
         default: true
+      require_ci:
+        description: Like the automatic run — tag only an untagged version, and only when core, android and ios are green on the commit
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,7 +53,7 @@ jobs:
       - name: Tag and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUIRE_CI: ${{ github.event_name == 'workflow_run' && '1' || '' }}
+          REQUIRE_CI: ${{ (github.event_name == 'workflow_run' || inputs.require_ci) && '1' || '' }}
           PRERELEASE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.prerelease) || 'true' }}
           INPUT_COMMIT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.commit }}
           # Only whether the secret exists; the key itself stays in release.yml.

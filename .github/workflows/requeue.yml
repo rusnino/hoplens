@@ -1,0 +1,45 @@
+name: requeue
+
+# GitHub's macOS arm64 runners are sometimes short: a job that no runner
+# takes within about 15 minutes is cancelled ("The job was not acquired by
+# Runner of type hosted even after multiple attempts"). When every job of a
+# CI run that did not pass ended that way, this re-runs them (twice at most),
+# waits, and for core, android or ios on main starts tag-release, which tags
+# only when all three are green. A real failure is left alone.
+# Script: .github/scripts/requeue.sh; see docs/release.md.
+
+on:
+  workflow_run:
+    workflows: [core, android, ios, cli-release]
+    types: [completed]
+
+permissions:
+  actions: write # re-run the jobs, start tag-release
+  checks: read # why a job was cancelled (its annotations)
+  contents: read
+
+# One requeue per run, so a run's re-runs are never asked for twice.
+concurrency:
+  group: requeue-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  requeue:
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    # Waits for the re-run: a macOS queue plus the iOS device tests.
+    timeout-minutes: 240
+    steps:
+      # The default branch's script; nothing from the run's commit is executed.
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Re-run jobs that got no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: .github/scripts/requeue.sh

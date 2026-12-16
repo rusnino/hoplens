@@ -255,6 +255,13 @@ Play review if left undone. UX items come from the
 - [x] `tag-release` starts the `release` build for a new tag once the upload
       key is in the secrets, so the signed APK is attached without a manual
       run — [docs/release.md](docs/release.md)
+- [x] `requeue` re-runs CI jobs that GitHub cancelled for want of a macOS
+      runner and then starts `tag-release`; `cli-release` builds both Mac
+      binaries on one runner — [docs/release.md](docs/release.md)
+- [ ] If macOS runners stay short: a self-hosted runner on a dedicated Mac
+      (not a personal one) for pushes to `main` and tags only, pull requests
+      staying on GitHub's runners (the repository is public) —
+      [docs/release.md](docs/release.md)
 - [ ] Test the release build on a physical Android phone and iPhone: device
       tests plus the manual checks in [docs/testing.md](docs/testing.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
