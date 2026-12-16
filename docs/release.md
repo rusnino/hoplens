@@ -109,8 +109,9 @@ repository is public, so a pull request from a fork could run code on it.
    copyright file, changelog, stripped binary; lintian clean but for the
    missing man page); on a Windows runner `x86_64-pc-windows-msvc`, packed
    the same way into `hoplens-<version>-x86_64-pc-windows-msvc.zip` (with
-   `hoplens.exe`) after a smoke test of ping on loopback (the IP Helper API
-   path) and a logged run of `netinfo`, `hosts`, `doctor` and `trace`;
+   `hoplens.exe`) after a smoke test of ping, trace and path MTU on loopback
+   (the IP Helper API path) and a logged run of `netinfo`, `hosts`,
+   `doctor`, `trace` and `mtu` toward the internet;
 2. attaches them to the GitHub Release of the tag;
 3. writes `Formula/hoplens.rb` in
    [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) through
