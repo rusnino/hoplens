@@ -45,14 +45,44 @@ answer's status, its source and the round trip, not the packet:
 | `IP_DEST_NET_UNREACHABLE` … `IP_DEST_PORT_UNREACHABLE`, `IP_PACKET_TOO_BIG`, `IP_DEST_PROHIBITED` | Unreachable with the ICMP (v4) or ICMPv6 code |
 | `IP_REQ_TIMED_OUT` (also as the call's error) | Timeout |
 
-Windows picks the identifier and the sequence number itself, so `ping` and
-the doctor's gateway (TTL 1) and internet checks work as on the other
-systems. What needs a flow of our own does not: Paris traceroute keeps the
-checksum constant through the identifier and sequence number, which
-`IcmpSendEcho2` does not let us choose, and path MTU reads the MTU from the
-quoted error, which the API does not return. Until those move to the API
-(a plain ICMP traceroute, path MTU by size alone — backlog), `open_socket`
-returns `Unsupported` on Windows with a message saying so.
+When no reply comes back the status is the call's error (`GetLastError`),
+read before the ICMP handle closes: closing it can reset the error to 0,
+which is `IP_SUCCESS`, and v0.58.0 then took a timeout for a reply from the
+target. A call without any reply is never an answer now: a timeout, or the
+system's own refusal (no route, a size it will not send) as an error.
+
+Each call blocks a thread until its answer or the timeout, so everything
+that sends many probes at once makes one call per probe on its own thread:
+
+- **Traceroute** (since v0.59): a round of the path monitor (and so
+  `hoplens trace`) probes every TTL in parallel, one call each; so do
+  `probe_hop_flows` and the all-paths trace. Windows picks the identifier
+  and the sequence number itself, so no flow can be fixed: Paris traceroute
+  keeps the checksum constant through them, which `IcmpSendEcho2` does not
+  let us choose. A Windows trace is a classic ICMP traceroute
+  (`paris_flows()` is false; `hoplens trace` says "ICMP" instead of the
+  flow, the JSON's `flow` is `null`), and per-flow load balancers may send
+  its probes different ways. UDP traces stay Linux / Android only.
+- **Path MTU** (since v0.59): Echo Requests of a given size with Don't
+  Fragment in `IP_OPTION_INFORMATION`. The API returns no next-hop MTU, but
+  Windows keeps one: its path cache (`GetIpPathTable`, `PathMtu` per
+  destination) starts at the link's MTU and drops to what a router reports.
+  Measured on a Windows runner: a Don't Fragment size above the cached value
+  fails at once with `IP_PACKET_TOO_BIG` and nothing is sent (an adapter
+  set to 1400 refused 1401 in 0.4 ms). So a size above the cache is not
+  sent: "known" when the cache is below the link's MTU (a router reported
+  it), "larger than this computer's own link" otherwise, and a probe that
+  meets "too big" reads the cache for the MTU the router reported. The
+  same rule covers IPv6, which the API would fragment at the source (it has
+  no Don't Fragment there), as on Darwin. Jumbo frames: the link MTU comes
+  from `GetBestInterfaceEx` and `GetIpInterfaceEntry`.
+- **LAN sweep** (since v0.59): one call per address, 64 at a time, started
+  2 ms apart like the socket sweep.
+
+Loopback ignores its MTU on Windows (`netsh … mtu=1400` on the loopback
+pseudo-interface changed nothing), so the CI tests cover trace rounds, path
+MTU and the sweep over loopback, and the local refusal toward a
+documentation address on the runner's own link.
 
 The TCP connect scan on Windows turns off SYN retransmissions per socket
 (`SIO_TCP_INITIAL_RTO`, Windows 10 1709+): otherwise Windows answers a

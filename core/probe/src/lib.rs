@@ -18,17 +18,16 @@
 //! See docs/probing.md for details.
 
 use std::io;
+use std::net::{IpAddr, Ipv4Addr};
 #[cfg(not(windows))]
-use std::net::SocketAddr;
-use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::OnceLock;
 use std::time::Duration;
 #[cfg(not(windows))]
 use std::time::Instant;
 
-use socket2::Socket;
 #[cfg(not(windows))]
-use socket2::{Domain, Protocol, Type};
+use socket2::{Domain, Protocol, Socket, Type};
 
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod errqueue;
@@ -41,7 +40,7 @@ mod udp;
 mod windows;
 
 pub use flow::{
-    build_flow_echo_request, flows_in_use, mda_probes_needed, probe_hop_flows,
+    build_flow_echo_request, flows_in_use, mda_probes_needed, paris_flows, probe_hop_flows,
     probe_hop_flows_with, probe_hop_multipath, random_flow, random_flow_block, FlowId, FlowProbe,
     MultipathHop, MultipathOptions, PathFlow, PathRouter, TraceProtocol,
 };
@@ -156,22 +155,9 @@ pub fn ping_v4(
     ping(IpAddr::V4(target), seq, ttl, timeout)
 }
 
+#[cfg(not(windows))]
 pub(crate) fn open(v6: bool, ttl: Option<u32>) -> io::Result<UdpSocket> {
     Ok(open_socket(v6, ttl)?.into())
-}
-
-/// What the socket-based probes (traceroute flows, path MTU, the LAN sweep)
-/// say on Windows, which has no ICMP datagram sockets: they move to the IP
-/// Helper API one by one (ROADMAP.md).
-#[cfg(windows)]
-pub(crate) const NOT_ON_WINDOWS: &str =
-    "not available on Windows yet: ping works there; traceroute, path MTU and the LAN scan come in a later version";
-
-/// The ping socket before it becomes a `UdpSocket`, so callers can still
-/// `bind` it (a flow's ICMP identifier on Linux).
-#[cfg(windows)]
-pub(crate) fn open_socket(_v6: bool, _ttl: Option<u32>) -> io::Result<Socket> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, NOT_ON_WINDOWS))
 }
 
 /// The ping socket before it becomes a `UdpSocket`, so callers can still
@@ -305,7 +291,7 @@ pub(crate) fn is_pending_icmp_error(e: &io::Error) -> bool {
 }
 
 /// Darwin delivers ICMP errors as messages, never as send errors.
-#[cfg(not(any(target_os = "linux", target_os = "android")))]
+#[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
 pub(crate) fn is_pending_icmp_error(_: &io::Error) -> bool {
     false
 }
@@ -345,6 +331,7 @@ fn wait_reply(
     }
 }
 
+#[cfg(not(windows))]
 pub(crate) fn classify(
     buf: &[u8],
     v6: bool,

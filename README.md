@@ -30,8 +30,8 @@ is not affiliated with any of them.
 > ([docs/cli.md](docs/cli.md), [docs/doctor.md](docs/doctor.md)). New in
 > v0.57: `hoplens mcp` gives AI agents (Claude Code, Claude Desktop, Hermes)
 > these diagnostics as tools ([docs/mcp.md](docs/mcp.md)). New in v0.58:
-> `hoplens` on Windows — `scoop install hoplens` or a zip; ping without
-> administrator rights, traceroute and path MTU there in a later version.
+> `hoplens` on Windows — `scoop install hoplens` or a zip, no administrator
+> rights needed; since v0.59 with traceroute and path MTU there too.
 > Plans for the desktop: [docs/desktop.md](docs/desktop.md).
 
 <p align="center">

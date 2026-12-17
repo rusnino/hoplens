@@ -143,11 +143,16 @@ fn print_report(target: &TargetArgs, m: &Monitor, info: &BTreeMap<IpAddr, HopInf
         None => "target not reached".into(),
     };
     let rounds = m.rounds();
+    // Windows picks the probes' identifier itself: no Paris flow there.
+    let flow = if hoplens_probe::paris_flows() {
+        format!("Paris flow {}", m.flow())
+    } else {
+        "ICMP".to_owned()
+    };
     println!(
-        "hoplens trace to {}: {rounds} round{}, Paris flow {}, {reached}",
+        "hoplens trace to {}: {rounds} round{}, {flow}, {reached}",
         target.label(m.target()),
         if rounds == 1 { "" } else { "s" },
-        m.flow()
     );
     let rows: Vec<Row> = m.hops().iter().map(|h| Row::of(h, info)).collect();
     let width = rows

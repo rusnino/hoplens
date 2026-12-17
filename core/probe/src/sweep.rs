@@ -8,21 +8,17 @@
 //! The socket has no `IP_RECVERR` (Linux): the "host unreachable" errors the
 //! kernel raises for every address nobody answers ARP for are then dropped
 //! instead of queueing up in the socket's buffer next to the replies.
+//!
+//! Windows has no ping socket: one IP Helper API call per address, many at
+//! a time ([`crate::windows`]).
 
 use std::io;
-use std::net::{IpAddr, SocketAddr, UdpSocket};
+use std::net::IpAddr;
 use std::ops::ControlFlow;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use socket2::{Domain, Protocol, Socket, Type};
-
-use crate::{
-    build_echo_request, build_echo_request_v6, echo_id, strip_ipv4_header, strip_ipv6_header,
-    ICMP6_ECHO_REPLY, ICMP_ECHO_REPLY,
-};
+#[cfg(not(windows))]
+use self::sockets::*;
 
 #[derive(Debug, Clone)]
 pub struct SweepOptions {
@@ -57,9 +53,8 @@ pub fn sweep(
     mut on_reply: impl FnMut(usize, Duration) -> ControlFlow<()>,
 ) -> io::Result<Vec<Option<Duration>>> {
     let n = targets.len();
-    let mut rtts: Vec<Option<Duration>> = vec![None; n];
     let Some(first) = targets.first() else {
-        return Ok(rtts);
+        return Ok(vec![None; n]);
     };
     let v6 = first.is_ipv6();
     if targets.iter().any(|t| t.is_ipv6() != v6) {
@@ -76,19 +71,43 @@ pub fn sweep(
         ));
     }
 
-    let sock = open_sweep_socket(v6)?;
-    let reader = sock.try_clone()?;
-    let stop = Arc::new(AtomicBool::new(false));
-    let (tx, rx) = mpsc::channel::<(u16, IpAddr, Instant)>();
-    let stop_reader = Arc::clone(&stop);
-    let handle = thread::spawn(move || read_replies(&reader, v6, &stop_reader, &tx));
-    let result = run(&sock, targets, opts, rounds, &rx, &mut rtts, &mut on_reply);
-    stop.store(true, Ordering::Relaxed);
-    let _ = handle.join();
-    result.map(|()| rtts)
+    #[cfg(windows)]
+    return crate::windows::sweep(targets, opts, &mut on_reply);
+    #[cfg(not(windows))]
+    {
+        let mut rtts: Vec<Option<Duration>> = vec![None; n];
+        let sock = open_sweep_socket(v6)?;
+        let reader = sock.try_clone()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<(u16, IpAddr, Instant)>();
+        let stop_reader = Arc::clone(&stop);
+        let handle = thread::spawn(move || read_replies(&reader, v6, &stop_reader, &tx));
+        let result = run(&sock, targets, opts, rounds, &rx, &mut rtts, &mut on_reply);
+        stop.store(true, Ordering::Relaxed);
+        let _ = handle.join();
+        result.map(|()| rtts)
+    }
+}
+
+/// The ping socket's imports, for everything below `sweep`.
+#[cfg(not(windows))]
+mod sockets {
+    pub(super) use std::net::{SocketAddr, UdpSocket};
+    pub(super) use std::sync::atomic::{AtomicBool, Ordering};
+    pub(super) use std::sync::{mpsc, Arc};
+    pub(super) use std::thread;
+    pub(super) use std::time::Instant;
+
+    pub(super) use socket2::{Domain, Protocol, Socket, Type};
+
+    pub(super) use crate::{
+        build_echo_request, build_echo_request_v6, echo_id, strip_ipv4_header, strip_ipv6_header,
+        ICMP6_ECHO_REPLY, ICMP_ECHO_REPLY,
+    };
 }
 
 /// Send and match; returns early when `on_reply` breaks.
+#[cfg(not(windows))]
 fn run(
     sock: &UdpSocket,
     targets: &[IpAddr],
@@ -185,6 +204,7 @@ fn run(
     Ok(())
 }
 
+#[cfg(not(windows))]
 fn send(sock: &UdpSocket, packet: &[u8], to: SocketAddr) -> io::Result<()> {
     let mut retries = 0;
     loop {
@@ -196,6 +216,7 @@ fn send(sock: &UdpSocket, packet: &[u8], to: SocketAddr) -> io::Result<()> {
     }
 }
 
+#[cfg(not(windows))]
 fn read_replies(
     sock: &UdpSocket,
     v6: bool,
@@ -241,6 +262,7 @@ fn read_replies(
 /// A ping socket without `IP_RECVERR`, blocking with a short read timeout
 /// (so the reader notices `stop`) and a large receive buffer (Darwin's raw
 /// default is a few KiB, too small for a burst of replies).
+#[cfg(not(windows))]
 fn open_sweep_socket(v6: bool) -> io::Result<UdpSocket> {
     let socket = if v6 {
         Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))?

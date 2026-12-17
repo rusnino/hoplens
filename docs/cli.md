@@ -55,13 +55,15 @@ or unpack the `.zip` and put the folder on your `PATH`. The `.exe` is not
 signed, so SmartScreen may warn the first time it runs from a downloaded
 zip (*More info › Run anyway*); Scoop does not trigger it.
 
-Windows has no ICMP datagram sockets: `ping` (and the doctor's gateway and
-internet checks) go through the IP Helper API (`IcmpSendEcho2`), which needs
-no administrator rights. In this version `trace`, `mtu` and the doctor's
-path MTU say they are not available there yet; DNS, WHOIS, ASN, `myip`,
-`netinfo` (adapters by their names in *Network Connections*), `ports`,
-`hosts` (`C:\Windows\System32\drivers\etc\hosts`), `doctor` (DNS servers
-of the adapters, the system proxy from Internet Settings) and `mcp` work —
+Windows has no ICMP datagram sockets: `ping`, `trace` and `mtu` (and the
+doctor's checks) go through the IP Helper API (`IcmpSendEcho2`), which needs
+no administrator rights. Windows picks the probes' identifier, so `trace`
+there is a classic ICMP traceroute, not one Paris flow (its header says
+"ICMP"), and `mtu` takes the MTU a router reported from Windows' own path
+cache. Everything else works as on macOS and Linux: `netinfo` lists
+adapters by their names in *Network Connections*, `hosts` reads
+`C:\Windows\System32\drivers\etc\hosts`, `doctor` takes the DNS servers
+of the adapters and the system proxy from Internet Settings —
 [probing.md](probing.md#windows).
 
 From source: `cd core && cargo install --path ../cli` (the CLI is a member
@@ -105,7 +107,7 @@ hoplens trace to one.one.one.one (1.1.1.1): 20 rounds, Paris flow 45986, target 
 
 How `trace` works: every round sends one Echo Request per TTL, all at once,
 on one Paris flow, so through per-flow load balancers each hop's statistics
-follow one router ([monitor.md](monitor.md)). Several routers at one TTL
+follow one router ([monitor.md](monitor.md); on Windows plain ICMP probes). Several routers at one TTL
 are listed under the hop; route changes and a changed path length are
 listed under the table. A hop that shows loss while the hops after it do
 not is usually a router that rate-limits ICMP, not a problem — judge the
@@ -180,8 +182,8 @@ of anything a phone's sandbox forbids.
 In: the commands above, text and JSON; Homebrew, `.deb` and archives for
 macOS and Linux, Scoop and a zip for Windows. Not yet (beyond [doctor.md](doctor.md)'s own list) (backlog in [ROADMAP.md](../ROADMAP.md)): a live
 TUI (`ratatui`), traceroute over UDP and all-paths (multipath) traces, LAN
-scan, bandwidth tests, traceroute and path MTU on Windows, winget and AUR
-packages, a man page and `hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
+scan, bandwidth tests, winget and AUR packages, a man page and
+`hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
 
 ## Releases
 
