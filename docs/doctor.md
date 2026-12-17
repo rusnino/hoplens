@@ -79,6 +79,5 @@ With a target, a line for it in the hosts file is shown under the host check
 ## Not yet
 
 In the backlog ([ROADMAP.md](../ROADMAP.md)):
-which proxy a PAC file picks for an address, corporate service profiles
-(AD, mail, file server, VPN in one run), the comparison with a snapshot from
+which proxy a PAC file picks for an address, the comparison with a snapshot from
 when it worked, and the doctor in the app.

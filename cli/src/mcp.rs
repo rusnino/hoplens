@@ -753,6 +753,34 @@ pub fn tools() -> Vec<Tool> {
             },
         },
         Tool {
+            name: "service_check",
+            title: "Company services check",
+            description: "Checks the services a company profile lists (hoplens-profile/1, a JSON file from IT: a domain controller, mail, file server, VPN gateway, intranet pages) in one run: each name through the system resolver, every listed port, the certificate on TLS and STARTTLS ports (a company CA is fine), an https:// page's answer, and this machine's clock against the domain controller (Kerberos fails past 5 minutes). `hoplens check --example` prints a profile to start from.",
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "profile": { "type": "string", "description": "Path of the profile file on this machine" }
+                },
+                "required": ["profile"],
+                "additionalProperties": false
+            }),
+            build: |a| {
+                let path = a
+                    .get("profile")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .ok_or("profile is required")?;
+                // "-" would read the MCP connection itself as the profile.
+                if path.is_empty() || path == "-" || path.len() > 4096 || path.chars().any(char::is_control) {
+                    return Err("profile: the path of a profile file".into());
+                }
+                Ok(Invocation {
+                    args: vec!["check".into(), "--".into(), path.to_owned()],
+                    limit: secs(90),
+                })
+            },
+        },
+        Tool {
             name: "hosts_file",
             title: "Hosts file",
             description: "What the hosts file (/etc/hosts; on Windows drivers\\etc\\hosts) does: names it blocks, names whose DNS it overrides (compared with public DNS), conflicting and broken lines. With names: what the hosts file, the system resolver and public DNS each say about them.",
@@ -933,6 +961,7 @@ mod tests {
                 "network_interfaces",
                 "port_scan",
                 "tls_check",
+                "service_check",
                 "hosts_file"
             ]
         );
@@ -1035,6 +1064,13 @@ mod tests {
             )),
             ["tls", "--", "h"]
         );
+        assert_eq!(
+            argv(call(
+                "service_check",
+                json!({ "profile": "/etc/hoplens/office.json" })
+            )),
+            ["check", "--", "/etc/hoplens/office.json"]
+        );
     }
 
     #[test]
@@ -1052,6 +1088,8 @@ mod tests {
             ("tls_check", json!({ "host": "h", "sni": "--chain" })),
             ("tls_check", json!({})),
             ("tls_check", json!({ "host": "h", "starttls": "xmpp" })),
+            ("service_check", json!({ "profile": "-" })),
+            ("service_check", json!({})),
         ] {
             let r = reply_of(call(name, args.clone()));
             assert_eq!(r["result"]["isError"], true, "{name} {args}");

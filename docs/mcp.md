@@ -56,6 +56,7 @@ All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 | `network_interfaces` | `hoplens netinfo` | — |
 | `port_scan` | `hoplens ports` | `host`, `ports` (`common`, `22,80,443`, `1-1024`; at most 4096) |
 | `tls_check` | `hoplens tls`: protocol, certificate chain, public and system trust (HTTPS interception), times; STARTTLS on mail, LDAP, FTP and PostgreSQL ports ([tls.md](tls.md)) | `host` (host[:port] or an `https://` URL), `sni`, `http`, `starttls` (auto, none, smtp, imap, pop3, ldap, ftp, postgres), `ip_version` |
+| `service_check` | `hoplens check`: a company's services from a profile file — names, ports, certificates, the clock against the domain controller ([profiles.md](profiles.md)) | `profile` (the file's path) |
 | `hosts_file` | `hoplens hosts` | `names` (at most 20) |
 
 A call that a target does not answer (100 % loss, a failing doctor layer) is

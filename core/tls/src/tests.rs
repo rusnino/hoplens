@@ -263,11 +263,12 @@ fn nothing_listening_is_an_error() {
 
 #[test]
 fn http_heads() {
-    let a = parse_head("HTTP/1.1 301 Moved Permanently\r\nServer: nginx\r\nLocation: https://www.example.com/\r\n\r\n")
+    let a = parse_head("HTTP/1.1 301 Moved Permanently\r\nServer: nginx\r\nDate: Thu, 17 Dec 2026 10:00:00 GMT\r\nLocation: https://www.example.com/\r\n\r\n")
         .unwrap();
     assert_eq!(a.status, 301);
     assert_eq!(a.server.as_deref(), Some("nginx"));
     assert_eq!(a.location.as_deref(), Some("https://www.example.com/"));
+    assert_eq!(a.date.as_deref(), Some("Thu, 17 Dec 2026 10:00:00 GMT"));
     assert!(parse_head("SSH-2.0-OpenSSH_9.6\r\n").is_none());
 }
 

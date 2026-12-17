@@ -63,6 +63,8 @@ no "hacking tools" (the port scan may need explaining).
   AD, mail, file server and VPN in one go — DNS, ports (88, 389/636, 445,
   3389, 443, 993/587) and TLS; clock skew against NTP (Kerberos breaks past
   5 minutes); which proxy or PAC file applies to an address; TLS
-  interception (who issued the certificate).
+  interception (who issued the certificate). **In the CLI since v0.63** as
+  `hoplens check` (names, ports, TLS and STARTTLS, the clock against the
+  domain controller), without proxy / PAC yet — [profiles.md](profiles.md).
 - **Which process holds a connection or port**, and a **hosts file check**
   (`hoplens hosts` since v0.56, [cli.md](cli.md)).

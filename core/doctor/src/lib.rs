@@ -20,8 +20,10 @@ use hoplens_probe::{Outcome, PmtuOptions};
 use hoplens_tls::Verdict as TlsVerdict;
 
 pub mod http;
+mod ldap;
 pub mod mask;
 pub mod ntp;
+pub mod profile;
 pub mod resolv;
 
 /// The layers, in the order they are checked: a lower one that fails

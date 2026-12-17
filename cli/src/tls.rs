@@ -278,6 +278,8 @@ struct JsonHttp<'a> {
     status: u16,
     server: Option<&'a str>,
     location: Option<&'a str>,
+    /// The `Date` header: the server's clock.
+    date: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -371,6 +373,7 @@ fn to_json(r: &Report) -> Json<'_> {
             status: h.status,
             server: h.server.as_deref(),
             location: h.location.as_deref(),
+            date: h.date.as_deref(),
         }),
         starttls: r.starttls.as_ref().map(|s| JsonStartTls {
             protocol: s.protocol.id(),

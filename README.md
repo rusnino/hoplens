@@ -82,6 +82,9 @@ scoop install hoplens                                # Windows
 - `hoplens tls`: the certificate chain, its trust and whether something
   intercepts HTTPS; mail, LDAP, FTP and PostgreSQL ports through STARTTLS —
   [docs/tls.md](docs/tls.md)
+- `hoplens check`: a company's services from one profile file IT hands out —
+  names, ports, certificates and the clock against the domain controller —
+  [docs/profiles.md](docs/profiles.md)
 - `hoplens mcp`: these diagnostics as tools for AI agents (Claude Code,
   Claude Desktop and other MCP clients) — [docs/mcp.md](docs/mcp.md)
 - `hoplens hosts`, manual pages and shell completion. Plans for the desktop:
@@ -101,7 +104,7 @@ core/           Rust workspace — networking engine shared by both platforms
   netinfo/      local interfaces (getifaddrs) and address scopes
   monitor/      continuous per-hop monitoring, route-change events, JSON export
   bandwidth/    throughput tests: own iperf3 client, xfr library
-  doctor/       "why doesn't it work": the network checked layer by layer (CLI)
+  doctor/       "why doesn't it work": the network checked layer by layer; service profiles (CLI)
   tls/          TLS check: certificate chain, trust, interception, STARTTLS (CLI)
 cli/            `hoplens` command-line tool (macOS, Linux, Windows), a member of the core workspace
 docs/           design notes

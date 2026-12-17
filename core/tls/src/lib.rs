@@ -230,6 +230,8 @@ pub struct HttpAnswer {
     pub status: u16,
     pub server: Option<String>,
     pub location: Option<String>,
+    /// The `Date` header as sent: the server's clock.
+    pub date: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -682,12 +684,14 @@ fn parse_head(text: &str) -> Option<HttpAnswer> {
         status,
         server: None,
         location: None,
+        date: None,
     };
     for line in lines.take_while(|l| !l.is_empty()) {
         if let Some((k, v)) = line.split_once(':') {
             match k.trim().to_ascii_lowercase().as_str() {
                 "server" => answer.server = Some(v.trim().to_owned()),
                 "location" => answer.location = Some(v.trim().to_owned()),
+                "date" => answer.date = Some(v.trim().to_owned()),
                 _ => {}
             }
         }

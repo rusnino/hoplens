@@ -109,6 +109,7 @@ hoplens netinfo          Interfaces, addresses and their scope (private, carrier
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
 hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), times; host:port or URL; STARTTLS on mail, LDAP, FTP, PostgreSQL ports
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report
+hoplens check <profile>  A company's services from a profile: names, ports, certificates, clock (docs/profiles.md)
 hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
 hoplens mcp              These diagnostics as MCP tools for AI agents, on stdin/stdout (docs/mcp.md)
 hoplens completions <sh> Completion script for bash, zsh, fish, powershell or elvish (--dir: all)
@@ -176,6 +177,7 @@ Each has a `format` key:
 | `mtu` | `hoplens-mtu/1` |
 | `tls` | `hoplens-tls/1` — `timings_ms`, `version`, `cipher`, `starttls` (protocol, banner), `chain` (subject, issuer, names, dates, key, sha256), `trust` (public, system), `verdict` (id, text) ([tls.md](tls.md)) |
 | `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict` ([doctor.md](doctor.md)) |
+| `check` | `hoplens-check/1` — `services` (name, host, status, summary, details, advice, addresses, `ports` with status, open, connect_ms and `tls`), `clock` (skew_s, host, source: ldap / http), `verdict` ([profiles.md](profiles.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
 | `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
 
@@ -184,8 +186,8 @@ Latencies are in milliseconds, sizes in bytes (IP header included).
 ### Exit status
 
 0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`), no
-public address was found (`myip`), a layer failed (`doctor`) or the TLS
-check found something (`tls`); 2 — an error
+public address was found (`myip`), a layer failed (`doctor`), the TLS
+check found something (`tls`) or a service failed (`check`); 2 — an error
 (message on stderr); 130 — Ctrl-C before `trace` finished its first round.
 
 ## Permissions

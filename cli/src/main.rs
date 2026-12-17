@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod check;
 mod doctor;
 mod errors;
 mod generate;
@@ -73,6 +74,10 @@ enum Command {
     /// portal and clock, IPv6, path MTU and a host, checked in order; -r for
     /// a report to paste into a ticket.
     Doctor(doctor::DoctorArgs),
+    /// A company's services from a profile IT hands out: names, ports,
+    /// certificates (TLS, STARTTLS), an intranet page and the clock against
+    /// the domain controller, in one run.
+    Check(check::CheckArgs),
     /// Serve these diagnostics to AI agents (Claude, Hermes and others) as
     /// Model Context Protocol tools on stdin/stdout.
     Mcp,
@@ -108,6 +113,7 @@ fn main() -> ExitCode {
         Command::Hosts(a) => hosts::run(&a, json),
         Command::Tls(a) => tls::run(&a, json),
         Command::Doctor(a) => doctor::run(&a, json),
+        Command::Check(a) => check::run(&a, json),
         Command::Mcp => mcp::run(),
         Command::Completions(a) => generate::completions(&a),
         Command::Man(a) => generate::man(&a),
