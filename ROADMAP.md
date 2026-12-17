@@ -254,15 +254,19 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets (made by Ruslan, never through
       an agent) — [docs/release.md](docs/release.md)
-- [ ] If macOS runners stay short: a self-hosted runner on a dedicated Mac
-      (not a personal one) for pushes to `main` and tags only, pull requests
-      staying on GitHub's runners (the repository is public). It would free
-      the tag too, which still waits for macOS: `tag-release` needs `core`
-      (its macOS leg) and `ios` green, and v0.61.1 waited over three hours
-      on 2026-12-17 — the iOS build got no runner three times, past
-      `requeue`'s two re-runs. Without such a Mac, the other way: tag on
-      Linux, Windows and Android and check macOS and iOS after the tag, at
-      the price of a release whose iOS build is not checked yet —
+- [ ] Self-hosted runner on the owner's Mac for the macOS jobs of `main`
+      and `v*` tags (pull requests stay on GitHub's runners): ready in the
+      repository — routing by the variable `MAC_RUNNER`, a root-owned guard
+      that lets a job start only for a commit `main` contains, rulesets so
+      that only the owner changes `main`, a standard user `hoplens-ci` for
+      the runner; left to do on the Mac and switch on —
+      [docs/self-hosted-runner.md](docs/self-hosted-runner.md). It frees the
+      tag too, which waits for macOS: `tag-release` needs `core` (its macOS
+      leg) and `ios` green, and v0.61.1 waited over three hours on 2026-12-17
+      — the iOS build got no runner three times, past `requeue`'s two
+      re-runs. The other way, without a Mac: tag on Linux, Windows and
+      Android and check macOS and iOS after the tag, at the price of a
+      release whose iOS build is not checked yet —
       [docs/release.md](docs/release.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
       graphic (1024×500) — [docs/store/listing.md](docs/store/listing.md#graphics)

@@ -23,4 +23,52 @@ gh repo edit "$repo" \
 # "Report a vulnerability" on the Security tab (SECURITY.md points there).
 gh api -X PUT "repos/$repo/private-vulnerability-reporting" >/dev/null
 
+# Only the owner changes main and the release tags: the "update" rule lets
+# no one but a bypass actor — the repository admin role, which only the owner
+# has — push to or merge into main, so neither a collaborator, Dependabot nor
+# a workflow's token (a pull request's workflow asking for contents: write)
+# can. Agent sessions act on GitHub as the owner, so for them the rule is
+# CLAUDE.md's. The self-hosted Mac runs only code that main contains
+# (docs/self-hosted-runner.md), so this is what keeps it to his code.
+admin_bypass='[{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]'
+ruleset() { # name, target, ref pattern
+  local body id
+  body=$(cat <<JSON
+{
+  "name": "$1",
+  "target": "$2",
+  "enforcement": "active",
+  "conditions": { "ref_name": { "include": ["$3"], "exclude": [] } },
+  "rules": [
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } }
+  ],
+  "bypass_actors": $admin_bypass
+}
+JSON
+)
+  id=$(gh api "repos/$repo/rulesets" --jq ".[] | select(.name == \"$1\") | .id")
+  if [ -n "$id" ]; then
+    gh api -X PUT "repos/$repo/rulesets/$id" --input - <<<"$body" >/dev/null
+  else
+    gh api -X POST "repos/$repo/rulesets" --input - <<<"$body" >/dev/null
+  fi
+}
+ruleset "main protected" branch "~DEFAULT_BRANCH"
+# Tags stay creatable (tag-release creates them with the workflow token) but
+# cannot be moved or deleted.
+ruleset "release tags" tag "refs/tags/v*"
+
+# Workflows of a pull request from a fork wait for the owner's approval, and
+# a workflow's token reads only unless the workflow asks for more (every
+# workflow here says what it needs).
+gh api -X PUT "repos/$repo/actions/permissions/fork-pr-contributor-approval" \
+  -f approval_policy=all_external_contributors
+gh api -X PUT "repos/$repo/actions/permissions/workflow" \
+  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
+
 gh repo view "$repo" --json description,repositoryTopics,hasWikiEnabled,hasProjectsEnabled,deleteBranchOnMerge
+gh api "repos/$repo/rulesets" --jq '.[] | "ruleset: \(.name) (\(.target)) \(.enforcement)"'
+gh api "repos/$repo/actions/permissions/fork-pr-contributor-approval" --jq '"fork pull requests: approval for \(.approval_policy)"'
+gh api "repos/$repo/actions/permissions/workflow" --jq '"workflow token: \(.default_workflow_permissions)"'

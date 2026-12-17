@@ -88,9 +88,11 @@ hand: Actions → requeue → Run workflow.
 
 To need fewer macOS runners, `cli-release` builds both Mac binaries on one
 (the Intel one cross-compiled), and a Mac build that waits for a runner
-holds up only the Mac archives and the Homebrew formula (below). A
-self-hosted runner is not used: the repository is public, so a pull request
-from a fork could run code on it.
+holds up only the Mac archives and the Homebrew formula (below). The
+owner's Mac can take the macOS jobs of `main` and of tags when the variable
+`MAC_RUNNER` is `self`; pull requests never reach it, and a guard on it
+refuses any commit that `main` does not contain
+([self-hosted-runner.md](self-hosted-runner.md)).
 
 ## Command-line tool (macOS, Linux, Windows)
 
@@ -151,9 +153,10 @@ The tag itself still waits for macOS: `tag-release` needs `core` (its macOS
 leg included) and `ios` green on the commit. v0.61.1 waited over three
 hours for that on 2026-12-17: `core`'s macOS leg ran at the third attempt,
 and the iOS build got no runner three times, so after `requeue`'s two
-re-runs it took a re-run by hand (the run → Re-run failed jobs). A
-dedicated self-hosted Mac, or tagging without macOS and iOS, is in the
-backlog ([ROADMAP.md](../ROADMAP.md)).
+re-runs it took a re-run by hand (the run → Re-run failed jobs). The
+self-hosted Mac ([self-hosted-runner.md](self-hosted-runner.md)) is the way
+out; tagging without macOS and iOS is the other one, in the backlog
+([ROADMAP.md](../ROADMAP.md)).
 
 Step 3 needs a token that may write to the tap — once:
 

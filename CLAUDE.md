@@ -67,6 +67,14 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   buttons a name. Add new screens to `app/test/accessibility_test.dart`.
 - License is MIT OR Apache-2.0. Code taken from `ttl`/`xfr` (same dual license)
   keeps its copyright notice. Do not copy GPL/AGPL code.
+- Agent sessions act on GitHub as Ruslan (the API sees `rusnino`, an admin),
+  so the repository's settings cannot tell them from him: never merge a pull
+  request, push to `main`, create, move or delete a tag, change repository
+  settings or variables, or register a runner — he does
+  (`.github/scripts/repo-settings.sh`, `docs/self-hosted-runner.md`).
+  Re-running a failed job and starting a workflow on your own branch are
+  fine. Jobs of `main` may run on his Mac: keep secrets off the jobs that
+  can go there.
 - Never commit signing keys, keystores, provisioning profiles or API keys —
   they live in GitHub Actions secrets.
 - Commits: author Ruslan Fomin (`git commit --author="Ruslan Fomin

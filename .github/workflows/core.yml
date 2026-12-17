@@ -28,7 +28,10 @@ jobs:
         # macOS runs the live ping test the way iOS sockets behave (Darwin);
         # Windows runs it through the IP Helper API (the CLI's Windows build).
         os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    # The macOS leg of main goes to Ruslan's Mac when the repository variable
+    # MAC_RUNNER is 'self' (docs/self-hosted-runner.md); pull requests and
+    # the other legs stay on GitHub's runners.
+    runs-on: ${{ matrix.os == 'macos-latest' && vars.MAC_RUNNER == 'self' && github.ref == 'refs/heads/main' && fromJSON('["self-hosted","macOS","ARM64","hoplens"]') || matrix.os }}
     defaults:
       run:
         working-directory: core
