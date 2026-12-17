@@ -4,8 +4,8 @@ One run checks the network layer by layer and names the first layer that
 breaks, with what to do about it — the question a help desk asks first,
 answered before the ticket is written. The checks live in `core/doctor`
 (`hoplens-doctor`): unprivileged and blocking (ping sockets, TCP connects, DNS
-over UDP, plain HTTP, TLS through rustls), so the app can run them on a
-phone later. The
+and SNTP over UDP, plain HTTP, TLS through rustls), so the app can run them
+on a phone later. The
 command-line tool adds what only a desktop knows: proxy settings, the hosts
 file, the OS and the machine's name ([cli.md](cli.md)).
 
@@ -16,7 +16,7 @@ hoplens doctor · 2026-12-16 19:58 +0500 · macOS 27.2.1 · hoplens 0.56.1 · 3.
   ok    Gateway     192.168.212.1: 3/3 replies, 4.1 ms
   ok    Internet    TCP 443 to 1.1.1.1 in 91 ms, 8.8.8.8 in 92 ms; ping 2/2
   ok    DNS         the system resolver (192.168.212.1) answers in 12 ms; public 1.1.1.1 9 ms, 8.8.8.8 11 ms
-  ok    Web         no captive portal (HTTP 204 in 95 ms); clock in sync
+  ok    Web         no captive portal (HTTP 204 in 95 ms); clock in sync (+0.02 s, NTP time.cloudflare.com)
   ok    IPv6        TCP 443 to 2606:4700:4700::1111 in 96 ms
   info  Path MTU    1460 bytes, reported by 192.168.212.1 (PPPoE or a tunnel on the way)
   ok    Host        example.com: connected to 172.66.147.243:443 in 92 ms
@@ -34,7 +34,7 @@ gateway, DNS fails too, and the verdict names the internet.
 | Gateway | the router that answers a TTL 1 probe toward 1.1.1.1, then 3 pings to it | there is no route at all. A silent first router is a warning; loss or a slow LAN too |
 | Internet | TCP 443 to 1.1.1.1 and 8.8.8.8 (IPv6 ones on an IPv6-only network), 2 pings | no TCP 443 anywhere. Ping answering, or public DNS answering, then means a firewall or a required proxy; nothing answering, a dead line |
 | DNS | `example.com` through the system resolver (its servers from `/etc/resolv.conf`; on Windows those of the connected adapters) and from 1.1.1.1 and 8.8.8.8 directly | the system resolver fails: "the network's DNS fails" when public DNS answers, "DNS is blocked" when nothing does. Slow (> 1.5 s) is a warning; blocked public DNS a note (normal on company networks) |
-| Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Its `Date` header gives the clock skew. Then a TLS handshake with `www.google.com`, whose certificate always comes from a public CA ([tls.md](tls.md)) | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail). HTTPS intercepted (a certificate from a CA installed on this device, or from an antivirus or proxy) is a warning, a certificate the device does not trust a failure, a handshake cut off a warning |
+| Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Meanwhile the clock: one SNTP request (RFC 4330, UDP 123, an ordinary socket) to `time.cloudflare.com`, then `time.google.com`, 2 s for both, to the millisecond; when neither answers, the `Date` header of that 204 (whole seconds). The summary names the source (`NTP time.cloudflare.com`, `HTTP Date`). Then a TLS handshake with `www.google.com`, whose certificate always comes from a public CA ([tls.md](tls.md)) | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail), from either source — so NTP still tells the time where port 80 is closed. NTP not answering is a detail (company networks often keep UDP 123 to their own servers). HTTPS intercepted (a certificate from a CA installed on this device, or from an antivirus or proxy) is a warning, a certificate the device does not trust a failure, a handshake cut off a warning |
 | IPv6 | with a global IPv6 address: TCP 443 to Cloudflare's and Google's IPv6 | never; IPv6 set up but not working is a warning (apps stall before falling back to IPv4). No IPv6 is a note |
 | Path MTU | the path MTU toward 1.1.1.1 ([probing.md](probing.md)) | never; a black hole is a warning, a smaller MTU a note |
 | Host | with a target: its name through the system resolver (and against 1.1.1.1), then TCP to its port (443 unless given); on a TLS port (443, 993, 636, 465, 8443…) its certificate | the name does not resolve (the system's DNS only, or nowhere), the port refuses (nothing listens) or does not answer (a firewall, or the host is down); the certificate is invalid (expired, another name, untrusted) or the handshake fails. Expiring within 14 days is a warning |
@@ -59,7 +59,10 @@ the chat with IT.
 and its IPv6 /64 (`37.99.x.x`, `2a11:6c7:1104::x`). Private, link-local and
 carrier-NAT addresses stay, and so do the servers' addresses: they identify
 no one and help the reader. `--json` gives the same as `hoplens-doctor/1`
-(steps with status, summary, details, advice and time; facts; verdict).
+(steps with status, summary, details, advice and time; facts; verdict). The
+facts carry the clock as `clock_skew_s` (the source's time minus this
+device's, whole seconds), `clock_skew_ms`, `clock_source` (`ntp` or `http`)
+and `clock_server`.
 
 ## Proxy and the hosts file (desktop)
 
@@ -76,7 +79,7 @@ With a target, a line for it in the hosts file is shown under the host check
 ## Not yet
 
 In the backlog ([ROADMAP.md](../ROADMAP.md)): STARTTLS for mail and LDAP
-ports, clock skew against NTP,
+ports,
 which proxy a PAC file picks for an address, corporate service profiles
 (AD, mail, file server, VPN in one run), the comparison with a snapshot from
 when it worked, and the doctor in the app.

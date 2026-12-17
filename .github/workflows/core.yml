@@ -115,7 +115,7 @@ jobs:
         run: python3 .github/scripts/check-crypto-crates.py
 
   live:
-    name: Live DNS / ASN / WHOIS / TLS against the real internet
+    name: Live DNS / ASN / WHOIS / TLS / NTP against the real internet
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -133,6 +133,10 @@ jobs:
           HOPLENS_LIVE: "1"
       # A real handshake: example.com publicly trusted, with an HTTP answer.
       - run: cargo test -p hoplens-tls live -- --nocapture
+        env:
+          HOPLENS_LIVE: "1"
+      # SNTP (UDP 123) to time.cloudflare.com, then time.google.com.
+      - run: cargo test -p hoplens-doctor live -- --nocapture
         env:
           HOPLENS_LIVE: "1"
 
