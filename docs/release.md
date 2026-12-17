@@ -87,8 +87,10 @@ on `main` has no tag yet it starts `tag-release` with `require_ci=true`. By
 hand: Actions → requeue → Run workflow.
 
 To need fewer macOS runners, `cli-release` builds both Mac binaries on one
-(the Intel one cross-compiled). A self-hosted runner is not used: the
-repository is public, so a pull request from a fork could run code on it.
+(the Intel one cross-compiled), and a Mac build that waits for a runner
+holds up only the Mac archives and the Homebrew formula (below). A
+self-hosted runner is not used: the repository is public, so a pull request
+from a fork could run code on it.
 
 ## Command-line tool (macOS, Linux, Windows)
 
@@ -96,10 +98,12 @@ repository is public, so a pull request from a fork could run code on it.
 `vX.Y.Z`. For a new release `tag-release` starts the `cli-release` workflow
 (no signing key needed), which:
 
-1. builds `hoplens` for `aarch64-apple-darwin` and `x86_64-apple-darwin`
-   (one macOS runner), and on each Linux runner (x86-64, ARM64) a glibc
-   build (`*-unknown-linux-gnu`, on Ubuntu 22.04, so glibc 2.35+) and a
-   static one (`*-unknown-linux-musl`, with `musl-tools` for ring's C code),
+1. builds `hoplens` (the steps are the composite action
+   `.github/actions/cli-build`, used by the job `build-macos` and by the
+   matrix job `build-linux-windows`) for `aarch64-apple-darwin` and
+   `x86_64-apple-darwin` (one macOS runner), and on each Linux runner
+   (x86-64, ARM64) a glibc build (`*-unknown-linux-gnu`, on Ubuntu 22.04,
+   so glibc 2.35+) and a static one (`*-unknown-linux-musl`, with `musl-tools` for ring's C code),
    and packs each with `LICENSE-MIT`,
    `LICENSE-APACHE`, `THIRD-PARTY-LICENSES.md` (cargo-about with
    `cli/about.toml`, `.github/scripts/cli-licenses.py`), `docs/cli.md`,
@@ -115,19 +119,33 @@ repository is public, so a pull request from a fork could run code on it.
    `hoplens.exe` and `complete/`, no manual pages) after a smoke test of ping, trace and path MTU on loopback
    (the IP Helper API path) and a logged run of `netinfo`, `hosts`,
    `doctor`, `trace` and `mtu` toward the internet;
-2. attaches them to the GitHub Release of the tag;
-3. writes `Formula/hoplens.rb` in
-   [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) through
-   the contents API (`.github/scripts/homebrew-formula.py`), so
-   `brew install rusnino/tap/hoplens` gets the new version. It never moves
-   the tap back: when two releases are tagged close together and the older
-   one finishes last, its formula is left out (a notice in the run);
-4. writes `bucket/hoplens.json` in
-   [rusnino/scoop-bucket](https://github.com/rusnino/scoop-bucket) the same
-   way (`.github/scripts/scoop-manifest.py`, with `checkver` and
-   `autoupdate`), so `scoop install hoplens` after
+2. as soon as the Linux and Windows builds are done (`publish-linux-windows`),
+   attaches their archives, the `.deb` packages and the `.sha256` files to
+   the GitHub Release of the tag and writes `bucket/hoplens.json` in
+   [rusnino/scoop-bucket](https://github.com/rusnino/scoop-bucket) through
+   the contents API (`.github/scripts/scoop-manifest.py`, with `checkver`
+   and `autoupdate`), so `scoop install hoplens` after
    `scoop bucket add rusnino https://github.com/rusnino/scoop-bucket` gets
-   the new version; never moved back either.
+   the new version. It never moves the bucket back: when two releases are
+   tagged close together and the older one finishes last, its manifest is
+   left out (a notice in the run);
+3. once the macOS build is done too (`publish-macos`), attaches the Mac
+   archives and writes `Formula/hoplens.rb` in
+   [rusnino/homebrew-tap](https://github.com/rusnino/homebrew-tap) the same
+   way (`.github/scripts/homebrew-formula.py`; it names the Mac and the
+   Linux archives), so `brew install rusnino/tap/hoplens` gets the new
+   version; never moved back either.
+
+When GitHub has no macOS runner for a while, only the Mac archives and the
+formula wait; Linux, Windows, the `.deb` packages and Scoop are out already
+(before, one publish job waited for every build: v0.60.1's waited half an
+hour). A macOS build cancelled for want of a runner is re-run by `requeue`
+(above) with "re-run failed jobs", which runs it again together with the
+job that needs it, `publish-macos`; the Linux artifacts of the first attempt
+are still there for the formula, and `publish-linux-windows`, which passed,
+is not run again. Running either publish job again by hand is harmless too:
+uploads replace the same files (`--clobber`) and the manifest and formula
+are written for the same version.
 
 Step 3 needs a token that may write to the tap — once:
 
@@ -136,16 +154,9 @@ Step 3 needs a token that may write to the tap — once:
    permission *Contents: Read and write*. Note its expiry date.
 2. `gh secret set HOMEBREW_TAP_TOKEN -R rusnino/hoplens` and paste it.
 
-Step 4 likewise: a second fine-grained token for `rusnino/scoop-bucket`
+Step 2 likewise: a second fine-grained token for `rusnino/scoop-bucket`
 (*Contents: Read and write*), then
 `gh secret set SCOOP_BUCKET_TOKEN -R rusnino/hoplens`.
-
-The publish job waits for every build: when GitHub has no macOS runner for
-a while, the Linux and Windows archives, the `.deb` packages and the Scoop
-manifest wait with it (v0.60.1: half an hour, until the macOS build was
-re-run). Publishing them first and only the Homebrew formula, which names
-the Mac archives, after the macOS build is in the backlog
-([ROADMAP.md](../ROADMAP.md)).
 
 Without a secret the archives are still attached and the run notes that
 the formula (or the manifest) was not updated; an expired token fails that

@@ -1,0 +1,152 @@
+name: Build the hoplens CLI
+description: >-
+  Builds `hoplens` for the given Rust targets on this runner, checks that the
+  binaries run (on Windows a smoke test of the IP Helper API path), packs the
+  archives with the licences, the manual pages and the completion scripts
+  (and on Linux the .deb packages) and uploads them as the artifact
+  hoplens-cli-<name>. The caller checks out the repository first.
+
+# Used by .github/workflows/cli-release.yml for the macOS runner and for each
+# Linux and Windows runner. A composite action rather than a reusable
+# workflow: the builds stay plain jobs, so "re-run failed jobs" (requeue)
+# re-runs a cancelled macOS build together with the publish job that needs it
+# — for a job inside a reusable workflow called with a matrix, GitHub has
+# been seen not to re-run the caller's dependent jobs (actions/runner#2810).
+# See docs/release.md.
+
+inputs:
+  name:
+    description: Artifact suffix and rust-cache key (macos, linux-x86_64, …)
+    required: true
+  targets:
+    description: Comma-separated Rust targets to build on this runner
+    required: true
+  rust-version:
+    description: Rust toolchain (the workflow's pinned RUST_VERSION)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: ${{ inputs.rust-version }}
+        targets: ${{ inputs.targets }}
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: core
+        key: ${{ inputs.name }}
+    - name: musl C toolchain (ring's C code)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+
+    - name: Version
+      shell: bash
+      run: |
+        version=$(sed -nE 's/^version = "([^"]+)"/\1/p' core/Cargo.toml | head -1)
+        if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::core/Cargo.toml says $version, the tag $GITHUB_REF_NAME"; exit 1; }
+        fi
+        echo "VERSION=$version" >> "$GITHUB_ENV"
+
+    - name: Build
+      shell: bash
+      working-directory: core
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        args=()
+        for t in ${TARGETS//,/ }; do args+=(--target "$t"); done
+        cargo build --release --locked -p hoplens-cli "${args[@]}"
+
+    - name: Check the binaries run (the runner's own architecture)
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        host=$(rustc -vV | sed -n 's/^host: //p')
+        for t in ${TARGETS//,/ }; do
+          if [ "$t" = "$host" ] || [ "$t" = "${host%-gnu}-musl" ]; then
+            bin="core/target/$t/release/hoplens"
+            [ -f "$bin.exe" ] && bin="$bin.exe"
+            "$bin" --version
+          fi
+        done
+
+    # Windows probes through the IP Helper API, not sockets: try them on
+    # the real thing. Ping, trace and path MTU over loopback must work; the
+    # rest is for the log (the runner's network drops ICMP beyond the host).
+    - name: Smoke test on Windows
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        exe=core/target/x86_64-pc-windows-msvc/release/hoplens.exe
+        "$exe" ping -c 2 127.0.0.1
+        "$exe" ping -c 2 ::1
+        "$exe" trace -c 2 -n 127.0.0.1
+        "$exe" mtu 127.0.0.1
+        "$exe" netinfo
+        "$exe" hosts || true
+        "$exe" doctor -W 2 || true
+        "$exe" trace -c 1 -n 1.1.1.1 || true
+        "$exe" mtu 1.1.1.1 || true
+
+    # Same version as app/tool/rust_licenses.py.
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-about@0.9.3
+
+    - name: Package
+      shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        python=python3
+        if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+        "$python" .github/scripts/cli-licenses.py > THIRD-PARTY-LICENSES.md
+        # Manual pages and completion scripts, from the binary that runs on
+        # this runner (they do not depend on the target): the same in every
+        # archive. Dated by the commit, so a rebuild gives the same pages.
+        SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+        export SOURCE_DATE_EPOCH
+        host=$(rustc -vV | sed -n 's/^host: //p')
+        gen="core/target/$host/release/hoplens"
+        if [ -f "$gen.exe" ]; then gen="$gen.exe"; fi
+        "$gen" man --dir gen/man >/dev/null
+        "$gen" completions --dir gen/complete
+        ls gen/man gen/complete
+        for t in ${TARGETS//,/ }; do
+          name="hoplens-$VERSION-$t"
+          mkdir -p "dist/$name"
+          cp docs/cli.md "dist/$name/README.md"
+          cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.md "dist/$name/"
+          cp -R gen/complete "dist/$name/complete"
+          if [[ "$t" == *-windows-* ]]; then
+            cp "core/target/$t/release/hoplens.exe" "dist/$name/"
+            (cd dist && 7z a -tzip -bso0 "$name.zip" "$name" && sha256sum "$name.zip" > "$name.zip.sha256")
+            cat "dist/$name.zip.sha256"
+            continue
+          fi
+          cp "core/target/$t/release/hoplens" "dist/$name/"
+          cp -R gen/man "dist/$name/man"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+          cat "dist/$name.tar.gz.sha256"
+          # One .deb per architecture, from the static binary.
+          if [[ "$t" == *-linux-musl ]]; then
+            .github/scripts/cli-deb.sh \
+              "$t" "$VERSION" "core/target/$t/release/hoplens" THIRD-PARTY-LICENSES.md dist gen
+            cat dist/*.deb.sha256
+          fi
+        done
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: hoplens-cli-${{ inputs.name }}
+        path: |
+          dist/*.tar.gz
+          dist/*.zip
+          dist/*.deb
+          dist/*.sha256
+        retention-days: 30

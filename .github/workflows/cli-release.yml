@@ -2,8 +2,9 @@ name: cli-release
 
 # Builds the `hoplens` command-line tool for macOS, Linux and Windows and,
 # for a version tag, attaches the archives to its GitHub Release and updates
-# the Homebrew formula in rusnino/homebrew-tap and the Scoop manifest in
-# rusnino/scoop-bucket. See docs/cli.md and docs/release.md.
+# the Scoop manifest in rusnino/scoop-bucket (as soon as the Linux and
+# Windows builds are done) and the Homebrew formula in rusnino/homebrew-tap
+# (once the macOS build is done too). See docs/cli.md and docs/release.md.
 #
 # Started by tag-release for every new version (a tag pushed with the
 # workflow token starts no workflow), by pushing a v* tag, or by hand —
@@ -25,15 +26,30 @@ env:
   BUCKET_REPO: rusnino/scoop-bucket
 
 jobs:
-  build:
+  # The build steps are the composite action .github/actions/cli-build, used
+  # by two jobs so that each publish job waits only for the builds it needs:
+  # Linux, Windows and Scoop go out as soon as their builds are done, and a
+  # macOS build that waits for a runner (or is cancelled for want of one and
+  # re-run by requeue) delays only the Mac archives and Homebrew.
+  build-macos:
+    name: Build (macos)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Both Mac targets on one runner (macOS runners are the scarce ones,
+      # docs/release.md); the Intel binary is cross-compiled.
+      - uses: ./.github/actions/cli-build
+        with:
+          name: macos
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          rust-version: ${{ env.RUST_VERSION }}
+
+  build-linux-windows:
     name: Build (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Both Mac targets on one runner (macOS runners are the scarce
-          # ones, docs/release.md); the Intel binary is cross-compiled.
-          - { os: macos-latest, name: macos, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
           # Linux: glibc builds on 22.04 (run on glibc 2.35 and newer) and
           # static musl builds that run anywhere, the .deb packages included.
           - { os: ubuntu-22.04, name: linux-x86_64, targets: "x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl" }
@@ -42,138 +58,30 @@ jobs:
           # Scoop and for unpacking by hand.
           - { os: windows-latest, name: windows, targets: "x86_64-pc-windows-msvc" }
     runs-on: ${{ matrix.os }}
-    env:
-      TARGETS: ${{ matrix.targets }}
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
+      - uses: ./.github/actions/cli-build
         with:
-          toolchain: ${{ env.RUST_VERSION }}
+          name: ${{ matrix.name }}
           targets: ${{ matrix.targets }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core
-          key: ${{ matrix.name }}
-      - name: musl C toolchain (ring's C code)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+          rust-version: ${{ env.RUST_VERSION }}
 
-      - name: Version
-        run: |
-          version=$(sed -nE 's/^version = "([^"]+)"/\1/p' core/Cargo.toml | head -1)
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::core/Cargo.toml says $version, the tag $GITHUB_REF_NAME"; exit 1; }
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-
-      - name: Build
-        working-directory: core
-        run: |
-          args=()
-          for t in ${TARGETS//,/ }; do args+=(--target "$t"); done
-          cargo build --release --locked -p hoplens-cli "${args[@]}"
-
-      - name: Check the binaries run (the runner's own architecture)
-        run: |
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          for t in ${TARGETS//,/ }; do
-            if [ "$t" = "$host" ] || [ "$t" = "${host%-gnu}-musl" ]; then
-              bin="core/target/$t/release/hoplens"
-              [ -f "$bin.exe" ] && bin="$bin.exe"
-              "$bin" --version
-            fi
-          done
-
-      # Windows probes through the IP Helper API, not sockets: try them on
-      # the real thing. Ping, trace and path MTU over loopback must work; the
-      # rest is for the log (the runner's network drops ICMP beyond the host).
-      - name: Smoke test on Windows
-        if: runner.os == 'Windows'
-        run: |
-          exe=core/target/x86_64-pc-windows-msvc/release/hoplens.exe
-          "$exe" ping -c 2 127.0.0.1
-          "$exe" ping -c 2 ::1
-          "$exe" trace -c 2 -n 127.0.0.1
-          "$exe" mtu 127.0.0.1
-          "$exe" netinfo
-          "$exe" hosts || true
-          "$exe" doctor -W 2 || true
-          "$exe" trace -c 1 -n 1.1.1.1 || true
-          "$exe" mtu 1.1.1.1 || true
-
-      # Same version as app/tool/rust_licenses.py.
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-about@0.9.3
-
-      - name: Package
-        run: |
-          python=python3
-          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
-          "$python" .github/scripts/cli-licenses.py > THIRD-PARTY-LICENSES.md
-          # Manual pages and completion scripts, from the binary that runs on
-          # this runner (they do not depend on the target): the same in every
-          # archive. Dated by the commit, so a rebuild gives the same pages.
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          export SOURCE_DATE_EPOCH
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          gen="core/target/$host/release/hoplens"
-          if [ -f "$gen.exe" ]; then gen="$gen.exe"; fi
-          "$gen" man --dir gen/man >/dev/null
-          "$gen" completions --dir gen/complete
-          ls gen/man gen/complete
-          for t in ${TARGETS//,/ }; do
-            name="hoplens-$VERSION-$t"
-            mkdir -p "dist/$name"
-            cp docs/cli.md "dist/$name/README.md"
-            cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.md "dist/$name/"
-            cp -R gen/complete "dist/$name/complete"
-            if [[ "$t" == *-windows-* ]]; then
-              cp "core/target/$t/release/hoplens.exe" "dist/$name/"
-              (cd dist && 7z a -tzip -bso0 "$name.zip" "$name" && sha256sum "$name.zip" > "$name.zip.sha256")
-              cat "dist/$name.zip.sha256"
-              continue
-            fi
-            cp "core/target/$t/release/hoplens" "dist/$name/"
-            cp -R gen/man "dist/$name/man"
-            tar -C dist -czf "dist/$name.tar.gz" "$name"
-            (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
-            cat "dist/$name.tar.gz.sha256"
-            # One .deb per architecture, from the static binary.
-            if [[ "$t" == *-linux-musl ]]; then
-              .github/scripts/cli-deb.sh \
-                "$t" "$VERSION" "core/target/$t/release/hoplens" THIRD-PARTY-LICENSES.md dist gen
-              cat dist/*.deb.sha256
-            fi
-          done
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: hoplens-cli-${{ matrix.name }}
-          path: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/*.deb
-            dist/*.sha256
-          retention-days: 30
-
-  publish:
-    name: Attach to the release, update Homebrew and Scoop
-    needs: build
+  publish-linux-windows:
+    name: Attach Linux and Windows, update Scoop
+    needs: build-linux-windows
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Whatever is there; the Mac archives, if their build is already done,
+      # are left to publish-macos.
       - uses: actions/download-artifact@v7
         with:
           pattern: hoplens-cli-*
           path: dist
           merge-multiple: true
 
-      - name: Attach the archives to the GitHub Release
+      - name: Attach the archives and packages to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -184,36 +92,8 @@ jobs:
             gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
             sleep 20
           done
-          gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/*.deb dist/*.sha256 --clobber
-
-      - name: Update the formula in the Homebrew tap
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::No HOMEBREW_TAP_TOKEN secret: the formula in $TAP_REPO is not updated (docs/release.md)"
-            exit 0
-          fi
-          version="${GITHUB_REF_NAME#v}"
-          python3 .github/scripts/homebrew-formula.py "$version" dist > hoplens.rb
-          path=Formula/hoplens.rb
-          current=$(gh api "repos/$TAP_REPO/contents/$path" 2>/dev/null || true)
-          # Two releases tagged close together finish in any order: never
-          # move the tap back to an older version.
-          tap_version=$(jq -r '.content // empty' <<<"$current" | base64 -d 2>/dev/null |
-            sed -nE 's/^[[:space:]]*version "([^"]+)"/\1/p' | head -1)
-          newest=$(printf '%s\n%s\n' "$tap_version" "$version" | sort -V | tail -1)
-          if [ -n "$tap_version" ] && [ "$newest" != "$version" ]; then
-            echo "::notice::$TAP_REPO has hoplens $tap_version, newer than $version: the formula is left as it is"
-            exit 0
-          fi
-          # Through the contents API: GitHub makes the commit; nothing is
-          # pushed from the runner.
-          sha=$(jq -r '.sha // empty' <<<"$current")
-          args=(-f message="hoplens $version" -f content="$(base64 -w0 hoplens.rb)")
-          [ -n "$sha" ] && args+=(-f sha="$sha")
-          gh api -X PUT "repos/$TAP_REPO/contents/$path" "${args[@]}" --jq .commit.html_url
-          echo "Formula hoplens $version in $TAP_REPO" | tee -a "$GITHUB_STEP_SUMMARY"
+          # --clobber: a re-run replaces what an earlier attempt attached.
+          gh release upload "$GITHUB_REF_NAME" dist/*-linux-* dist/*.deb dist/*.deb.sha256 dist/*-windows-* --clobber
 
       - name: Update the manifest in the Scoop bucket
         env:
@@ -227,7 +107,8 @@ jobs:
           python3 .github/scripts/scoop-manifest.py "$version" dist > hoplens.json
           path=bucket/hoplens.json
           current=$(gh api "repos/$BUCKET_REPO/contents/$path" 2>/dev/null || true)
-          # As for the formula: never move the bucket back to an older version.
+          # Two releases tagged close together finish in any order: never
+          # move the bucket back to an older version.
           bucket_version=$(jq -r '.content // empty' <<<"$current" | base64 -d 2>/dev/null |
             jq -r '.version // empty' 2>/dev/null || true)
           newest=$(printf '%s\n%s\n' "$bucket_version" "$version" | sort -V | tail -1)
@@ -235,8 +116,64 @@ jobs:
             echo "::notice::$BUCKET_REPO has hoplens $bucket_version, newer than $version: the manifest is left as it is"
             exit 0
           fi
+          # Through the contents API: GitHub makes the commit; nothing is
+          # pushed from the runner.
           sha=$(jq -r '.sha // empty' <<<"$current")
           args=(-f message="hoplens $version" -f content="$(base64 -w0 hoplens.json)")
           [ -n "$sha" ] && args+=(-f sha="$sha")
           gh api -X PUT "repos/$BUCKET_REPO/contents/$path" "${args[@]}" --jq .commit.html_url
           echo "Scoop manifest hoplens $version in $BUCKET_REPO" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The formula names the Mac and the Linux archives, so it waits for both.
+  # When the macOS build got no runner, requeue's "re-run failed jobs" runs
+  # it again and then this job; the Linux artifacts of the first attempt are
+  # still there, and nothing publish-linux-windows did is touched.
+  publish-macos:
+    name: Attach macOS, update Homebrew
+    needs: [build-macos, build-linux-windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: hoplens-cli-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach the Mac archives to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          for _ in 1 2 3 4 5 6; do
+            gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 && break
+            sleep 20
+          done
+          gh release upload "$GITHUB_REF_NAME" dist/*-apple-darwin.* --clobber
+
+      - name: Update the formula in the Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret: the formula in $TAP_REPO is not updated (docs/release.md)"
+            exit 0
+          fi
+          version="${GITHUB_REF_NAME#v}"
+          python3 .github/scripts/homebrew-formula.py "$version" dist > hoplens.rb
+          path=Formula/hoplens.rb
+          current=$(gh api "repos/$TAP_REPO/contents/$path" 2>/dev/null || true)
+          # As for the manifest: never move the tap back to an older version.
+          tap_version=$(jq -r '.content // empty' <<<"$current" | base64 -d 2>/dev/null |
+            sed -nE 's/^[[:space:]]*version "([^"]+)"/\1/p' | head -1)
+          newest=$(printf '%s\n%s\n' "$tap_version" "$version" | sort -V | tail -1)
+          if [ -n "$tap_version" ] && [ "$newest" != "$version" ]; then
+            echo "::notice::$TAP_REPO has hoplens $tap_version, newer than $version: the formula is left as it is"
+            exit 0
+          fi
+          sha=$(jq -r '.sha // empty' <<<"$current")
+          args=(-f message="hoplens $version" -f content="$(base64 -w0 hoplens.rb)")
+          [ -n "$sha" ] && args+=(-f sha="$sha")
+          gh api -X PUT "repos/$TAP_REPO/contents/$path" "${args[@]}" --jq .commit.html_url
+          echo "Formula hoplens $version in $TAP_REPO" | tee -a "$GITHUB_STEP_SUMMARY"
