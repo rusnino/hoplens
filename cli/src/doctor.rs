@@ -63,7 +63,15 @@ struct FactsJson<'a> {
     public_v4: Option<IpAddr>,
     public_v6: Option<IpAddr>,
     asn: Option<&'a str>,
+    /// The clock's source minus this device's clock, whole seconds.
     clock_skew_s: Option<i64>,
+    /// The same to the millisecond (as precise as `clock_source` allows:
+    /// NTP measures milliseconds, the HTTP `Date` header whole seconds).
+    clock_skew_ms: Option<i64>,
+    /// `ntp` or `http`.
+    clock_source: Option<&'static str>,
+    /// The NTP server, or the host whose `Date` header was read.
+    clock_server: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -615,7 +623,10 @@ fn to_json<'a>(report: &'a Report, ctx: &'a Context, target: Option<&str>) -> Re
             public_v4: f.public_v4,
             public_v6: f.public_v6,
             asn: f.asn.as_deref(),
-            clock_skew_s: f.clock_skew_s,
+            clock_skew_s: f.clock.as_ref().map(|c| c.skew_s.round() as i64),
+            clock_skew_ms: f.clock.as_ref().map(|c| (c.skew_s * 1000.0).round() as i64),
+            clock_source: f.clock.as_ref().map(|c| c.source.id()),
+            clock_server: f.clock.as_ref().map(|c| c.source.server()),
         },
         verdict: VerdictJson {
             layer: report.verdict.layer.map(Layer::id),
@@ -675,5 +686,52 @@ mod tests {
             ]
         );
         assert!(parse_scutil_proxy("<dictionary> {\n  HTTPEnable : 0\n}\n").is_empty());
+    }
+
+    #[test]
+    fn json_names_the_clock_source() {
+        let report = |clock| Report {
+            steps: Vec::new(),
+            facts: doctor::Facts {
+                clock,
+                ..doctor::Facts::default()
+            },
+            verdict: doctor::Verdict {
+                layer: None,
+                status: Status::Ok,
+                text: "No problem found".into(),
+            },
+        };
+        let ctx = Context {
+            took: Duration::ZERO,
+            time: "2026-12-17 12:00 +0500".into(),
+            host_name: None,
+            os: "test".into(),
+            proxy: Vec::new(),
+        };
+        let facts =
+            |r: &Report| serde_json::to_value(to_json(r, &ctx, None)).unwrap()["facts"].clone();
+
+        let ntp = report(Some(doctor::Clock {
+            skew_s: -0.6234,
+            source: doctor::ClockSource::Ntp("time.cloudflare.com".into()),
+        }));
+        let f = facts(&ntp);
+        assert_eq!(f["clock_skew_s"], -1);
+        assert_eq!(f["clock_skew_ms"], -623);
+        assert_eq!(f["clock_source"], "ntp");
+        assert_eq!(f["clock_server"], "time.cloudflare.com");
+
+        let http = report(Some(doctor::Clock {
+            skew_s: 2.0,
+            source: doctor::ClockSource::HttpDate("connectivitycheck.gstatic.com".into()),
+        }));
+        let f = facts(&http);
+        assert_eq!(f["clock_skew_s"], 2);
+        assert_eq!(f["clock_source"], "http");
+        assert_eq!(f["clock_server"], "connectivitycheck.gstatic.com");
+
+        let none = facts(&report(None));
+        assert!(none["clock_skew_s"].is_null() && none["clock_source"].is_null());
     }
 }

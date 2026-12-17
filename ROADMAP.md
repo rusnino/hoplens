@@ -71,8 +71,9 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.58 ✅ | `hoplens` on Windows: ping through the IP Helper API (`IcmpSendEcho2`, no administrator), interfaces and DNS servers from the adapters, the system proxy, the Windows hosts file, closed ports refused at once; DNS, WHOIS, ASN, `myip`, ports, `hosts`, `doctor` and `mcp`; a zip on every release and `scoop install hoplens` — [docs/cli.md](docs/cli.md), [docs/probing.md](docs/probing.md#windows) |
 | v0.59 ✅ | `hoplens trace` and `hoplens mtu` on Windows through the IP Helper API: every TTL of a round in parallel (a classic ICMP traceroute — Windows picks the identifier, so no Paris flow), path MTU with Don't Fragment and the MTU a router reported from Windows' path cache, jumbo frames from the adapter's MTU; the doctor's path MTU and the LAN sweep in the core too — [docs/probing.md](docs/probing.md#windows), [docs/cli.md](docs/cli.md) |
 | v0.60 ✅ | `hoplens man` and `hoplens completions`: manual pages (hoplens(1) and one per command, with exit status, permissions and examples) and completion scripts for bash, zsh, fish, PowerShell and Elvish, from the same definitions as `--help` (clap_mangen, clap_complete); installed by Homebrew and the `.deb`, in `man/` and `complete/` of the archives; host names and DNS record types complete too — [docs/cli.md](docs/cli.md#shell-completion-and-manual-pages) |
-| v0.60.1 | `-4` / `-6` also as `--ipv4` / `--ipv6` (the man pages' synopsis showed the short-only flags as `[-4 ]`); CI: device tests that never start after the build (seen on the iOS simulator) are stopped after 5 silent minutes and run once more on a rebooted simulator, instead of hanging until the job's 40-minute limit — [docs/testing.md](docs/testing.md) |
-| v0.61 | TLS check: `hoplens tls <host[:port] or URL>` and `core/tls` — protocol, cipher, certificate chain (names, issuer, expiry, key, SHA-256), trust by the public web (Mozilla roots) and by this system, so HTTPS interception (a company CA, an antivirus, a TLS-inspecting proxy) is told apart; DNS/TCP/TLS times and the HTTP first byte. The doctor checks HTTPS to www.google.com for interception (Web) and a target's certificate on TLS ports (Host); MCP tool `tls_check` — [docs/tls.md](docs/tls.md) |
+| v0.60.1 ✅ | `-4` / `-6` also as `--ipv4` / `--ipv6` (the man pages' synopsis showed the short-only flags as `[-4 ]`); CI: device tests that never start after the build (seen on the iOS simulator) are stopped after 5 silent minutes and run once more on a rebooted simulator, instead of hanging until the job's 40-minute limit — [docs/testing.md](docs/testing.md) |
+| v0.61 ✅ | TLS check: `hoplens tls <host[:port] or URL>` and `core/tls` — protocol, cipher, certificate chain (names, issuer, expiry, key, SHA-256), trust by the public web (Mozilla roots) and by this system, so HTTPS interception (a company CA, an antivirus, a TLS-inspecting proxy) is told apart; DNS/TCP/TLS times and the HTTP first byte. The doctor checks HTTPS to www.google.com for interception (Web) and a target's certificate on TLS ports (Host); MCP tool `tls_check` — [docs/tls.md](docs/tls.md) |
+| v0.61.1 | The doctor's clock from NTP: one SNTP request (RFC 4330, UDP 123, an ordinary socket, so the app can make it too) to time.cloudflare.com, then time.google.com — milliseconds instead of the HTTP `Date` header's whole seconds, and the time also where port 80 is closed; the `Date` header stays the fallback, the Web step names the source, `--json` gains `clock_source`, `clock_server` and `clock_skew_ms` — [docs/doctor.md](docs/doctor.md) |
 
 ## Backlog
 
@@ -210,11 +211,11 @@ Play review if left undone. UX items come from the
 - [ ] Monitoring console (macOS, Windows): tray / menu bar, background
       monitoring of several targets, history in SQLite, alerts (notification,
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
-- [ ] HelpDesk, the rest: clock skew against NTP, which proxy a PAC file
-      picks, a comparison with a snapshot from when it
-      worked, and the doctor in the app; corporate service profiles (ports,
-      TLS, clock skew, proxy / PAC); which process holds a connection or
-      port — [docs/doctor.md](docs/doctor.md), [docs/desktop.md](docs/desktop.md)
+- [ ] HelpDesk, the rest: which proxy a PAC file picks, a comparison with
+      a snapshot from when it worked, and the doctor in the app; corporate
+      service profiles (ports, TLS, clock skew, proxy / PAC); which process
+      holds a connection or port — [docs/doctor.md](docs/doctor.md),
+      [docs/desktop.md](docs/desktop.md)
 - [ ] Desktop-only probing that needs privileges (TCP SYN traceroute,
       LLDP / CDP neighbours): an option of the desktop tools, never in
       `core/` — [docs/desktop.md](docs/desktop.md)

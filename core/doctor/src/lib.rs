@@ -5,9 +5,9 @@
 //! what to do about it.
 //!
 //! Everything is unprivileged and blocking (ICMP through ping sockets, TCP
-//! connects, DNS over UDP, plain HTTP, TLS through rustls), so it can run on
-//! a worker thread in a phone app as well as in the `hoplens doctor`
-//! command.
+//! connects, DNS and SNTP over UDP, plain HTTP, TLS through rustls), so it
+//! can run on a worker thread in a phone app as well as in the `hoplens
+//! doctor` command.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -21,6 +21,7 @@ use hoplens_tls::Verdict as TlsVerdict;
 
 pub mod http;
 pub mod mask;
+pub mod ntp;
 pub mod resolv;
 
 /// The layers, in the order they are checked: a lower one that fails
@@ -129,10 +130,44 @@ pub struct Facts {
     pub public_v6: Option<IpAddr>,
     /// Origin AS of the public IPv4 address: "AS21299 KAR-TEL-AS - Kar-Tel LLC".
     pub asn: Option<String>,
-    /// Server clock minus this device's clock, in seconds.
-    pub clock_skew_s: Option<i64>,
+    /// This device's clock against NTP, or the web's `Date` header.
+    pub clock: Option<Clock>,
     /// A public DNS server (1.1.1.1, 8.8.8.8) answered.
     pub public_dns_answers: bool,
+}
+
+/// How far this device's clock is off, and by which source.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clock {
+    /// The source's time minus this device's, in seconds: positive when
+    /// this device's clock is slow.
+    pub skew_s: f64,
+    pub source: ClockSource,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ClockSource {
+    /// An SNTP server (UDP 123), to a few milliseconds: its name.
+    Ntp(String),
+    /// The `Date` header of the captive-portal check (port 80), to the
+    /// second: the host.
+    HttpDate(String),
+}
+
+impl ClockSource {
+    /// Stable id (JSON).
+    pub fn id(&self) -> &'static str {
+        match self {
+            ClockSource::Ntp(_) => "ntp",
+            ClockSource::HttpDate(_) => "http",
+        }
+    }
+
+    pub fn server(&self) -> &str {
+        match self {
+            ClockSource::Ntp(s) | ClockSource::HttpDate(s) => s,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -187,7 +222,10 @@ const DNS_TEST_NAME: &str = "example.com";
 const PORTAL_CHECK_HOST: &str = "connectivitycheck.gstatic.com";
 const PORTAL_CHECK_PATH: &str = "/generate_204";
 /// Clock skew that breaks TLS certificates' validity and Kerberos.
-const SKEW_WARN_S: i64 = 300;
+const SKEW_WARN_S: f64 = 300.0;
+/// All NTP servers together; asked while plain HTTP is, so it adds nothing
+/// to the run unless both stall.
+const NTP_BUDGET: Duration = Duration::from_secs(2);
 /// A site whose certificate always comes from a public CA: one from
 /// anywhere else means something on the way, or on this device, issues its
 /// own (HTTPS interception).
@@ -224,7 +262,7 @@ pub fn run(opts: &Options, mut progress: impl FnMut(Layer)) -> Report {
             }
             Layer::Internet => internet(&facts, opts.timeout, gateway_permitted(&steps)),
             Layer::Dns => dns(&mut facts, opts.timeout),
-            Layer::Web => web(&steps, opts.timeout, &mut facts.clock_skew_s),
+            Layer::Web => web(&steps, opts.timeout, &mut facts.clock),
             Layer::Ipv6 => ipv6(&facts, opts.timeout),
             Layer::Mtu => mtu(&facts, &steps, opts.timeout),
             Layer::Target => target(opts.target.as_ref().expect("checked above"), opts.timeout),
@@ -759,13 +797,51 @@ fn dns(facts: &mut Facts, timeout: Duration) -> Step {
     }
 }
 
-/// Plain HTTP (captive portal, clock), then HTTPS (interception): the
-/// worse of the two leads the summary, the other is a detail.
-fn web(steps: &[Step], timeout: Duration, skew: &mut Option<i64>) -> Step {
-    let mut s = web_http(steps, timeout, skew);
-    // Without the internet there is nothing to ask; behind a captive portal
-    // HTTPS meets the portal, not the web.
-    if s.status == Status::Skip || s.status == Status::Fail {
+/// Plain HTTP (captive portal), the clock (NTP, else the HTTP `Date`
+/// header), then HTTPS (interception): the worse leads the summary.
+fn web(steps: &[Step], timeout: Duration, clock: &mut Option<Clock>) -> Step {
+    let failed = |l: Layer| {
+        steps
+            .iter()
+            .any(|s| s.layer == l && s.status == Status::Fail)
+    };
+    // Without the internet there is nothing to ask.
+    if failed(Layer::Dns) || failed(Layer::Internet) {
+        return step(Layer::Web, Status::Skip, "needs DNS and the internet");
+    }
+    // NTP while plain HTTP is asked: milliseconds instead of the Date
+    // header's whole seconds, and UDP 123 may get through where port 80
+    // does not. Waited for a little past its budget at most (the system
+    // resolver has no timeout of ours).
+    let ntp_deadline = Instant::now() + NTP_BUDGET + Duration::from_millis(500);
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(ntp::offset(NTP_BUDGET));
+    });
+    let (mut s, date_skew) = web_http(timeout);
+    let ntp = rx
+        .recv_timeout(ntp_deadline.saturating_duration_since(Instant::now()))
+        .unwrap_or_else(|_| Err(Vec::new()));
+    *clock = match ntp {
+        Ok((server, sample)) => Some(Clock {
+            skew_s: sample.offset,
+            source: ClockSource::Ntp(server),
+        }),
+        Err(errors) => {
+            // Worth a line: company networks often keep UDP 123 to
+            // themselves, and then only their own time servers work.
+            s.details.push(ntp_failure(&errors));
+            date_skew.map(|d| Clock {
+                skew_s: d as f64,
+                source: ClockSource::HttpDate(PORTAL_CHECK_HOST.to_owned()),
+            })
+        }
+    };
+    if let Some(c) = clock {
+        add_clock(&mut s, c);
+    }
+    // Behind a captive portal HTTPS meets the portal, not the web.
+    if s.status == Status::Fail {
         return s;
     }
     let opts = hoplens_tls::Options {
@@ -908,15 +984,9 @@ fn tls_target_finding(host: &str, r: &hoplens_tls::Report) -> Finding {
     }
 }
 
-fn web_http(steps: &[Step], timeout: Duration, skew: &mut Option<i64>) -> Step {
-    let failed = |l: Layer| {
-        steps
-            .iter()
-            .any(|s| s.layer == l && s.status == Status::Fail)
-    };
-    if failed(Layer::Dns) || failed(Layer::Internet) {
-        return step(Layer::Web, Status::Skip, "needs DNS and the internet");
-    }
+/// The captive-portal check, and the clock skew its `Date` header gives
+/// (server minus this device, whole seconds) when the web answered.
+fn web_http(timeout: Duration) -> (Step, Option<i64>) {
     let wait = timeout.max(Duration::from_secs(4));
     match http::get(PORTAL_CHECK_HOST, PORTAL_CHECK_PATH, wait) {
         Ok((r, t)) if r.status == 204 => {
@@ -924,57 +994,133 @@ fn web_http(steps: &[Step], timeout: Duration, skew: &mut Option<i64>) -> Step {
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
-            *skew = r.date.as_deref().and_then(http::parse_http_date).map(|server| server - now);
-            let clock = match *skew {
-                Some(d) if d.abs() >= SKEW_WARN_S => {
-                    let mut s = step(
-                        Layer::Web,
-                        Status::Warn,
-                        format!("no captive portal; this device's clock is off by {}", skew_text(d)),
-                    );
-                    s.advice = Some(
-                        "Turn on automatic date and time: with the clock this far off, secure sites and company sign-ins (Kerberos) fail."
-                            .to_owned(),
-                    );
-                    return s;
-                }
-                // The Date header counts whole seconds.
-                Some(d) if d.abs() <= 1 => "; clock in sync".to_owned(),
-                Some(d) => format!("; clock off by {}", skew_text(d)),
-                None => String::new(),
-            };
-            step(Layer::Web, Status::Ok, format!("no captive portal (HTTP 204 in {}){clock}", ms(t)))
+            let skew = r
+                .date
+                .as_deref()
+                .and_then(http::parse_http_date)
+                .map(|server| server - now);
+            let s = step(
+                Layer::Web,
+                Status::Ok,
+                format!("no captive portal (HTTP 204 in {})", ms(t)),
+            );
+            (s, skew)
         }
         Ok((r, _)) => {
             let to = r.location.map(|l| format!(" → {l}")).unwrap_or_default();
-            with_advice(
+            let s = with_advice(
                 step(
                     Layer::Web,
                     Status::Fail,
                     format!("a captive portal or a proxy answers instead of the web (HTTP {}{to})", r.status),
                 ),
                 "Open a web page in a browser and sign in to the network (hotel, café or guest Wi-Fi).",
-            )
+            );
+            (s, None)
         }
-        Err(e) => with_advice(
-            step(
-                Layer::Web,
-                Status::Warn,
-                format!("plain HTTP (port 80) does not get through: {e}"),
-            ),
-            "Port 80 is blocked or the network requires a proxy: browsers may still work with HTTPS.",
-        ),
+        Err(e) => {
+            let s = with_advice(
+                step(
+                    Layer::Web,
+                    Status::Warn,
+                    format!("plain HTTP (port 80) does not get through: {e}"),
+                ),
+                "Port 80 is blocked or the network requires a proxy: browsers may still work with HTTPS.",
+            );
+            (s, None)
+        }
     }
 }
 
-fn skew_text(seconds: i64) -> String {
-    let a = seconds.abs();
-    if a >= 3600 {
-        format!("{:.1} h", a as f64 / 3600.0)
-    } else if a >= 60 {
-        format!("{} min", a / 60)
+/// Why NTP gave no time: "NTP (UDP 123) does not answer: time.cloudflare.com:
+/// no answer, time.google.com: no answer".
+fn ntp_failure(errors: &[(String, io::Error)]) -> String {
+    if errors.is_empty() {
+        return "NTP (UDP 123) does not answer in time".to_owned();
+    }
+    let each: Vec<String> = errors.iter().map(|(h, e)| format!("{h}: {e}")).collect();
+    format!("NTP (UDP 123) does not answer: {}", each.join(", "))
+}
+
+const CLOCK_ADVICE: &str = "Turn on automatic date and time: with the clock this far off, secure sites and company sign-ins (Kerberos) fail.";
+
+/// The clock as a finding: in sync, off by a little (fine), or off by
+/// enough to break TLS and Kerberos (a warning). The source is named, since
+/// NTP measures milliseconds and the `Date` header whole seconds.
+fn clock_finding(c: &Clock) -> Finding {
+    let d = c.skew_s;
+    let ntp = matches!(c.source, ClockSource::Ntp(_));
+    let source = match &c.source {
+        ClockSource::Ntp(server) => format!("NTP {server}"),
+        ClockSource::HttpDate(_) => "HTTP Date".to_owned(),
+    };
+    let way = if d > 0.0 { "slow" } else { "fast" };
+    let off = skew_text(d, ntp);
+    if d.abs() >= SKEW_WARN_S {
+        return Finding {
+            status: Status::Warn,
+            line: format!("this device's clock is off by {off} ({way}, {source})"),
+            advice: Some(CLOCK_ADVICE),
+        };
+    }
+    // The Date header counts whole seconds: ±1 is as close as it can tell.
+    let line = if ntp && d.abs() < 1.0 {
+        format!("clock in sync ({}, {source})", signed_seconds(d))
+    } else if !ntp && d.abs() <= 1.0 {
+        format!("clock in sync ({source})")
     } else {
-        format!("{a} s")
+        format!("clock off by {off} ({way}, {source})")
+    };
+    Finding {
+        status: Status::Ok,
+        line,
+        advice: None,
+    }
+}
+
+/// The clock into the web step: a clock off by minutes leads the summary
+/// with its advice (before another warning's); in sync, it follows it; a
+/// failed step (a captive portal) keeps it as a detail.
+fn add_clock(s: &mut Step, c: &Clock) {
+    let f = clock_finding(c);
+    if f.status > Status::Ok && f.status >= s.status {
+        s.status = f.status;
+        s.summary = format!("{}; {}", f.line, s.summary);
+        s.advice = match (f.advice, s.advice.take()) {
+            (Some(a), Some(b)) => Some(format!("{a} {b}")),
+            (a, b) => a.map(str::to_owned).or(b),
+        };
+    } else if s.status == Status::Fail {
+        s.details.push(f.line);
+    } else {
+        s.summary = format!("{}; {}", s.summary, f.line);
+    }
+}
+
+/// "0.35 s", "3.4 s", "42 s", "7 min", "1.5 h" (docs/ux/figures.md);
+/// below a minute whole seconds unless `fine` (NTP).
+fn skew_text(seconds: f64, fine: bool) -> String {
+    let a = seconds.abs();
+    if a >= 3600.0 {
+        format!("{:.1} h", a / 3600.0)
+    } else if a >= 60.0 {
+        format!("{} min", (a / 60.0) as i64)
+    } else if !fine || a >= 10.0 {
+        format!("{a:.0} s")
+    } else if a >= 1.0 {
+        format!("{a:.1} s")
+    } else {
+        format!("{a:.2} s")
+    }
+}
+
+/// An NTP offset under a second, with its sign: "+0.12 s", "-0.04 s",
+/// "0 s".
+fn signed_seconds(d: f64) -> String {
+    if (d * 100.0).round() == 0.0 {
+        "0 s".to_owned()
+    } else {
+        format!("{d:+.2} s")
     }
 }
 
@@ -1509,8 +1655,149 @@ mod tests {
 
     #[test]
     fn clock_skew_text() {
-        assert_eq!(skew_text(-42), "42 s");
-        assert_eq!(skew_text(420), "7 min");
-        assert_eq!(skew_text(-5400), "1.5 h");
+        assert_eq!(skew_text(-42.0, false), "42 s");
+        assert_eq!(skew_text(3.0, false), "3 s");
+        assert_eq!(skew_text(420.0, false), "7 min");
+        assert_eq!(skew_text(-5400.0, false), "1.5 h");
+        assert_eq!(skew_text(0.351, true), "0.35 s");
+        assert_eq!(skew_text(-3.42, true), "3.4 s");
+        assert_eq!(skew_text(42.4, true), "42 s");
+        assert_eq!(skew_text(421.7, true), "7 min");
+        assert_eq!(signed_seconds(0.123), "+0.12 s");
+        assert_eq!(signed_seconds(-0.04), "-0.04 s");
+        assert_eq!(signed_seconds(-0.004), "0 s");
+    }
+
+    fn ntp(skew_s: f64) -> Clock {
+        Clock {
+            skew_s,
+            source: ClockSource::Ntp("time.cloudflare.com".into()),
+        }
+    }
+
+    fn date(skew_s: f64) -> Clock {
+        Clock {
+            skew_s,
+            source: ClockSource::HttpDate(PORTAL_CHECK_HOST.into()),
+        }
+    }
+
+    #[test]
+    fn the_clock_names_its_source() {
+        let line = |c: Clock| clock_finding(&c).line;
+        assert_eq!(
+            line(ntp(0.123)),
+            "clock in sync (+0.12 s, NTP time.cloudflare.com)"
+        );
+        assert_eq!(
+            line(ntp(-0.9)),
+            "clock in sync (-0.90 s, NTP time.cloudflare.com)"
+        );
+        assert_eq!(
+            line(ntp(3.42)),
+            "clock off by 3.4 s (slow, NTP time.cloudflare.com)"
+        );
+        assert_eq!(
+            line(ntp(-42.0)),
+            "clock off by 42 s (fast, NTP time.cloudflare.com)"
+        );
+        // The Date header counts whole seconds.
+        assert_eq!(line(date(-1.0)), "clock in sync (HTTP Date)");
+        assert_eq!(line(date(2.0)), "clock off by 2 s (slow, HTTP Date)");
+        assert_eq!(clock_finding(&ntp(299.9)).status, Status::Ok);
+        let f = clock_finding(&ntp(-420.5));
+        assert_eq!(f.status, Status::Warn);
+        assert_eq!(
+            f.line,
+            "this device's clock is off by 7 min (fast, NTP time.cloudflare.com)"
+        );
+        assert_eq!(f.advice, Some(CLOCK_ADVICE));
+        assert_eq!(clock_finding(&date(300.0)).status, Status::Warn);
+    }
+
+    #[test]
+    fn the_clock_in_the_web_step() {
+        let portal_ok = || {
+            step(
+                Layer::Web,
+                Status::Ok,
+                "no captive portal (HTTP 204 in 95 ms)",
+            )
+        };
+        let mut s = portal_ok();
+        add_clock(&mut s, &ntp(0.12));
+        assert_eq!(s.status, Status::Ok);
+        assert_eq!(
+            s.summary,
+            "no captive portal (HTTP 204 in 95 ms); clock in sync (+0.12 s, NTP time.cloudflare.com)"
+        );
+
+        // Off by minutes: the clock leads, with its advice.
+        let mut s = portal_ok();
+        add_clock(&mut s, &date(-600.0));
+        assert_eq!(s.status, Status::Warn);
+        assert_eq!(
+            s.summary,
+            "this device's clock is off by 10 min (fast, HTTP Date); no captive portal (HTTP 204 in 95 ms)"
+        );
+        assert_eq!(s.advice.as_deref(), Some(CLOCK_ADVICE));
+
+        // Port 80 closed: NTP still tells the time; two warnings, both
+        // pieces of advice.
+        let port80 = || {
+            with_advice(
+                step(
+                    Layer::Web,
+                    Status::Warn,
+                    "plain HTTP (port 80) does not get through: timed out",
+                ),
+                "Port 80 is blocked.",
+            )
+        };
+        let mut s = port80();
+        add_clock(&mut s, &ntp(0.01));
+        assert_eq!(s.status, Status::Warn);
+        assert!(
+            s.summary
+                .ends_with("; clock in sync (+0.01 s, NTP time.cloudflare.com)"),
+            "{}",
+            s.summary
+        );
+        assert_eq!(s.advice.as_deref(), Some("Port 80 is blocked."));
+        let mut s = port80();
+        add_clock(&mut s, &ntp(3600.0));
+        assert!(
+            s.summary
+                .starts_with("this device's clock is off by 1.0 h (slow"),
+            "{}",
+            s.summary
+        );
+        assert_eq!(
+            s.advice,
+            Some(format!("{CLOCK_ADVICE} Port 80 is blocked."))
+        );
+
+        assert_eq!(
+            ntp_failure(&[
+                ("time.cloudflare.com".into(), io::Error::new(io::ErrorKind::TimedOut, "no answer")),
+                ("time.google.com".into(), io::Error::new(io::ErrorKind::TimedOut, "no answer")),
+            ]),
+            "NTP (UDP 123) does not answer: time.cloudflare.com: no answer, time.google.com: no answer"
+        );
+        assert_eq!(ntp_failure(&[]), "NTP (UDP 123) does not answer in time");
+
+        // A captive portal stays the summary.
+        let mut s = step(
+            Layer::Web,
+            Status::Fail,
+            "a captive portal or a proxy answers instead of the web (HTTP 302)",
+        );
+        add_clock(&mut s, &ntp(-900.0));
+        assert_eq!(s.status, Status::Fail);
+        assert!(s.summary.starts_with("a captive portal"));
+        assert_eq!(
+            s.details,
+            ["this device's clock is off by 15 min (fast, NTP time.cloudflare.com)"]
+        );
     }
 }
