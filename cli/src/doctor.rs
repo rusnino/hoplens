@@ -18,6 +18,7 @@ use crate::target::seconds;
 pub struct DoctorArgs {
     /// A host to check at the end, with its port: "example.com" (443),
     /// "mail.example.com:993", "[2001:db8::1]:22".
+    #[arg(value_hint = clap::ValueHint::Hostname)]
     pub target: Option<String>,
     /// Print a report for a ticket (Markdown): the configuration and every
     /// result.

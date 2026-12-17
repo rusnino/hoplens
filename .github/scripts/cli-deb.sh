@@ -3,10 +3,12 @@
 # one package installs on any Debian or Ubuntu, old ones included: it has no
 # dependencies. Used by .github/workflows/cli-release.yml; see docs/release.md.
 #
-# Usage: cli-deb.sh <musl target> <version> <binary> <licenses.md> <out dir>
+# Usage: cli-deb.sh <musl target> <version> <binary> <licenses.md> <out dir> <gen dir>
+# <gen dir> holds man/ and complete/ from `hoplens man --dir` and
+# `hoplens completions --dir`.
 set -euo pipefail
 
-target=$1 version=$2 binary=$3 licenses=$4 out=$5
+target=$1 version=$2 binary=$3 licenses=$4 out=$5 gen=$6
 case "$target" in
   x86_64-unknown-linux-musl) arch=amd64 ;;
   aarch64-unknown-linux-musl) arch=arm64 ;;
@@ -19,7 +21,16 @@ trap 'rm -rf "$pkg"' EXIT
 chmod 755 "$pkg" # mktemp makes it 0700, and it becomes the package's "./"
 install -Dm755 "$binary" "$pkg/usr/bin/hoplens"
 # Symbols out of the package (the .tar.gz archives keep them for backtraces).
-strip --strip-unneeded "$pkg/usr/bin/hoplens"
+strip --strip-unneeded --remove-section=.comment --remove-section=.note "$pkg/usr/bin/hoplens"
+# Manual pages (compressed, as Debian policy asks) and completion scripts
+# where bash-completion, zsh and fish look for packaged ones.
+for page in "$gen"/man/*.1; do
+  install -Dm644 "$page" "$pkg/usr/share/man/man1/$(basename "$page")"
+  gzip -9n "$pkg/usr/share/man/man1/$(basename "$page")"
+done
+install -Dm644 "$gen/complete/hoplens.bash" "$pkg/usr/share/bash-completion/completions/hoplens"
+install -Dm644 "$gen/complete/_hoplens" "$pkg/usr/share/zsh/vendor-completions/_hoplens"
+install -Dm644 "$gen/complete/hoplens.fish" "$pkg/usr/share/fish/vendor_completions.d/hoplens.fish"
 doc="$pkg/usr/share/doc/hoplens"
 install -Dm644 "$root/docs/cli.md" "$doc/README.md"
 install -Dm644 "$licenses" "$doc/THIRD-PARTY-LICENSES.md"
@@ -93,6 +104,10 @@ Description: network diagnostics: ping, traceroute report, path MTU, DNS
  JSON. It needs no root: ICMP goes through unprivileged ping sockets
  (sysctl net.ipv4.ping_group_range).
 EOF
+
+# Checksums of the installed files, for debsums.
+(cd "$pkg" && find . -type f ! -path './DEBIAN/*' -printf '%P\0' | sort -z | xargs -0 md5sum) >"$pkg/DEBIAN/md5sums"
+chmod 644 "$pkg/DEBIAN/md5sums"
 
 mkdir -p "$out"
 deb="$out/hoplens_${version}_${arch}.deb"

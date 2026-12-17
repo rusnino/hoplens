@@ -102,14 +102,17 @@ repository is public, so a pull request from a fork could run code on it.
    static one (`*-unknown-linux-musl`, with `musl-tools` for ring's C code),
    and packs each with `LICENSE-MIT`,
    `LICENSE-APACHE`, `THIRD-PARTY-LICENSES.md` (cargo-about with
-   `cli/about.toml`, `.github/scripts/cli-licenses.py`) and `docs/cli.md`
-   into `hoplens-<version>-<target>.tar.gz` plus a `.sha256`; from each
-   static build `.github/scripts/cli-deb.sh` makes `hoplens_<version>_amd64`
-   / `_arm64.deb` (no dependencies; xz, which Debian 11's dpkg can read;
-   copyright file, changelog, stripped binary; lintian clean but for the
-   missing man page); on a Windows runner `x86_64-pc-windows-msvc`, packed
+   `cli/about.toml`, `.github/scripts/cli-licenses.py`), `docs/cli.md`,
+   the manual pages (`man/`, from `hoplens man --dir`) and the completion
+   scripts (`complete/`, from `hoplens completions --dir`; both made once
+   per runner by the binary that runs there, dated by the commit) into
+   `hoplens-<version>-<target>.tar.gz` plus a `.sha256`; from each static
+   build `.github/scripts/cli-deb.sh` makes `hoplens_<version>_amd64` /
+   `_arm64.deb` (no dependencies; xz, which Debian 11's dpkg can read;
+   copyright file, changelog, md5sums, stripped binary, gzipped manual
+   pages, completion for bash, zsh and fish; lintian clean); on a Windows runner `x86_64-pc-windows-msvc`, packed
    the same way into `hoplens-<version>-x86_64-pc-windows-msvc.zip` (with
-   `hoplens.exe`) after a smoke test of ping, trace and path MTU on loopback
+   `hoplens.exe` and `complete/`, no manual pages) after a smoke test of ping, trace and path MTU on loopback
    (the IP Helper API path) and a logged run of `netinfo`, `hosts`,
    `doctor`, `trace` and `mtu` toward the internet;
 2. attaches them to the GitHub Release of the tag;

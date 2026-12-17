@@ -283,6 +283,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "clap_mangen"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3b6a8907b1723f211693e27b9af5899b86a9512ef5b08bd4a15b6bceb30da6d"
+dependencies = [
+ "clap",
+ "roff",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -687,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-bandwidth"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -699,10 +709,12 @@ dependencies = [
 
 [[package]]
 name = "hoplens-cli"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "anyhow",
  "clap",
+ "clap_complete",
+ "clap_mangen",
  "hoplens-doctor",
  "hoplens-lookup",
  "hoplens-monitor",
@@ -718,7 +730,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-doctor"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "hoplens-lookup",
  "hoplens-netinfo",
@@ -727,7 +739,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-lookup"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "critical-section",
  "hickory-proto",
@@ -738,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-monitor"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "hoplens-probe",
  "hoplens-stats",
@@ -748,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-netinfo"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -756,7 +768,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-probe"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "libc",
  "socket2",
@@ -765,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-scan"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "hoplens-lookup",
  "hoplens-netinfo",
@@ -777,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "hoplens-stats"
-version = "0.59.0"
+version = "0.60.0"
 
 [[package]]
 name = "http"
@@ -1605,6 +1617,12 @@ dependencies = [
  "untrusted",
  "windows-sys 0.52.0",
 ]
+
+[[package]]
+name = "roff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "323c417e1d9665a65b263ec744ba09030cfb277e9daa0b018a4ab62e57bc8189"
 
 [[package]]
 name = "rustc-hash"

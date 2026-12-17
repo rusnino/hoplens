@@ -8,6 +8,7 @@ use clap::{Parser, Subcommand};
 
 mod doctor;
 mod errors;
+mod generate;
 mod hops;
 mod hosts;
 mod interrupt;
@@ -26,7 +27,10 @@ mod trace;
     name = "hoplens",
     version,
     about = "Network diagnostics: ping, traceroute report, path MTU, DNS, WHOIS, ASN, port scan",
-    long_about = None,
+    long_about = "Network diagnostics: ping, traceroute report, path MTU, DNS, WHOIS, ASN, port scan.\n\n\
+hoplens is the command-line tool of HopLens, on the same Rust core as the app. \
+Every command prints text, or one JSON document with --json; \
+doctor checks every layer from the interfaces to a host and names the first that fails.",
     after_help = "Docs: https://github.com/rusnino/hoplens/blob/main/docs/cli.md"
 )]
 struct Cli {
@@ -42,7 +46,7 @@ enum Command {
     /// Echo Requests to a host, with loss and latency statistics.
     Ping(ping::PingArgs),
     /// Traceroute report: every hop probed for several rounds along one
-    /// path (Paris flow), like `mtr --report`.
+    /// path (Paris flow; plain ICMP on Windows), like mtr --report.
     Trace(trace::TraceArgs),
     /// Largest packet that reaches a host without fragmentation.
     Mtu(mtu::MtuArgs),
@@ -68,6 +72,12 @@ enum Command {
     /// Serve these diagnostics to AI agents (Claude, Hermes and others) as
     /// Model Context Protocol tools on stdin/stdout.
     Mcp,
+    /// Shell completion script (bash, zsh, fish, PowerShell, Elvish) on
+    /// stdout, or all of them into a directory with --dir.
+    Completions(generate::CompletionsArgs),
+    /// Manual page hoplens(1) on stdout ("hoplens man | man -l -"), or every
+    /// page into a directory with --dir.
+    Man(generate::ManArgs),
 }
 
 fn main() -> ExitCode {
@@ -94,6 +104,8 @@ fn main() -> ExitCode {
         Command::Hosts(a) => hosts::run(&a, json),
         Command::Doctor(a) => doctor::run(&a, json),
         Command::Mcp => mcp::run(),
+        Command::Completions(a) => generate::completions(&a),
+        Command::Man(a) => generate::man(&a),
     };
     match result {
         Ok(code) => code,

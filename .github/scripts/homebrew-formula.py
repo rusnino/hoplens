@@ -58,6 +58,10 @@ class Hoplens < Formula
 
   def install
     bin.install "hoplens"
+    man1.install Dir["man/*.1"]
+    bash_completion.install "complete/hoplens.bash" => "hoplens"
+    zsh_completion.install "complete/_hoplens"
+    fish_completion.install "complete/hoplens.fish"
   end
 
   test do

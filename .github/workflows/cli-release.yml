@@ -114,11 +114,23 @@ jobs:
           python=python3
           if [ "$RUNNER_OS" = Windows ]; then python=python; fi
           "$python" .github/scripts/cli-licenses.py > THIRD-PARTY-LICENSES.md
+          # Manual pages and completion scripts, from the binary that runs on
+          # this runner (they do not depend on the target): the same in every
+          # archive. Dated by the commit, so a rebuild gives the same pages.
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          gen="core/target/$host/release/hoplens"
+          if [ -f "$gen.exe" ]; then gen="$gen.exe"; fi
+          "$gen" man --dir gen/man >/dev/null
+          "$gen" completions --dir gen/complete
+          ls gen/man gen/complete
           for t in ${TARGETS//,/ }; do
             name="hoplens-$VERSION-$t"
             mkdir -p "dist/$name"
             cp docs/cli.md "dist/$name/README.md"
             cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.md "dist/$name/"
+            cp -R gen/complete "dist/$name/complete"
             if [[ "$t" == *-windows-* ]]; then
               cp "core/target/$t/release/hoplens.exe" "dist/$name/"
               (cd dist && 7z a -tzip -bso0 "$name.zip" "$name" && sha256sum "$name.zip" > "$name.zip.sha256")
@@ -126,13 +138,14 @@ jobs:
               continue
             fi
             cp "core/target/$t/release/hoplens" "dist/$name/"
+            cp -R gen/man "dist/$name/man"
             tar -C dist -czf "dist/$name.tar.gz" "$name"
             (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
             cat "dist/$name.tar.gz.sha256"
             # One .deb per architecture, from the static binary.
             if [[ "$t" == *-linux-musl ]]; then
-              SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) .github/scripts/cli-deb.sh \
-                "$t" "$VERSION" "core/target/$t/release/hoplens" THIRD-PARTY-LICENSES.md dist
+              .github/scripts/cli-deb.sh \
+                "$t" "$VERSION" "core/target/$t/release/hoplens" THIRD-PARTY-LICENSES.md dist gen
               cat dist/*.deb.sha256
             fi
           done

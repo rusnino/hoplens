@@ -26,9 +26,10 @@ pub const DEFAULT_PATH: &str = r"C:\Windows\System32\drivers\etc\hosts";
 pub struct HostsArgs {
     /// Names to check: what the hosts file, the system resolver and public
     /// DNS each say about them.
+    #[arg(value_hint = clap::ValueHint::Hostname)]
     pub names: Vec<String>,
     /// The hosts file to read.
-    #[arg(short = 'f', long, default_value = DEFAULT_PATH)]
+    #[arg(short = 'f', long, default_value = DEFAULT_PATH, value_hint = clap::ValueHint::FilePath)]
     pub file: PathBuf,
     /// Do not ask public DNS (1.1.1.1, then 8.8.8.8).
     #[arg(short = 'n', long = "no-dns")]
