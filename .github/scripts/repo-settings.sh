@@ -11,8 +11,9 @@ set -euo pipefail
 repo=rusnino/hoplens
 
 gh repo edit "$repo" \
-  --description "Open-source network diagnostics for iOS and Android: ping, traceroute (Paris, every ECMP path), path MTU, path monitoring, LAN and port scans, DNS / WHOIS / ASN, iperf3 and xfr bandwidth tests. Flutter UI on a Rust core, plus a CLI for macOS and Linux." \
-  --add-topic network-diagnostics,networking,traceroute,paris-traceroute,mtr,ping,path-mtu-discovery,network-monitoring,port-scanner,lan-scanner,iperf3,dns,whois,asn,cli,flutter,rust,flutter-rust-bridge,ios,android \
+  --description "Open-source network diagnostics for iOS and Android: ping, traceroute (Paris, every ECMP path), path MTU, path monitoring, LAN and port scans, DNS / WHOIS / ASN, iperf3 and xfr bandwidth tests. Flutter UI on a Rust core, plus the hoplens CLI for macOS, Linux and Windows with a network doctor, a TLS check and MCP tools for AI agents." \
+  --remove-topic networking,asn \
+  --add-topic network-diagnostics,traceroute,paris-traceroute,mtr,ping,path-mtu-discovery,network-monitoring,port-scanner,lan-scanner,iperf3,dns,whois,tls,mcp-server,cli,flutter,rust,flutter-rust-bridge,ios,android \
   --enable-wiki=false \
   --enable-projects=false \
   --delete-branch-on-merge \

@@ -4,7 +4,9 @@
 
 | Layer | What it covers | Where |
 |---|---|---|
-| Rust unit tests | Packet building and parsing, statistics, DNS / WHOIS / ASN parsing, NAT64 synthesis | `cd core && cargo test` (offline) |
+| Rust unit tests | Packet building and parsing, statistics, DNS / WHOIS / ASN parsing, NAT64 synthesis; the doctor's resolver files and NTP replies | `cd core && cargo test` (offline); CI `core` on Linux, macOS and Windows (there also a live ping through the IP Helper API) |
+| TLS check | Local servers with certificates from their own test CAs: trusted, trusted only by this system, an antivirus root (interception), unknown issuer, expired, another name, a handshake cut off, a plain-text server; STARTTLS dialogues of SMTP, IMAP, POP3, FTP and LDAP, with and without the upgrade offered, and one hidden by a firewall | `cargo test -p hoplens-tls` (offline) |
+| Command-line tool | Text and JSON output, error messages, Ctrl-C, the doctor's targets, proxy settings (macOS, Windows) and clock source, the hosts file, man pages and completion; `cli/tests/mcp.rs` runs the real `hoplens mcp` over stdin/stdout as a client does (old and stateless sessions) | `cd core && cargo test` (the CLI is in the workspace); the release binaries in `cli-release`, on Windows after a smoke test of ping, trace and path MTU on loopback ([release.md](release.md)) |
 | Network namespaces | Real Linux routers (client → r1 → r2 → server, IPv4 and IPv6): TTL, Time Exceeded, Unreachable, traceroute, path monitor, IPv4/IPv6 choice for a name (hosts file of the client namespace), path MTU with jumbo frames on a bridged LAN | `HOPLENS_NETNS=1`, CI job `core / netns` |
 | Live internet | Public DNS, WHOIS referrals, public IP, a TLS handshake, SNTP to public time servers | `HOPLENS_LIVE=1`, CI |
 | xfr server | Bandwidth tests (TCP / UDP / QUIC, PSK, cancel) against an in-process xfr server; a server that cannot bind its port (xfr also takes UDP on it, which another test may hold) is retried on a fresh one | `cargo test -p hoplens-bandwidth` |

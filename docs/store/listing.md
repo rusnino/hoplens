@@ -27,6 +27,12 @@ TRACEROUTE
 • Single path (Paris traceroute) or all paths through load balancers
 • Parallel probes per hop, so silent routers cost one timeout, not three
 • Router names (reverse DNS) and the network (ASN) that owns each hop
+• Touch and hold a router for its network, country and what to do next
+
+PATH MONITOR
+• Every hop of a path watched continuously, as in mtr or PingPlotter
+• Loss and latency per hop over time; route changes marked
+• Pause and resume; follows one path through load balancers
 
 PATH MTU
 • The largest packet that reaches a host unfragmented, to the byte
@@ -34,14 +40,16 @@ PATH MTU
   (PPPoE, WireGuard, tunnels); warns about MTU black holes
 
 LAN SCAN
-• The devices on your Wi-Fi network, also those that ignore ping
-• Names from your router, open service ports and a hint of what each
-  device is (router, printer, iPhone, NAS, Home Assistant…)
+• The devices on your Wi-Fi network or VPN, also those that ignore ping
+• Names from your router, from Windows machines and from what devices
+  announce (AirPlay, printers, Home Assistant…), open service ports and a
+  hint of what each device is (router, printer, iPhone, NAS…)
 
 BANDWIDTH
 • Download and upload speed against about 145 free public iperf3 servers
   worldwide, your own iperf3 server or an xfr server
 • TCP or UDP, up to 8 parallel streams; RTT, loss and jitter
+• Your servers remembered; xfr servers on your network found for you
 
 PORT SCAN
 • Open TCP ports of a host with the service and its banner
@@ -63,10 +71,33 @@ NETWORK INFO
 • Your first-hop router
 • Local interfaces and addresses, labelled private, carrier NAT, global…
 
-SHARE
-• Any result as mtr-style text, an image or a JSON file — ready for your
-  provider's support
+HISTORY
+• Every finished run kept on your device, with the network it ran on
+• Two runs of the same target side by side: where the path changed and
+  what got slower
+• Favourite targets, named and in your order
+
+KEEPS RUNNING
+• Start a ping, a trace or a monitor and look at something else: it keeps
+  measuring and stays in sight
+• HopLens tells you when a measurement ends
 • The screen stays on while ping, monitor and speed tests run
+
+ON A TABLET
+• Navigation at the side and the list beside what you opened
+• A dashboard of what is measuring, with live charts
+• Keyboard and pointer: ⌘R / Ctrl+R starts, Esc stops, a secondary click
+  opens a router's actions
+
+SHARE
+• Any result or comparison as mtr-style text, an image or a JSON file —
+  ready for your provider's support
+• Report a problem: the bug form on GitHub, with the version and device
+  filled in
+
+ACCESSIBILITY
+• Large text up to 200 %, charts described in words for VoiceOver and
+  TalkBack
 
 PRIVACY
 No accounts, no ads, no analytics, no tracking. Results stay on your device.
