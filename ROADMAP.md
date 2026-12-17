@@ -182,6 +182,35 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       ports (sends a request, unlike today's passive banners) —
       [docs/scanning.md](docs/scanning.md)
 
+**Ideas from other apps** — what they have and HopLens does not yet:
+[docs/competitors.md](docs/competitors.md#ideas)
+
+- [ ] Home-screen widgets on iOS and Android (this network, the last check,
+      a monitor running) and a Live Activity for a running monitor on iOS —
+      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] A map of a trace: hops placed from a GeoIP database (its licence and
+      accuracy to check; shown as a hint) —
+      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] Hosts and web pages watched over time (up or down, latency, HTTP
+      status), with a notification when one goes down; needs the app to run
+      in the background (the Android foreground service, iOS's limits) —
+      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] A Wi-Fi analyzer on Android: nearby networks, channels, signal
+      (Android asks for location to list them; iOS has no such API) —
+      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] A notification when a new device joins the home network (background,
+      as above) — [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] Ping from elsewhere in the world through an open network of probes (a
+      third-party service: the privacy policy changes) —
+      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] Wake-on-LAN and a subnet calculator —
+      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] A DNS-leak and VPN check: whether DNS queries leave the tunnel (needs
+      a server that sees them) — [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] Apple Watch: a running monitor at a glance (a native watchOS target,
+      Flutter does not run there) —
+      [docs/competitors.md](docs/competitors.md#ideas)
+
 **Desktop and command line** — plan and decisions:
 [docs/desktop.md](docs/desktop.md); the CLI: [docs/cli.md](docs/cli.md)
 
