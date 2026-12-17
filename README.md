@@ -33,7 +33,8 @@ is not affiliated with any of them.
 > `hoplens` on Windows — `scoop install hoplens` or a zip, no administrator
 > rights needed; since v0.59 with traceroute and path MTU there too. New in
 > v0.61: `hoplens tls` — the certificate, its trust and whether something
-> intercepts HTTPS ([docs/tls.md](docs/tls.md)).
+> intercepts HTTPS ([docs/tls.md](docs/tls.md)); since v0.62 also on mail,
+> LDAP, FTP and PostgreSQL ports through STARTTLS.
 > Plans for the desktop: [docs/desktop.md](docs/desktop.md).
 
 <p align="center">

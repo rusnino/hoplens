@@ -14,6 +14,9 @@
 //! accepts), so a bad certificate is reported, not an error. Plain TCP and
 //! rustls: it works inside a phone's app sandbox, where the system trust
 //! store is not readable (`system` is then `None`).
+//!
+//! Mail, LDAP, FTP and PostgreSQL ports that upgrade a plain connection
+//! (STARTTLS) get their plain-text exchange first ([`StartTls`]).
 
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -30,13 +33,16 @@ use rustls::{
 };
 
 mod cert;
+mod starttls;
 
 pub use cert::CertInfo;
+pub use starttls::StartTls;
 
 /// Days before expiry that count as soon (Let's Encrypt renews at 30).
 pub const EXPIRES_SOON_DAYS: i64 = 14;
 
-/// Ports that speak TLS from the first byte (no STARTTLS).
+/// Ports that speak TLS from the first byte (no STARTTLS; those are
+/// [`StartTls::for_port`]).
 pub const TLS_PORTS: &[u16] = &[443, 465, 563, 636, 853, 990, 993, 995, 3269, 5061, 8443];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -58,6 +64,9 @@ pub struct Options {
     /// the status and the server.
     pub http: Option<String>,
     pub ip: IpVersion,
+    /// Upgrade a plain connection first (mail, LDAP, FTP, PostgreSQL);
+    /// `None`: TLS from the first byte. No HTTP request follows it.
+    pub starttls: Option<StartTls>,
 }
 
 impl Default for Options {
@@ -67,6 +76,7 @@ impl Default for Options {
             sni: None,
             http: None,
             ip: IpVersion::Any,
+            starttls: None,
         }
     }
 }
@@ -156,6 +166,15 @@ pub enum Verdict {
     Invalid(Problem),
     /// The handshake did not complete: reset, closed, an alert, a timeout.
     HandshakeFailed(String),
+    /// STARTTLS: the server answered in plain text but offers or allows no
+    /// TLS.
+    StartTlsRefused(String),
+    /// STARTTLS was masked on the way: a firewall's SMTP inspection (Cisco
+    /// ASA and FTD's `inspect esmtp`) overwrites it with X's.
+    StartTlsStripped(String),
+    /// The plain-text exchange before TLS broke off, or the server speaks
+    /// another protocol.
+    StartTlsFailed(String),
 }
 
 impl Verdict {
@@ -176,6 +195,9 @@ impl Verdict {
             Verdict::WrongName => "wrong_name",
             Verdict::Invalid(_) => "invalid",
             Verdict::HandshakeFailed(_) => "handshake_failed",
+            Verdict::StartTlsRefused(_) => "starttls_refused",
+            Verdict::StartTlsStripped(_) => "starttls_stripped",
+            Verdict::StartTlsFailed(_) => "starttls_failed",
         }
     }
 }
@@ -189,6 +211,18 @@ pub struct Timings {
     pub tls: Option<Duration>,
     /// From the HTTP request to the answer's first byte.
     pub first_byte: Option<Duration>,
+    /// The plain-text exchange, from the connection to the server's go
+    /// ahead (or its refusal).
+    pub starttls: Option<Duration>,
+}
+
+/// The plain-text phase of a STARTTLS connection.
+#[derive(Debug, Clone)]
+pub struct StartTlsInfo {
+    pub protocol: StartTls,
+    /// The server's greeting, without its code: "mx.example.com ESMTP
+    /// Postfix". Who answered in plain text, which may be a filter.
+    pub banner: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -220,6 +254,7 @@ pub struct Report {
     /// empty.
     pub system: Option<Trusted>,
     pub http: Option<HttpAnswer>,
+    pub starttls: Option<StartTlsInfo>,
     pub verdict: Verdict,
 }
 
@@ -277,9 +312,20 @@ impl Report {
                 self.sni
             ),
             Verdict::Invalid(p) => format!("the certificate is invalid: {}", p.text()),
+            Verdict::HandshakeFailed(e) if e == PLAIN_TEXT => format!(
+                "the TLS handshake failed: {e} (no TLS on this port, or it starts in plain text and upgrades with STARTTLS)"
+            ),
             Verdict::HandshakeFailed(e) => format!(
                 "the TLS handshake failed: {e} (a filter or DPI cutting it, or no TLS on this port)"
             ),
+            Verdict::StartTlsRefused(why) => format!(
+                "{} without TLS: {why}",
+                self.starttls.as_ref().map_or("the service", |s| s.protocol.name())
+            ),
+            Verdict::StartTlsStripped(why) => format!(
+                "STARTTLS is stripped on the way: {why}: a firewall inspecting SMTP (Cisco ASA or FTD's inspect esmtp) hides it, and mail goes unencrypted"
+            ),
+            Verdict::StartTlsFailed(why) => format!("STARTTLS failed: {why}"),
         }
     }
 }
@@ -377,28 +423,13 @@ pub fn check_addr(
     sock.set_write_timeout(Some(opts.timeout))?;
     let _ = sock.set_nodelay(true);
 
-    let crypto = Arc::new(crypto_provider());
-    let recorder = Arc::new(Recorder::new(Arc::clone(&crypto), trust));
-    let mut config = ClientConfig::builder_with_provider(Arc::clone(&crypto))
-        .with_safe_default_protocol_versions()
-        .map_err(io::Error::other)?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::clone(&recorder) as Arc<dyn ServerCertVerifier>)
-        .with_no_client_auth();
-    if opts.http.is_some() {
-        config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    }
-    let mut conn = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
-
     let mut report = Report {
         host: host.to_owned(),
         sni: sni.clone(),
         addr,
         timings: Timings {
-            dns: None,
             tcp,
-            tls: None,
-            first_byte: None,
+            ..Timings::default()
         },
         version: None,
         cipher: None,
@@ -408,8 +439,48 @@ pub fn check_addr(
         public: None,
         system: None,
         http: None,
+        starttls: None,
         verdict: Verdict::HandshakeFailed(String::new()),
     };
+
+    if let Some(protocol) = opts.starttls {
+        // RFC 5321's address literal: hoplens has no name of its own to
+        // give in EHLO.
+        let client = match sock.local_addr() {
+            Ok(SocketAddr::V6(a)) => format!("[IPv6:{}]", a.ip()),
+            Ok(a) => format!("[{}]", a.ip()),
+            Err(_) => "[127.0.0.1]".to_owned(),
+        };
+        let plain = Instant::now();
+        let exchange = starttls::upgrade(protocol, &mut sock, &client);
+        report.timings.starttls = Some(plain.elapsed());
+        report.starttls = Some(StartTlsInfo {
+            protocol,
+            banner: exchange.banner,
+        });
+        if let Some(refusal) = exchange.refusal {
+            report.verdict = match refusal {
+                starttls::Refusal::Refused(s) => Verdict::StartTlsRefused(s),
+                starttls::Refusal::Stripped(s) => Verdict::StartTlsStripped(s),
+                starttls::Refusal::Failed(s) => Verdict::StartTlsFailed(s),
+            };
+            return Ok(report);
+        }
+    }
+
+    let crypto = Arc::new(crypto_provider());
+    let recorder = Arc::new(Recorder::new(Arc::clone(&crypto), trust));
+    let mut config = ClientConfig::builder_with_provider(Arc::clone(&crypto))
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::clone(&recorder) as Arc<dyn ServerCertVerifier>)
+        .with_no_client_auth();
+    let http = opts.http.as_ref().filter(|_| opts.starttls.is_none());
+    if http.is_some() {
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    }
+    let mut conn = ClientConnection::new(Arc::new(config), name).map_err(io::Error::other)?;
 
     let handshake = Instant::now();
     while conn.is_handshaking() {
@@ -448,7 +519,7 @@ pub fn check_addr(
     }
     report.verdict = verdict(&report);
 
-    if let Some(path) = &opts.http {
+    if let Some(path) = http {
         let mut tls = rustls::Stream::new(&mut conn, &mut sock);
         let host_header = match addr.port() {
             443 => sni.clone(),
@@ -553,10 +624,17 @@ fn version_name(debug: &str) -> String {
     }
 }
 
+/// A handshake answered with bytes that are no TLS record.
+const PLAIN_TEXT: &str = "the server answers in plain text, not TLS";
+
 fn handshake_error(e: &io::Error) -> String {
     if let Some(r) = e.get_ref().and_then(|i| i.downcast_ref::<rustls::Error>()) {
         return match r {
             rustls::Error::AlertReceived(a) => format!("the server sent the alert {a:?}"),
+            // Bytes that are no TLS record: a greeting, an HTTP answer.
+            rustls::Error::InvalidMessage(rustls::InvalidMessage::InvalidContentType) => {
+                PLAIN_TEXT.into()
+            }
             other => other.to_string(),
         };
     }

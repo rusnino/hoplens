@@ -73,7 +73,8 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.60 ✅ | `hoplens man` and `hoplens completions`: manual pages (hoplens(1) and one per command, with exit status, permissions and examples) and completion scripts for bash, zsh, fish, PowerShell and Elvish, from the same definitions as `--help` (clap_mangen, clap_complete); installed by Homebrew and the `.deb`, in `man/` and `complete/` of the archives; host names and DNS record types complete too — [docs/cli.md](docs/cli.md#shell-completion-and-manual-pages) |
 | v0.60.1 ✅ | `-4` / `-6` also as `--ipv4` / `--ipv6` (the man pages' synopsis showed the short-only flags as `[-4 ]`); CI: device tests that never start after the build (seen on the iOS simulator) are stopped after 5 silent minutes and run once more on a rebooted simulator, instead of hanging until the job's 40-minute limit — [docs/testing.md](docs/testing.md) |
 | v0.61 ✅ | TLS check: `hoplens tls <host[:port] or URL>` and `core/tls` — protocol, cipher, certificate chain (names, issuer, expiry, key, SHA-256), trust by the public web (Mozilla roots) and by this system, so HTTPS interception (a company CA, an antivirus, a TLS-inspecting proxy) is told apart; DNS/TCP/TLS times and the HTTP first byte. The doctor checks HTTPS to www.google.com for interception (Web) and a target's certificate on TLS ports (Host); MCP tool `tls_check` — [docs/tls.md](docs/tls.md) |
-| v0.61.1 | The doctor's clock from NTP: one SNTP request (RFC 4330, UDP 123, an ordinary socket, so the app can make it too) to time.cloudflare.com, then time.google.com — milliseconds instead of the HTTP `Date` header's whole seconds, and the time also where port 80 is closed; the `Date` header stays the fallback, the Web step names the source, `--json` gains `clock_source`, `clock_server` and `clock_skew_ms` — [docs/doctor.md](docs/doctor.md) |
+| v0.61.1 ✅ | The doctor's clock from NTP: one SNTP request (RFC 4330, UDP 123, an ordinary socket, so the app can make it too) to time.cloudflare.com, then time.google.com — milliseconds instead of the HTTP `Date` header's whole seconds, and the time also where port 80 is closed; the `Date` header stays the fallback, the Web step names the source, `--json` gains `clock_source`, `clock_server` and `clock_skew_ms` — [docs/doctor.md](docs/doctor.md) |
+| v0.62 | STARTTLS in the TLS check: SMTP (25, 587, 2525), IMAP (143), POP3 (110), LDAP (389, 3268), FTP (21) and PostgreSQL (5432) upgrade the connection first, chosen by the port or `--starttls`; the server's greeting, the exchange's time, and whether the server refuses TLS or a firewall's SMTP inspection strips STARTTLS (Cisco ASA/FTD `XXXXXXXA`). The doctor checks a target on those ports the same way; MCP `tls_check` takes `starttls` — [docs/tls.md](docs/tls.md#starttls) |
 
 ## Backlog
 
@@ -191,9 +192,9 @@ Play review if left undone. UX items come from the
       50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] TLS check, next: STARTTLS (SMTP 587/25, IMAP 143, POP3 110, LDAP 389,
-      XMPP) for the corporate service profiles; revocation (OCSP stapling,
-      CRLs) and Certificate Transparency; which protocols and ciphers a server
+- [ ] TLS check, next: STARTTLS for XMPP and MySQL, `smtp://`, `imap://`,
+      `ldap://` and `ldaps://` targets; revocation (OCSP stapling, CRLs) and
+      Certificate Transparency; which protocols and ciphers a server
       accepts; post-quantum key exchange once rustls' ring provider has it;
       the TLS check in the app (bridge, a screen) —
       [docs/tls.md](docs/tls.md)

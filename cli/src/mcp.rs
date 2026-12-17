@@ -716,13 +716,14 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "tls_check",
             title: "TLS check",
-            description: "Opens a TLS connection to a host and reports the protocol and cipher, the certificate chain (names, issuer, expiry), and whether the public web (Mozilla's roots) and this machine's trust store accept it: a certificate only this machine trusts means a company CA or HTTPS interception (antivirus, corporate proxy). Also the DNS, TCP and TLS times and, for a web server, the HTTP status and time to first byte.",
+            description: "Opens a TLS connection to a host and reports the protocol and cipher, the certificate chain (names, issuer, expiry), and whether the public web (Mozilla's roots) and this machine's trust store accept it: a certificate only this machine trusts means a company CA or HTTPS interception (antivirus, corporate proxy). Also the DNS, TCP and TLS times and, for a web server, the HTTP status and time to first byte. Mail, LDAP, FTP and PostgreSQL ports that upgrade with STARTTLS (25, 587, 143, 110, 389, 21, 5432) get it first, with the server's greeting, and whether the server refuses TLS or a firewall strips STARTTLS.",
             schema: json!({
                 "type": "object",
                 "properties": {
                     "host": host_schema("Host, host:port (443 by default) or an https:// URL: example.com, mail.example.com:993, https://example.com/login"),
                     "sni": host_schema("The name to send and check the certificate against, if not the host's"),
                     "http": { "type": "boolean", "description": "Send an HTTP request after the handshake (default true on ports 443 and 8443)" },
+                    "starttls": { "type": "string", "enum": ["auto", "none", "smtp", "imap", "pop3", "ldap", "ftp", "postgres"], "description": "Upgrade a plain connection first with this protocol; none for TLS from the first byte (default auto: by the port)" },
                     "ip_version": ip_version_schema()
                 },
                 "required": ["host"],
@@ -735,6 +736,16 @@ pub fn tools() -> Vec<Tool> {
                 }
                 if bool_arg(a, "http")? == Some(false) {
                     args.push("--no-http".into());
+                }
+                match a.get("starttls") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(p)) if p == "auto" => {}
+                    Some(Value::String(p)) if p == "none" || hoplens_tls::StartTls::from_id(p).is_some() => {
+                        args.extend(["--starttls".into(), p.to_ascii_lowercase()]);
+                    }
+                    Some(_) => {
+                        return Err("starttls: auto, none, smtp, imap, pop3, ldap, ftp or postgres".into())
+                    }
                 }
                 args.extend(ip_version(a)?);
                 args.extend(["--".into(), host_arg(a, "host")?]);
@@ -1010,6 +1021,20 @@ mod tests {
                 "mail.example.com:993"
             ]
         );
+        assert_eq!(
+            argv(call(
+                "tls_check",
+                json!({ "host": "mail.example.com:2525", "starttls": "smtp" })
+            )),
+            ["tls", "--starttls", "smtp", "--", "mail.example.com:2525"]
+        );
+        assert_eq!(
+            argv(call(
+                "tls_check",
+                json!({ "host": "h", "starttls": "auto" })
+            )),
+            ["tls", "--", "h"]
+        );
     }
 
     #[test]
@@ -1026,6 +1051,7 @@ mod tests {
             ("hosts_file", json!({ "names": ["-f", "/etc/shadow"] })),
             ("tls_check", json!({ "host": "h", "sni": "--chain" })),
             ("tls_check", json!({})),
+            ("tls_check", json!({ "host": "h", "starttls": "xmpp" })),
         ] {
             let r = reply_of(call(name, args.clone()));
             assert_eq!(r["result"]["isError"], true, "{name} {args}");

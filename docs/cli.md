@@ -107,7 +107,7 @@ hoplens asn <ip>         Origin AS, prefix, country and registry (Team Cymru)
 hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for one)
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
-hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), times; host:port or URL
+hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), times; host:port or URL; STARTTLS on mail, LDAP, FTP, PostgreSQL ports
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report
 hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
 hoplens mcp              These diagnostics as MCP tools for AI agents, on stdin/stdout (docs/mcp.md)
@@ -174,7 +174,7 @@ Each has a `format` key:
 | `trace` | `hoplens-monitor/1` — the app's path monitor export ([monitor.md](monitor.md)) plus `host` and `hosts` (reverse name and AS per address) |
 | `ping` | `hoplens-ping/1` — `probes` (seq, kind, from, rtt_ms, icmp_code) and `summary` |
 | `mtu` | `hoplens-mtu/1` |
-| `tls` | `hoplens-tls/1` — `timings_ms`, `version`, `cipher`, `chain` (subject, issuer, names, dates, key, sha256), `trust` (public, system), `verdict` (id, text) ([tls.md](tls.md)) |
+| `tls` | `hoplens-tls/1` — `timings_ms`, `version`, `cipher`, `starttls` (protocol, banner), `chain` (subject, issuer, names, dates, key, sha256), `trust` (public, system), `verdict` (id, text) ([tls.md](tls.md)) |
 | `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict` ([doctor.md](doctor.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
 | `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
