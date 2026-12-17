@@ -290,7 +290,13 @@ Play review if left undone. UX items come from the
       [docs/release.md](docs/release.md)
 - [ ] If macOS runners stay short: a self-hosted runner on a dedicated Mac
       (not a personal one) for pushes to `main` and tags only, pull requests
-      staying on GitHub's runners (the repository is public) —
+      staying on GitHub's runners (the repository is public). It would free
+      the tag too, which still waits for macOS: `tag-release` needs `core`
+      (its macOS leg) and `ios` green, and v0.61.1 waited over three hours
+      on 2026-12-17 — the iOS build got no runner three times, past
+      `requeue`'s two re-runs. Without such a Mac, the other way: tag on
+      Linux, Windows and Android and check macOS and iOS after the tag, at
+      the price of a release whose iOS build is not checked yet —
       [docs/release.md](docs/release.md)
 - [ ] Test the release build on a physical Android phone and iPhone: device
       tests plus the manual checks in [docs/testing.md](docs/testing.md)

@@ -147,6 +147,14 @@ is not run again. Running either publish job again by hand is harmless too:
 uploads replace the same files (`--clobber`) and the manifest and formula
 are written for the same version.
 
+The tag itself still waits for macOS: `tag-release` needs `core` (its macOS
+leg included) and `ios` green on the commit. v0.61.1 waited over three
+hours for that on 2026-12-17: `core`'s macOS leg ran at the third attempt,
+and the iOS build got no runner three times, so after `requeue`'s two
+re-runs it took a re-run by hand (the run → Re-run failed jobs). A
+dedicated self-hosted Mac, or tagging without macOS and iOS, is in the
+backlog ([ROADMAP.md](../ROADMAP.md)).
+
 Step 3 needs a token that may write to the tap — once:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens → Generate:
