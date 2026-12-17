@@ -928,6 +928,12 @@ fn https_finding(host: &str, r: io::Result<hoplens_tls::Report>) -> Finding {
             format!("TLS to {host} breaks off: {e}"),
             Some("A filter or DPI cuts TLS to this site; others may still work. A VPN or another network tells whether it is this one."),
         ),
+        // Not for HTTPS, which has no STARTTLS.
+        TlsVerdict::StartTlsRefused(_)
+        | TlsVerdict::StartTlsStripped(_)
+        | TlsVerdict::StartTlsFailed(_) => {
+            finding(Status::Warn, format!("TLS to {host}: {}", r.summary()), None)
+        }
     }
 }
 
@@ -945,11 +951,16 @@ fn tls_target_finding(host: &str, r: &hoplens_tls::Report) -> Finding {
         .first()
         .map(|c| hoplens_tls::date(c.not_after))
         .unwrap_or_default();
+    let via = if r.starttls.is_some() {
+        " via STARTTLS"
+    } else {
+        ""
+    };
     match &r.verdict {
         TlsVerdict::Ok => finding(
             Status::Ok,
             format!(
-                "{}, certificate from {}, valid until {until} ({} days)",
+                "{}{via}, certificate from {}, valid until {until} ({} days)",
                 r.version.as_deref().unwrap_or("TLS"),
                 r.root_issuer().unwrap_or("?"),
                 r.days_left().unwrap_or(0)
@@ -975,6 +986,21 @@ fn tls_target_finding(host: &str, r: &hoplens_tls::Report) -> Finding {
             Status::Fail,
             format!("{host}: connected, but the TLS handshake failed: {e}"),
             Some("The service speaks no TLS on this port, or a filter cuts the handshake."),
+        ),
+        TlsVerdict::StartTlsRefused(_) => finding(
+            Status::Warn,
+            format!("{host}: {}", r.summary()),
+            Some("Clients that require TLS will not connect, and the others send passwords and data unencrypted: turn on TLS for this service."),
+        ),
+        TlsVerdict::StartTlsStripped(_) => finding(
+            Status::Warn,
+            format!("{host}: {}", r.summary()),
+            Some("Allow STARTTLS in the firewall's SMTP inspection (Cisco ASA or FTD: allow-tls in the ESMTP inspection policy map), or turn that inspection off for mail."),
+        ),
+        TlsVerdict::StartTlsFailed(_) => finding(
+            Status::Fail,
+            format!("{host}: connected, but {}", r.summary()),
+            Some("Another service answers on this port, or it stops answering before TLS: check the port."),
         ),
         _ => finding(
             Status::Fail,
@@ -1238,9 +1264,11 @@ fn target(t: &Target, timeout: Duration) -> Step {
                     format!("{host}: connected to {a} in {}", ms(t)),
                 );
                 s.details = details;
-                if hoplens_tls::TLS_PORTS.contains(&a.port()) {
+                let starttls = hoplens_tls::StartTls::for_port(a.port());
+                if hoplens_tls::TLS_PORTS.contains(&a.port()) || starttls.is_some() {
                     let opts = hoplens_tls::Options {
                         timeout: wait,
+                        starttls,
                         ..hoplens_tls::Options::default()
                     };
                     match hoplens_tls::check_addr(*a, host, &opts, &hoplens_tls::Trust::load()) {
@@ -1393,6 +1421,7 @@ mod tests {
             public: None,
             system: None,
             http: None,
+            starttls: None,
             verdict,
         }
     }
@@ -1512,6 +1541,41 @@ mod tests {
             corp.status,
             Status::Ok,
             "a company CA is normal for an internal host"
+        );
+    }
+
+    #[test]
+    fn a_hosts_starttls() {
+        let mut r = tls_report(TlsVerdict::Ok, "WR2");
+        r.starttls = Some(hoplens_tls::StartTlsInfo {
+            protocol: hoplens_tls::StartTls::Smtp,
+            banner: Some("mx.example.com ESMTP".into()),
+        });
+        let ok = tls_target_finding("mx.example.com", &r);
+        assert_eq!(ok.status, Status::Ok);
+        assert!(
+            ok.line
+                .starts_with("TLS 1.3 via STARTTLS, certificate from WR2"),
+            "{}",
+            ok.line
+        );
+        r.chain.clear();
+        r.verdict =
+            TlsVerdict::StartTlsRefused("the server does not offer STARTTLS (502 5.5.1)".into());
+        let plain = tls_target_finding("mx.example.com", &r);
+        assert_eq!(plain.status, Status::Warn);
+        assert_eq!(
+            plain.line,
+            "mx.example.com: SMTP without TLS: the server does not offer STARTTLS (502 5.5.1)"
+        );
+        r.verdict = TlsVerdict::StartTlsStripped("XXXXXXXA".into());
+        let masked = tls_target_finding("mx.example.com", &r);
+        assert_eq!(masked.status, Status::Warn);
+        assert!(masked.advice.is_some_and(|a| a.contains("allow-tls")));
+        r.verdict = TlsVerdict::StartTlsFailed("no SMTP greeting: timed out".into());
+        assert_eq!(
+            tls_target_finding("mx.example.com", &r).status,
+            Status::Fail
         );
     }
 

@@ -219,6 +219,11 @@ fn main_sections() -> Roff {
     );
     example(
         &mut r,
+        "hoplens tls smtp.example.com:587",
+        "STARTTLS on a mail submission port, then the same check.",
+    );
+    example(
+        &mut r,
         "hoplens dns example.com MX -s 9.9.9.9",
         "MX records from a chosen DNS server.",
     );

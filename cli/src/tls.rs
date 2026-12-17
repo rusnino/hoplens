@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::Args;
-use hoplens_tls::{CertInfo, IpVersion, Options, Report, Trusted, Verdict};
+use hoplens_tls::{CertInfo, IpVersion, Options, Report, StartTls, Trusted, Verdict};
 use serde::Serialize;
 
 use crate::doctor::parse_target;
@@ -31,6 +31,12 @@ pub struct TlsArgs {
     /// Every certificate the server sent, with its dates, key and SHA-256.
     #[arg(long)]
     pub chain: bool,
+    /// Upgrade a plain connection first: smtp, imap, pop3, ldap, ftp,
+    /// postgres; none for TLS from the first byte. By default chosen by the
+    /// port (25, 587, 2525 SMTP; 143 IMAP; 110 POP3; 389, 3268 LDAP; 21 FTP;
+    /// 5432 PostgreSQL).
+    #[arg(long, value_name = "PROTOCOL", value_parser = starttls_values())]
+    pub starttls: Option<String>,
     /// IPv4 only.
     #[arg(short = '4', long, conflicts_with = "ipv6")]
     pub ipv4: bool,
@@ -41,6 +47,24 @@ pub struct TlsArgs {
     /// each.
     #[arg(short = 'W', long, default_value_t = 5.0)]
     pub timeout: f64,
+}
+
+/// `--starttls`'s values, for --help and the shells' completion (the
+/// protocols' ids; a test keeps them in step).
+const STARTTLS_VALUES: [&str; 8] = [
+    "auto", "none", "smtp", "imap", "pop3", "ldap", "ftp", "postgres",
+];
+
+fn starttls_values() -> clap::builder::PossibleValuesParser {
+    clap::builder::PossibleValuesParser::new(STARTTLS_VALUES)
+}
+
+/// The protocol to upgrade with: the one asked for, or the port's.
+fn starttls_for(asked: Option<&str>, port: u16) -> Option<StartTls> {
+    match asked {
+        None | Some("auto") => StartTls::for_port(port),
+        Some(id) => StartTls::from_id(id),
+    }
 }
 
 /// `https://host[:port][/path]` or `host[:port]`: host, port, the path for
@@ -71,7 +95,12 @@ fn parse(s: &str) -> anyhow::Result<(String, u16, Option<String>)> {
 
 pub fn run(args: &TlsArgs, json: bool) -> anyhow::Result<ExitCode> {
     let (host, port, url_path) = parse(&args.target)?;
-    let web = url_path.is_some() || matches!(port, 443 | 8443);
+    let starttls = if url_path.is_some() {
+        None
+    } else {
+        starttls_for(args.starttls.as_deref(), port)
+    };
+    let web = starttls.is_none() && (url_path.is_some() || matches!(port, 443 | 8443));
     let opts = Options {
         timeout: seconds(args.timeout, 0.1, "the timeout")?,
         sni: args.sni.clone(),
@@ -81,6 +110,7 @@ pub fn run(args: &TlsArgs, json: bool) -> anyhow::Result<ExitCode> {
             (_, true) => IpVersion::V6,
             _ => IpVersion::Any,
         },
+        starttls,
     };
     let r = hoplens_tls::check(&host, port, &opts)
         .map_err(|e| anyhow::anyhow!("cannot connect to {host} port {port}: {e}"))?;
@@ -116,6 +146,7 @@ fn print_text(r: &Report, chain: bool) {
     let times: Vec<String> = [
         ("DNS", time(r.timings.dns)),
         ("TCP", time(Some(r.timings.tcp))),
+        ("STARTTLS", time(r.timings.starttls)),
         ("TLS", time(r.timings.tls)),
         ("first byte", time(r.timings.first_byte)),
     ]
@@ -123,6 +154,13 @@ fn print_text(r: &Report, chain: bool) {
     .filter_map(|(k, v)| v.map(|v| format!("{k} {v}")))
     .collect();
     println!("  {:<12} {}", "Times", times.join(" · "));
+    if let Some(s) = &r.starttls {
+        let mut line = s.protocol.name().to_owned();
+        if let Some(b) = &s.banner {
+            line.push_str(&format!(" · {b}"));
+        }
+        println!("  {:<12} {line}", "STARTTLS");
+    }
     if let Some(v) = &r.version {
         let mut parts = vec![v.clone()];
         parts.extend(r.cipher.clone());
@@ -224,6 +262,15 @@ struct JsonTimes {
     tcp: f64,
     tls: Option<f64>,
     first_byte: Option<f64>,
+    starttls: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct JsonStartTls<'a> {
+    /// smtp, imap, pop3, ldap, ftp, postgres.
+    protocol: &'static str,
+    /// The server's greeting, without its code.
+    banner: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -276,6 +323,8 @@ struct Json<'a> {
     key_exchange: Option<&'a str>,
     alpn: Option<&'a str>,
     http: Option<JsonHttp<'a>>,
+    /// `null` for TLS from the first byte.
+    starttls: Option<JsonStartTls<'a>>,
     chain: Vec<JsonCert<'a>>,
     trust: JsonTrust,
     verdict: JsonVerdict,
@@ -312,6 +361,7 @@ fn to_json(r: &Report) -> Json<'_> {
             tcp: ms(r.timings.tcp),
             tls: r.timings.tls.map(ms),
             first_byte: r.timings.first_byte.map(ms),
+            starttls: r.timings.starttls.map(ms),
         },
         version: r.version.as_deref(),
         cipher: r.cipher.as_deref(),
@@ -321,6 +371,10 @@ fn to_json(r: &Report) -> Json<'_> {
             status: h.status,
             server: h.server.as_deref(),
             location: h.location.as_deref(),
+        }),
+        starttls: r.starttls.as_ref().map(|s| JsonStartTls {
+            protocol: s.protocol.id(),
+            banner: s.banner.as_deref(),
         }),
         chain: r
             .chain
@@ -376,6 +430,17 @@ mod tests {
             ("example.com".into(), 8443, Some("/".into()))
         );
         assert!(parse("http://example.com").is_err());
+    }
+
+    #[test]
+    fn starttls_by_port_or_asked() {
+        assert_eq!(starttls_for(None, 587), Some(StartTls::Smtp));
+        assert_eq!(starttls_for(Some("auto"), 389), Some(StartTls::Ldap));
+        assert_eq!(starttls_for(None, 993), None);
+        assert_eq!(starttls_for(Some("none"), 25), None);
+        assert_eq!(starttls_for(Some("imap"), 1143), Some(StartTls::Imap));
+        let ids: Vec<&str> = StartTls::ALL.iter().map(|p| p.id()).collect();
+        assert_eq!(STARTTLS_VALUES[2..], ids[..]);
     }
 
     #[test]

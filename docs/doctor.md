@@ -37,7 +37,7 @@ gateway, DNS fails too, and the verdict names the internet.
 | Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Meanwhile the clock: one SNTP request (RFC 4330, UDP 123, an ordinary socket) to `time.cloudflare.com`, then `time.google.com`, 2 s for both, to the millisecond; when neither answers, the `Date` header of that 204 (whole seconds). The summary names the source (`NTP time.cloudflare.com`, `HTTP Date`). Then a TLS handshake with `www.google.com`, whose certificate always comes from a public CA ([tls.md](tls.md)) | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail), from either source — so NTP still tells the time where port 80 is closed. NTP not answering is a detail (company networks often keep UDP 123 to their own servers). HTTPS intercepted (a certificate from a CA installed on this device, or from an antivirus or proxy) is a warning, a certificate the device does not trust a failure, a handshake cut off a warning |
 | IPv6 | with a global IPv6 address: TCP 443 to Cloudflare's and Google's IPv6 | never; IPv6 set up but not working is a warning (apps stall before falling back to IPv4). No IPv6 is a note |
 | Path MTU | the path MTU toward 1.1.1.1 ([probing.md](probing.md)) | never; a black hole is a warning, a smaller MTU a note |
-| Host | with a target: its name through the system resolver (and against 1.1.1.1), then TCP to its port (443 unless given); on a TLS port (443, 993, 636, 465, 8443…) its certificate | the name does not resolve (the system's DNS only, or nowhere), the port refuses (nothing listens) or does not answer (a firewall, or the host is down); the certificate is invalid (expired, another name, untrusted) or the handshake fails. Expiring within 14 days is a warning |
+| Host | with a target: its name through the system resolver (and against 1.1.1.1), then TCP to its port (443 unless given); on a TLS port (443, 993, 636, 465, 8443…) its certificate; on a STARTTLS port (25, 587, 143, 110, 389, 21, 5432) the upgrade first ([tls.md](tls.md#starttls)) | the name does not resolve (the system's DNS only, or nowhere), the port refuses (nothing listens) or does not answer (a firewall, or the host is down); the certificate is invalid (expired, another name, untrusted) or the handshake fails. Expiring within 14 days is a warning, and so is a server without STARTTLS or a firewall that strips it |
 
 A layer that depends on a failed one is skipped ("needs DNS and the
 internet"). Without ping sockets (Linux with `net.ipv4.ping_group_range`
@@ -78,8 +78,7 @@ With a target, a line for it in the hosts file is shown under the host check
 
 ## Not yet
 
-In the backlog ([ROADMAP.md](../ROADMAP.md)): STARTTLS for mail and LDAP
-ports,
+In the backlog ([ROADMAP.md](../ROADMAP.md)):
 which proxy a PAC file picks for an address, corporate service profiles
 (AD, mail, file server, VPN in one run), the comparison with a snapshot from
 when it worked, and the doctor in the app.
