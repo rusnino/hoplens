@@ -31,7 +31,9 @@ is not affiliated with any of them.
 > v0.57: `hoplens mcp` gives AI agents (Claude Code, Claude Desktop, Hermes)
 > these diagnostics as tools ([docs/mcp.md](docs/mcp.md)). New in v0.58:
 > `hoplens` on Windows — `scoop install hoplens` or a zip, no administrator
-> rights needed; since v0.59 with traceroute and path MTU there too.
+> rights needed; since v0.59 with traceroute and path MTU there too. New in
+> v0.61: `hoplens tls` — the certificate, its trust and whether something
+> intercepts HTTPS ([docs/tls.md](docs/tls.md)).
 > Plans for the desktop: [docs/desktop.md](docs/desktop.md).
 
 <p align="center">

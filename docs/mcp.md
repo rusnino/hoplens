@@ -55,6 +55,7 @@ All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 | `public_ip` | `hoplens myip` | `ip_version` |
 | `network_interfaces` | `hoplens netinfo` | — |
 | `port_scan` | `hoplens ports` | `host`, `ports` (`common`, `22,80,443`, `1-1024`; at most 4096) |
+| `tls_check` | `hoplens tls`: protocol, certificate chain, public and system trust (HTTPS interception), times ([tls.md](tls.md)) | `host` (host[:port] or an `https://` URL), `sni`, `http`, `ip_version` |
 | `hosts_file` | `hoplens hosts` | `names` (at most 20) |
 
 A call that a target does not answer (100 % loss, a failing doctor layer) is

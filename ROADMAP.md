@@ -72,6 +72,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.59 ✅ | `hoplens trace` and `hoplens mtu` on Windows through the IP Helper API: every TTL of a round in parallel (a classic ICMP traceroute — Windows picks the identifier, so no Paris flow), path MTU with Don't Fragment and the MTU a router reported from Windows' path cache, jumbo frames from the adapter's MTU; the doctor's path MTU and the LAN sweep in the core too — [docs/probing.md](docs/probing.md#windows), [docs/cli.md](docs/cli.md) |
 | v0.60 ✅ | `hoplens man` and `hoplens completions`: manual pages (hoplens(1) and one per command, with exit status, permissions and examples) and completion scripts for bash, zsh, fish, PowerShell and Elvish, from the same definitions as `--help` (clap_mangen, clap_complete); installed by Homebrew and the `.deb`, in `man/` and `complete/` of the archives; host names and DNS record types complete too — [docs/cli.md](docs/cli.md#shell-completion-and-manual-pages) |
 | v0.60.1 | `-4` / `-6` also as `--ipv4` / `--ipv6` (the man pages' synopsis showed the short-only flags as `[-4 ]`); CI: device tests that never start after the build (seen on the iOS simulator) are stopped after 5 silent minutes and run once more on a rebooted simulator, instead of hanging until the job's 40-minute limit — [docs/testing.md](docs/testing.md) |
+| v0.61 | TLS check: `hoplens tls <host[:port] or URL>` and `core/tls` — protocol, cipher, certificate chain (names, issuer, expiry, key, SHA-256), trust by the public web (Mozilla roots) and by this system, so HTTPS interception (a company CA, an antivirus, a TLS-inspecting proxy) is told apart; DNS/TCP/TLS times and the HTTP first byte. The doctor checks HTTPS to www.google.com for interception (Web) and a target's certificate on TLS ports (Host); MCP tool `tls_check` — [docs/tls.md](docs/tls.md) |
 
 ## Backlog
 
@@ -189,6 +190,12 @@ Play review if left undone. UX items come from the
       50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
+- [ ] TLS check, next: STARTTLS (SMTP 587/25, IMAP 143, POP3 110, LDAP 389,
+      XMPP) for the corporate service profiles; revocation (OCSP stapling,
+      CRLs) and Certificate Transparency; which protocols and ciphers a server
+      accepts; post-quantum key exchange once rustls' ring provider has it;
+      the TLS check in the app (bridge, a screen) —
+      [docs/tls.md](docs/tls.md)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
       traces, LAN scan and bandwidth commands; an AUR package and an APT
       repository for the `.deb` —

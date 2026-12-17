@@ -488,7 +488,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "doctor",
             title: "Why doesn't it work",
-            description: "Checks this machine's network layer by layer — interfaces (DHCP, VPN), gateway, internet (TCP 443, ping), DNS (system resolver vs 1.1.1.1), web (captive portal, clock), IPv6, path MTU and optionally one host — and names the first layer that fails with what to do. Start here. Takes a few seconds.",
+            description: "Checks this machine's network layer by layer — interfaces (DHCP, VPN), gateway, internet (TCP 443, ping), DNS (system resolver vs 1.1.1.1), web (captive portal, clock, HTTPS interception), IPv6, path MTU and optionally one host (with its TLS certificate on a TLS port) — and names the first layer that fails with what to do. Start here. Takes a few seconds.",
             schema: json!({
                 "type": "object",
                 "properties": {
@@ -714,6 +714,34 @@ pub fn tools() -> Vec<Tool> {
             },
         },
         Tool {
+            name: "tls_check",
+            title: "TLS check",
+            description: "Opens a TLS connection to a host and reports the protocol and cipher, the certificate chain (names, issuer, expiry), and whether the public web (Mozilla's roots) and this machine's trust store accept it: a certificate only this machine trusts means a company CA or HTTPS interception (antivirus, corporate proxy). Also the DNS, TCP and TLS times and, for a web server, the HTTP status and time to first byte.",
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "host": host_schema("Host, host:port (443 by default) or an https:// URL: example.com, mail.example.com:993, https://example.com/login"),
+                    "sni": host_schema("The name to send and check the certificate against, if not the host's"),
+                    "http": { "type": "boolean", "description": "Send an HTTP request after the handshake (default true on ports 443 and 8443)" },
+                    "ip_version": ip_version_schema()
+                },
+                "required": ["host"],
+                "additionalProperties": false
+            }),
+            build: |a| {
+                let mut args = vec!["tls".into()];
+                if a.contains_key("sni") {
+                    args.extend(["--sni".into(), host_arg(a, "sni")?]);
+                }
+                if bool_arg(a, "http")? == Some(false) {
+                    args.push("--no-http".into());
+                }
+                args.extend(ip_version(a)?);
+                args.extend(["--".into(), host_arg(a, "host")?]);
+                Ok(Invocation { args, limit: secs(30) })
+            },
+        },
+        Tool {
             name: "hosts_file",
             title: "Hosts file",
             description: "What the hosts file (/etc/hosts; on Windows drivers\\etc\\hosts) does: names it blocks, names whose DNS it overrides (compared with public DNS), conflicting and broken lines. With names: what the hosts file, the system resolver and public DNS each say about them.",
@@ -893,6 +921,7 @@ mod tests {
                 "public_ip",
                 "network_interfaces",
                 "port_scan",
+                "tls_check",
                 "hosts_file"
             ]
         );
@@ -966,6 +995,21 @@ mod tests {
             )),
             ["ports", "-p", "22,80,443", "--", "h"]
         );
+        assert_eq!(
+            argv(call(
+                "tls_check",
+                json!({ "host": "mail.example.com:993", "sni": "imap.example.com", "http": false, "ip_version": 6 })
+            )),
+            [
+                "tls",
+                "--sni",
+                "imap.example.com",
+                "--no-http",
+                "-6",
+                "--",
+                "mail.example.com:993"
+            ]
+        );
     }
 
     #[test]
@@ -980,6 +1024,8 @@ mod tests {
             ("asn_lookup", json!({ "ip": "example.com" })),
             ("port_scan", json!({ "host": "h", "ports": "1;rm" })),
             ("hosts_file", json!({ "names": ["-f", "/etc/shadow"] })),
+            ("tls_check", json!({ "host": "h", "sni": "--chain" })),
+            ("tls_check", json!({})),
         ] {
             let r = reply_of(call(name, args.clone()));
             assert_eq!(r["result"]["isError"], true, "{name} {args}");

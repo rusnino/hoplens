@@ -4,7 +4,8 @@ One run checks the network layer by layer and names the first layer that
 breaks, with what to do about it — the question a help desk asks first,
 answered before the ticket is written. The checks live in `core/doctor`
 (`hoplens-doctor`): unprivileged and blocking (ping sockets, TCP connects, DNS
-over UDP, plain HTTP), so the app can run them on a phone later. The
+over UDP, plain HTTP, TLS through rustls), so the app can run them on a
+phone later. The
 command-line tool adds what only a desktop knows: proxy settings, the hosts
 file, the OS and the machine's name ([cli.md](cli.md)).
 
@@ -33,10 +34,10 @@ gateway, DNS fails too, and the verdict names the internet.
 | Gateway | the router that answers a TTL 1 probe toward 1.1.1.1, then 3 pings to it | there is no route at all. A silent first router is a warning; loss or a slow LAN too |
 | Internet | TCP 443 to 1.1.1.1 and 8.8.8.8 (IPv6 ones on an IPv6-only network), 2 pings | no TCP 443 anywhere. Ping answering, or public DNS answering, then means a firewall or a required proxy; nothing answering, a dead line |
 | DNS | `example.com` through the system resolver (its servers from `/etc/resolv.conf`; on Windows those of the connected adapters) and from 1.1.1.1 and 8.8.8.8 directly | the system resolver fails: "the network's DNS fails" when public DNS answers, "DNS is blocked" when nothing does. Slow (> 1.5 s) is a warning; blocked public DNS a note (normal on company networks) |
-| Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Its `Date` header gives the clock skew | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail) |
+| Web | `http://connectivitycheck.gstatic.com/generate_204`: 204 means the open web. Its `Date` header gives the clock skew. Then a TLS handshake with `www.google.com`, whose certificate always comes from a public CA ([tls.md](tls.md)) | any other answer: a captive portal (its sign-in address shown) or a proxy. Port 80 closed is a warning; a clock off by 5 minutes or more too (TLS and Kerberos fail). HTTPS intercepted (a certificate from a CA installed on this device, or from an antivirus or proxy) is a warning, a certificate the device does not trust a failure, a handshake cut off a warning |
 | IPv6 | with a global IPv6 address: TCP 443 to Cloudflare's and Google's IPv6 | never; IPv6 set up but not working is a warning (apps stall before falling back to IPv4). No IPv6 is a note |
 | Path MTU | the path MTU toward 1.1.1.1 ([probing.md](probing.md)) | never; a black hole is a warning, a smaller MTU a note |
-| Host | with a target: its name through the system resolver (and against 1.1.1.1), then TCP to its port (443 unless given) | the name does not resolve (the system's DNS only, or nowhere), the port refuses (nothing listens) or does not answer (a firewall, or the host is down) |
+| Host | with a target: its name through the system resolver (and against 1.1.1.1), then TCP to its port (443 unless given); on a TLS port (443, 993, 636, 465, 8443…) its certificate | the name does not resolve (the system's DNS only, or nowhere), the port refuses (nothing listens) or does not answer (a firewall, or the host is down); the certificate is invalid (expired, another name, untrusted) or the handshake fails. Expiring within 14 days is a warning |
 
 A layer that depends on a failed one is skipped ("needs DNS and the
 internet"). Without ping sockets (Linux with `net.ipv4.ping_group_range`
@@ -74,8 +75,8 @@ With a target, a line for it in the hosts file is shown under the host check
 
 ## Not yet
 
-In the backlog ([ROADMAP.md](../ROADMAP.md)): the TLS check (handshake,
-who issued the certificate: TLS interception), clock skew against NTP,
+In the backlog ([ROADMAP.md](../ROADMAP.md)): STARTTLS for mail and LDAP
+ports, clock skew against NTP,
 which proxy a PAC file picks for an address, corporate service profiles
 (AD, mail, file server, VPN in one run), the comparison with a snapshot from
 when it worked, and the doctor in the app.

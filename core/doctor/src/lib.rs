@@ -1,11 +1,13 @@
 //! "Why doesn't it work": the network checked layer by layer — interfaces,
-//! gateway, internet, DNS, the web (captive portal, clock), IPv6, path MTU
-//! and, optionally, one host — with the first layer that breaks named and
+//! gateway, internet, DNS, the web (captive portal, clock, HTTPS
+//! interception), IPv6, path MTU and, optionally, one host (with its TLS
+//! certificate on a TLS port) — with the first layer that breaks named and
 //! what to do about it.
 //!
 //! Everything is unprivileged and blocking (ICMP through ping sockets, TCP
-//! connects, DNS over UDP, plain HTTP), so it can run on a worker thread in
-//! a phone app as well as in the `hoplens doctor` command.
+//! connects, DNS over UDP, plain HTTP, TLS through rustls), so it can run on
+//! a worker thread in a phone app as well as in the `hoplens doctor`
+//! command.
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -15,6 +17,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use hoplens_lookup::{self as lookup, DnsConfig, RecordType};
 use hoplens_netinfo::{Interface, Scope};
 use hoplens_probe::{Outcome, PmtuOptions};
+use hoplens_tls::Verdict as TlsVerdict;
 
 pub mod http;
 pub mod mask;
@@ -185,6 +188,10 @@ const PORTAL_CHECK_HOST: &str = "connectivitycheck.gstatic.com";
 const PORTAL_CHECK_PATH: &str = "/generate_204";
 /// Clock skew that breaks TLS certificates' validity and Kerberos.
 const SKEW_WARN_S: i64 = 300;
+/// A site whose certificate always comes from a public CA: one from
+/// anywhere else means something on the way, or on this device, issues its
+/// own (HTTPS interception).
+const HTTPS_CHECK_HOST: &str = "www.google.com";
 
 /// Runs every layer in order; `progress` hears of each before it starts.
 pub fn run(opts: &Options, mut progress: impl FnMut(Layer)) -> Report {
@@ -752,7 +759,156 @@ fn dns(facts: &mut Facts, timeout: Duration) -> Step {
     }
 }
 
+/// Plain HTTP (captive portal, clock), then HTTPS (interception): the
+/// worse of the two leads the summary, the other is a detail.
 fn web(steps: &[Step], timeout: Duration, skew: &mut Option<i64>) -> Step {
+    let mut s = web_http(steps, timeout, skew);
+    // Without the internet there is nothing to ask; behind a captive portal
+    // HTTPS meets the portal, not the web.
+    if s.status == Status::Skip || s.status == Status::Fail {
+        return s;
+    }
+    let opts = hoplens_tls::Options {
+        timeout: timeout.max(Duration::from_secs(4)),
+        ..hoplens_tls::Options::default()
+    };
+    let f = https_finding(
+        HTTPS_CHECK_HOST,
+        hoplens_tls::check(HTTPS_CHECK_HOST, 443, &opts),
+    );
+    merge(&mut s, f);
+    s
+}
+
+/// One check's result inside a step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Finding {
+    status: Status,
+    line: String,
+    advice: Option<&'static str>,
+}
+
+/// The worse finding leads; a lesser one is a detail.
+fn merge(s: &mut Step, f: Finding) {
+    if f.status > s.status {
+        s.status = f.status;
+        s.summary = format!("{}; {}", f.line, s.summary);
+        if f.advice.is_some() {
+            s.advice = f.advice.map(str::to_owned);
+        }
+    } else {
+        s.details.push(f.line);
+    }
+}
+
+/// What HTTPS to a site with a public certificate shows.
+fn https_finding(host: &str, r: io::Result<hoplens_tls::Report>) -> Finding {
+    let finding = |status, line: String, advice| Finding {
+        status,
+        line,
+        advice,
+    };
+    let r = match r {
+        Ok(r) => r,
+        Err(e) => return finding(Status::Warn, format!("HTTPS to {host}: {e}"), None),
+    };
+    let root = r.root_issuer().unwrap_or("?").to_owned();
+    match &r.verdict {
+        TlsVerdict::Ok | TlsVerdict::ExpiresSoon { .. } => finding(
+            Status::Ok,
+            format!(
+                "HTTPS to {host}: {}, a public certificate from {root}",
+                r.version.as_deref().unwrap_or("TLS")
+            ),
+            None,
+        ),
+        TlsVerdict::Intercepted { by } => finding(
+            Status::Warn,
+            format!("HTTPS is intercepted by {by}: {host}'s certificate comes from {root}, not a public CA"),
+            Some(INTERCEPTED_ADVICE),
+        ),
+        TlsVerdict::SystemOnly { issuer } => finding(
+            Status::Warn,
+            format!("HTTPS is intercepted: {host}'s certificate comes from {issuer}, a CA installed on this device, not a public CA"),
+            Some(INTERCEPTED_ADVICE),
+        ),
+        TlsVerdict::Untrusted { issuer } => finding(
+            Status::Fail,
+            format!("HTTPS certificates are replaced: {host}'s comes from {issuer}, which this device does not trust"),
+            Some("Something on the way (a proxy, a filter, a captive portal) issues its own certificates and browsers will refuse them: sign in to the network, or install the network's CA as its administrator says."),
+        ),
+        TlsVerdict::Expired | TlsVerdict::NotYetValid => finding(
+            Status::Fail,
+            format!("{host}'s certificate is not valid at this device's time: {}", r.summary()),
+            Some("Turn on automatic date and time: secure sites fail while the clock is off."),
+        ),
+        TlsVerdict::WrongName | TlsVerdict::Invalid(_) => finding(
+            Status::Fail,
+            format!("HTTPS to {host} gets a wrong certificate: {}", r.summary()),
+            Some("Something on the way answers HTTPS for the site: check proxy, VPN and filtering settings."),
+        ),
+        TlsVerdict::HandshakeFailed(e) => finding(
+            Status::Warn,
+            format!("TLS to {host} breaks off: {e}"),
+            Some("A filter or DPI cuts TLS to this site; others may still work. A VPN or another network tells whether it is this one."),
+        ),
+    }
+}
+
+const INTERCEPTED_ADVICE: &str = "On a company network a TLS-inspecting proxy does this and is expected. Elsewhere it is an antivirus scanning HTTPS, or software that should not be there: check what installed that certificate.";
+
+/// What the host's TLS certificate shows, on a TLS port.
+fn tls_target_finding(host: &str, r: &hoplens_tls::Report) -> Finding {
+    let finding = |status, line: String, advice| Finding {
+        status,
+        line,
+        advice,
+    };
+    let until = r
+        .chain
+        .first()
+        .map(|c| hoplens_tls::date(c.not_after))
+        .unwrap_or_default();
+    match &r.verdict {
+        TlsVerdict::Ok => finding(
+            Status::Ok,
+            format!(
+                "{}, certificate from {}, valid until {until} ({} days)",
+                r.version.as_deref().unwrap_or("TLS"),
+                r.root_issuer().unwrap_or("?"),
+                r.days_left().unwrap_or(0)
+            ),
+            None,
+        ),
+        TlsVerdict::SystemOnly { issuer } => finding(
+            Status::Ok,
+            format!("certificate from {issuer}, a CA this system trusts and the public web does not (a company CA, or interception); valid until {until}"),
+            None,
+        ),
+        TlsVerdict::ExpiresSoon { .. } => finding(
+            Status::Warn,
+            format!("{host}: {}", r.summary()),
+            Some("Renew the certificate before it expires: clients will refuse it then."),
+        ),
+        TlsVerdict::Intercepted { .. } => finding(
+            Status::Warn,
+            format!("{host}: {}", r.summary()),
+            Some(INTERCEPTED_ADVICE),
+        ),
+        TlsVerdict::HandshakeFailed(e) => finding(
+            Status::Fail,
+            format!("{host}: connected, but the TLS handshake failed: {e}"),
+            Some("The service speaks no TLS on this port, or a filter cuts the handshake."),
+        ),
+        _ => finding(
+            Status::Fail,
+            format!("{host}: {}", r.summary()),
+            Some("Clients will refuse this certificate: renew it, fix its names, or install its CA where it is used."),
+        ),
+    }
+}
+
+fn web_http(steps: &[Step], timeout: Duration, skew: &mut Option<i64>) -> Step {
     let failed = |l: Layer| {
         steps
             .iter()
@@ -936,6 +1092,16 @@ fn target(t: &Target, timeout: Duration) -> Step {
                     format!("{host}: connected to {a} in {}", ms(t)),
                 );
                 s.details = details;
+                if hoplens_tls::TLS_PORTS.contains(&a.port()) {
+                    let opts = hoplens_tls::Options {
+                        timeout: wait,
+                        ..hoplens_tls::Options::default()
+                    };
+                    match hoplens_tls::check_addr(*a, host, &opts, &hoplens_tls::Trust::load()) {
+                        Ok(r) => merge(&mut s, tls_target_finding(host, &r)),
+                        Err(e) => s.details.push(format!("TLS: {e}")),
+                    }
+                }
                 return s;
             }
             Err(e) => errors.push((a, e)),
@@ -1053,6 +1219,155 @@ pub fn verdict(steps: &[Step], target: Option<&Target>) -> Verdict {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tls_report(verdict: TlsVerdict, root: &str) -> hoplens_tls::Report {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        hoplens_tls::Report {
+            host: "www.google.com".into(),
+            sni: "www.google.com".into(),
+            addr: SocketAddr::from(([142, 250, 74, 4], 443)),
+            timings: hoplens_tls::Timings::default(),
+            version: Some("TLS 1.3".into()),
+            cipher: None,
+            key_exchange: None,
+            alpn: None,
+            chain: vec![hoplens_tls::CertInfo {
+                subject: "www.google.com".into(),
+                issuer: root.into(),
+                names: vec!["www.google.com".into()],
+                not_before: now - 86_400,
+                not_after: now + 60 * 86_400,
+                key: "EC 256-bit".into(),
+                self_signed: false,
+                sha256: String::new(),
+            }],
+            public: None,
+            system: None,
+            http: None,
+            verdict,
+        }
+    }
+
+    #[test]
+    fn https_to_a_public_site() {
+        let ok = https_finding("www.google.com", Ok(tls_report(TlsVerdict::Ok, "WR2")));
+        assert_eq!(ok.status, Status::Ok);
+        assert_eq!(
+            ok.line,
+            "HTTPS to www.google.com: TLS 1.3, a public certificate from WR2"
+        );
+        let corp = https_finding(
+            "www.google.com",
+            Ok(tls_report(
+                TlsVerdict::SystemOnly {
+                    issuer: "Example Corp Inspection CA".into(),
+                },
+                "Example Corp Inspection CA",
+            )),
+        );
+        assert_eq!(corp.status, Status::Warn);
+        assert!(
+            corp.line.starts_with("HTTPS is intercepted: "),
+            "{}",
+            corp.line
+        );
+        let av = https_finding(
+            "www.google.com",
+            Ok(tls_report(
+                TlsVerdict::Intercepted {
+                    by: "Kaspersky".into(),
+                },
+                "Kaspersky Root",
+            )),
+        );
+        assert!(
+            av.line.starts_with("HTTPS is intercepted by Kaspersky"),
+            "{}",
+            av.line
+        );
+        let portal = https_finding(
+            "www.google.com",
+            Ok(tls_report(
+                TlsVerdict::Untrusted {
+                    issuer: "Portal".into(),
+                },
+                "Portal",
+            )),
+        );
+        assert_eq!(portal.status, Status::Fail);
+        let cut = https_finding(
+            "www.google.com",
+            Ok(tls_report(TlsVerdict::HandshakeFailed("reset".into()), "?")),
+        );
+        assert_eq!(cut.status, Status::Warn);
+        assert_eq!(cut.line, "TLS to www.google.com breaks off: reset");
+    }
+
+    #[test]
+    fn a_worse_finding_leads_the_step() {
+        let mut st = step(Layer::Web, Status::Ok, "no captive portal");
+        merge(
+            &mut st,
+            Finding {
+                status: Status::Ok,
+                line: "HTTPS fine".into(),
+                advice: None,
+            },
+        );
+        assert_eq!(
+            (st.status, st.summary.as_str()),
+            (Status::Ok, "no captive portal")
+        );
+        assert_eq!(st.details, ["HTTPS fine"]);
+        merge(
+            &mut st,
+            Finding {
+                status: Status::Warn,
+                line: "HTTPS is intercepted".into(),
+                advice: Some("Check."),
+            },
+        );
+        assert_eq!(st.status, Status::Warn);
+        assert_eq!(st.summary, "HTTPS is intercepted; no captive portal");
+        assert_eq!(st.advice.as_deref(), Some("Check."));
+    }
+
+    #[test]
+    fn a_hosts_certificate() {
+        let ok = tls_target_finding("mail.example.com", &tls_report(TlsVerdict::Ok, "R11"));
+        assert_eq!(ok.status, Status::Ok);
+        assert!(
+            ok.line
+                .starts_with("TLS 1.3, certificate from R11, valid until "),
+            "{}",
+            ok.line
+        );
+        let soon = tls_target_finding(
+            "mail.example.com",
+            &tls_report(TlsVerdict::ExpiresSoon { days: 3 }, "R11"),
+        );
+        assert_eq!(soon.status, Status::Warn);
+        let expired =
+            tls_target_finding("mail.example.com", &tls_report(TlsVerdict::Expired, "R11"));
+        assert_eq!(expired.status, Status::Fail);
+        let corp = tls_target_finding(
+            "intranet.corp",
+            &tls_report(
+                TlsVerdict::SystemOnly {
+                    issuer: "Corp CA".into(),
+                },
+                "Corp CA",
+            ),
+        );
+        assert_eq!(
+            corp.status,
+            Status::Ok,
+            "a company CA is normal for an internal host"
+        );
+    }
 
     fn s(layer: Layer, status: Status) -> Step {
         let mut st = step(layer, status, format!("{} was {}", layer.id(), status.id()));

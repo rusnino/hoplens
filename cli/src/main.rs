@@ -20,6 +20,7 @@ mod ping;
 mod ports;
 mod target;
 mod text;
+mod tls;
 mod trace;
 
 #[derive(Parser)]
@@ -65,6 +66,9 @@ enum Command {
     /// What the hosts file does (blocks, overrides of DNS); for names given,
     /// the hosts file vs the system resolver vs public DNS.
     Hosts(hosts::HostsArgs),
+    /// TLS to a host: protocol, certificate chain, public and system trust
+    /// (HTTPS interception), times and the first byte of a web answer.
+    Tls(tls::TlsArgs),
     /// Why doesn't it work: interfaces, gateway, internet, DNS, captive
     /// portal and clock, IPv6, path MTU and a host, checked in order; -r for
     /// a report to paste into a ticket.
@@ -102,6 +106,7 @@ fn main() -> ExitCode {
         Command::Netinfo => netinfo::run(json),
         Command::Ports(a) => ports::run(&a, json),
         Command::Hosts(a) => hosts::run(&a, json),
+        Command::Tls(a) => tls::run(&a, json),
         Command::Doctor(a) => doctor::run(&a, json),
         Command::Mcp => mcp::run(),
         Command::Completions(a) => generate::completions(&a),
