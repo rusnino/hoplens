@@ -618,7 +618,7 @@ fn clock_result(skew: i64, host: &str, domain_controller: bool) -> Clock {
     } else {
         format!("{host} (its web server's Date)")
     };
-    let (status, text, advice) = if skew.abs() < SKEW_WARN_S {
+    let (status, text, advice) = if (skew.abs() as f64) < SKEW_WARN_S {
         (
             Status::Ok,
             format!("in sync with {whose}: {skew:+} s"),
