@@ -12,3 +12,4 @@ hoplens-lookup = { path = "../lookup" }
 hoplens-netinfo = { path = "../netinfo" }
 hoplens-probe = { path = "../probe" }
 hoplens-tls = { path = "../tls" }
+serde_json = "1"

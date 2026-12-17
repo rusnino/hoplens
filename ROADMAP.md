@@ -74,7 +74,8 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.60.1 ✅ | `-4` / `-6` also as `--ipv4` / `--ipv6` (the man pages' synopsis showed the short-only flags as `[-4 ]`); CI: device tests that never start after the build (seen on the iOS simulator) are stopped after 5 silent minutes and run once more on a rebooted simulator, instead of hanging until the job's 40-minute limit — [docs/testing.md](docs/testing.md) |
 | v0.61 ✅ | TLS check: `hoplens tls <host[:port] or URL>` and `core/tls` — protocol, cipher, certificate chain (names, issuer, expiry, key, SHA-256), trust by the public web (Mozilla roots) and by this system, so HTTPS interception (a company CA, an antivirus, a TLS-inspecting proxy) is told apart; DNS/TCP/TLS times and the HTTP first byte. The doctor checks HTTPS to www.google.com for interception (Web) and a target's certificate on TLS ports (Host); MCP tool `tls_check` — [docs/tls.md](docs/tls.md) |
 | v0.61.1 ✅ | The doctor's clock from NTP: one SNTP request (RFC 4330, UDP 123, an ordinary socket, so the app can make it too) to time.cloudflare.com, then time.google.com — milliseconds instead of the HTTP `Date` header's whole seconds, and the time also where port 80 is closed; the `Date` header stays the fallback, the Web step names the source, `--json` gains `clock_source`, `clock_server` and `clock_skew_ms` — [docs/doctor.md](docs/doctor.md) |
-| v0.62 | STARTTLS in the TLS check: SMTP (25, 587, 2525), IMAP (143), POP3 (110), LDAP (389, 3268), FTP (21) and PostgreSQL (5432) upgrade the connection first, chosen by the port or `--starttls`; the server's greeting, the exchange's time, and whether the server refuses TLS or a firewall's SMTP inspection strips STARTTLS (Cisco ASA/FTD `XXXXXXXA`). The doctor checks a target on those ports the same way; MCP `tls_check` takes `starttls` — [docs/tls.md](docs/tls.md#starttls) |
+| v0.62 ✅ | STARTTLS in the TLS check: SMTP (25, 587, 2525), IMAP (143), POP3 (110), LDAP (389, 3268), FTP (21) and PostgreSQL (5432) upgrade the connection first, chosen by the port or `--starttls`; the server's greeting, the exchange's time, and whether the server refuses TLS or a firewall's SMTP inspection strips STARTTLS (Cisco ASA/FTD `XXXXXXXA`). The doctor checks a target on those ports the same way; MCP `tls_check` takes `starttls` — [docs/tls.md](docs/tls.md#starttls) |
+| v0.63 | Service profiles: `hoplens check <profile.json>` — the services IT lists (`hoplens-profile/1`: hosts or `https://` pages with their ports) checked in parallel: the name through the system resolver, every port, TLS and STARTTLS certificates (a company CA is fine), a page's HTTP status, and the clock against the domain controller (LDAP root DSE `currentTime`; Kerberos fails past 5 minutes). `--example`, `--json` (`hoplens-check/1`); MCP tool `service_check` — [docs/profiles.md](docs/profiles.md) |
 
 ## Backlog
 
@@ -222,10 +223,13 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       monitoring of several targets, history in SQLite, alerts (notification,
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
 - [ ] HelpDesk, the rest: which proxy a PAC file picks, a comparison with
-      a snapshot from when it worked, and the doctor in the app; corporate
-      service profiles (ports, TLS, clock skew, proxy / PAC); which process
-      holds a connection or port — [docs/doctor.md](docs/doctor.md),
+      a snapshot from when it worked, and the doctor in the app; which
+      process holds a connection or port — [docs/doctor.md](docs/doctor.md),
       [docs/desktop.md](docs/desktop.md)
+- [ ] Service profiles, next: plain `http://` pages, the proxy or PAC file
+      for each service, a Kerberos ticket for a service, a profile fetched
+      from a URL, a Markdown report for a ticket, profiles in the app (MDM
+      managed configuration) — [docs/profiles.md](docs/profiles.md)
 - [ ] Desktop-only probing that needs privileges (TCP SYN traceroute,
       LLDP / CDP neighbours): an option of the desktop tools, never in
       `core/` — [docs/desktop.md](docs/desktop.md)

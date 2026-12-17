@@ -66,7 +66,7 @@ fn a_legacy_client_session() {
     s.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
 
     let list = s.call(2, "tools/list", json!({}));
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 13);
 
     let r = s.call(
         3,
