@@ -14,9 +14,10 @@ use crate::hops::Asn;
 #[derive(Args, Debug)]
 pub struct DnsArgs {
     /// Name to look up (for PTR, an IP address works too).
+    #[arg(value_hint = clap::ValueHint::Hostname)]
     pub name: String,
     /// Record type: A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA or SRV.
-    #[arg(default_value = "A")]
+    #[arg(default_value = "A", value_parser = record_types(), ignore_case = true, hide_possible_values = true)]
     pub rtype: String,
     /// DNS servers to ask, in order ("9.9.9.9", "192.168.1.1:53,1.1.1.1").
     /// Default: 1.1.1.1, then 8.8.8.8.
@@ -92,6 +93,16 @@ pub fn dns(args: &DnsArgs, json: bool) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The record types, for --help and the shells' completion (the same as
+/// `RecordType::ALL`; a test keeps them in step).
+const RECORD_TYPES: [&str; 10] = [
+    "A", "AAAA", "CNAME", "MX", "NS", "TXT", "PTR", "SOA", "CAA", "SRV",
+];
+
+fn record_types() -> clap::builder::PossibleValuesParser {
+    clap::builder::PossibleValuesParser::new(RECORD_TYPES)
+}
+
 fn record_type(s: &str) -> anyhow::Result<RecordType> {
     RecordType::ALL
         .into_iter()
@@ -125,6 +136,7 @@ fn dns_config(server: Option<&str>) -> anyhow::Result<DnsConfig> {
 #[derive(Args, Debug)]
 pub struct WhoisArgs {
     /// Domain, IP address or AS number ("AS13335").
+    #[arg(value_hint = clap::ValueHint::Hostname)]
     pub query: String,
 }
 
@@ -289,6 +301,12 @@ fn public_ip(family: lookup::Family) -> PublicIp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_listed_record_types_are_the_supported_ones() {
+        let all: Vec<String> = RecordType::ALL.iter().map(ToString::to_string).collect();
+        assert_eq!(all, RECORD_TYPES);
+    }
 
     #[test]
     fn record_types_ignore_case() {

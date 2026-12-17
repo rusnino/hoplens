@@ -10,6 +10,7 @@ use hoplens_probe::Family;
 #[derive(Args, Debug)]
 pub struct TargetArgs {
     /// Host name or IP address.
+    #[arg(value_hint = clap::ValueHint::Hostname)]
     pub host: String,
     /// IPv4 only.
     #[arg(short = '4', conflicts_with = "ipv6")]

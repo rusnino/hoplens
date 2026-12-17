@@ -39,6 +39,8 @@ def manifest(version: str, dist: pathlib.Path) -> dict:
         "description": "Network diagnostics: ping, traceroute report, path MTU, DNS, WHOIS, port scan, network doctor",
         "homepage": f"https://github.com/{REPO}",
         "license": "MIT|Apache-2.0",
+        "notes": "Tab completion in PowerShell: add this line to your $PROFILE: "
+                 "hoplens completions powershell | Out-String | Invoke-Expression",
         "architecture": {
             "64bit": {"url": url, "hash": sha256(dist, version), "extract_dir": folder},
         },

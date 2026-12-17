@@ -55,6 +55,32 @@ or unpack the `.zip` and put the folder on your `PATH`. The `.exe` is not
 signed, so SmartScreen may warn the first time it runs from a downloaded
 zip (*More info › Run anyway*); Scoop does not trigger it.
 
+### Shell completion and manual pages
+
+Homebrew and the `.deb` install both: `man hoplens` (and a page per
+command, `man hoplens-trace`), and completion of commands, options, DNS
+record types and host names in bash, zsh and fish — open a new shell. The
+archives carry them in `man/` and `complete/`. Otherwise `hoplens` prints
+them itself:
+
+```bash
+# bash (needs the bash-completion package)
+hoplens completions bash > ~/.local/share/bash-completion/completions/hoplens
+# zsh: a directory on $fpath, e.g. ~/.zfunc with fpath=(~/.zfunc $fpath) before compinit
+hoplens completions zsh > ~/.zfunc/_hoplens
+# fish
+hoplens completions fish > ~/.config/fish/completions/hoplens.fish
+# the manual without installing it
+hoplens man | man -l -            # Linux; on macOS: hoplens man > /tmp/hoplens.1 && man /tmp/hoplens.1
+hoplens man --dir ~/.local/share/man/man1   # every page, for man to find
+```
+
+PowerShell (Scoop shows this line after installing): add
+`hoplens completions powershell | Out-String | Invoke-Expression` to your
+`$PROFILE`. Elvish: `hoplens completions elvish`. The scripts and pages come
+from the same definitions as `--help`, so they match the version that
+printed them.
+
 Windows has no ICMP datagram sockets: `ping`, `trace` and `mtu` (and the
 doctor's checks) go through the IP Helper API (`IcmpSendEcho2`), which needs
 no administrator rights. Windows picks the probes' identifier, so `trace`
@@ -84,6 +110,8 @@ hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report
 hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
 hoplens mcp              These diagnostics as MCP tools for AI agents, on stdin/stdout (docs/mcp.md)
+hoplens completions <sh> Completion script for bash, zsh, fish, powershell or elvish (--dir: all)
+hoplens man              Manual page hoplens(1) on stdout (--dir: every page into a directory)
 ```
 
 Ctrl-C ends `ping` with its summary, like ping(8) (a request still waiting
@@ -182,8 +210,7 @@ of anything a phone's sandbox forbids.
 In: the commands above, text and JSON; Homebrew, `.deb` and archives for
 macOS and Linux, Scoop and a zip for Windows. Not yet (beyond [doctor.md](doctor.md)'s own list) (backlog in [ROADMAP.md](../ROADMAP.md)): a live
 TUI (`ratatui`), traceroute over UDP and all-paths (multipath) traces, LAN
-scan, bandwidth tests, winget and AUR packages, a man page and
-`hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
+scan, bandwidth tests, winget and AUR packages and `hoplens agent`. For AI agents: `hoplens mcp` ([mcp.md](mcp.md)).
 
 ## Releases
 

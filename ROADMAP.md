@@ -70,6 +70,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.57 ✅ | `hoplens mcp`: the diagnostics (doctor, ping, traceroute, path MTU, DNS, WHOIS, ASN, public IP, interfaces, port scan, hosts file) as Model Context Protocol tools on stdio for AI agents; MCP 2026-07-28 (stateless) and 2024-11-05 to 2025-11-25 (`initialize`); each call a `hoplens --json` child with a time limit, cancellable — [docs/mcp.md](docs/mcp.md) |
 | v0.58 ✅ | `hoplens` on Windows: ping through the IP Helper API (`IcmpSendEcho2`, no administrator), interfaces and DNS servers from the adapters, the system proxy, the Windows hosts file, closed ports refused at once; DNS, WHOIS, ASN, `myip`, ports, `hosts`, `doctor` and `mcp`; a zip on every release and `scoop install hoplens` — [docs/cli.md](docs/cli.md), [docs/probing.md](docs/probing.md#windows) |
 | v0.59 | `hoplens trace` and `hoplens mtu` on Windows through the IP Helper API: every TTL of a round in parallel (a classic ICMP traceroute — Windows picks the identifier, so no Paris flow), path MTU with Don't Fragment and the MTU a router reported from Windows' path cache, jumbo frames from the adapter's MTU; the doctor's path MTU and the LAN sweep in the core too — [docs/probing.md](docs/probing.md#windows), [docs/cli.md](docs/cli.md) |
+| v0.60 | `hoplens man` and `hoplens completions`: manual pages (hoplens(1) and one per command, with exit status, permissions and examples) and completion scripts for bash, zsh, fish, PowerShell and Elvish, from the same definitions as `--help` (clap_mangen, clap_complete); installed by Homebrew and the `.deb`, in `man/` and `complete/` of the archives; host names and DNS record types complete too — [docs/cli.md](docs/cli.md#shell-completion-and-manual-pages) |
 
 ## Backlog
 
@@ -188,8 +189,8 @@ Play review if left undone. UX items come from the
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
-      traces, LAN scan and bandwidth commands; an AUR package, a man page
-      (clap_mangen) and an APT repository for the `.deb` —
+      traces, LAN scan and bandwidth commands; an AUR package and an APT
+      repository for the `.deb` —
       [docs/cli.md](docs/cli.md)
 - [ ] `hoplens agent` (a remote vantage point for reverse traces), and
       for `hoplens mcp` the Streamable HTTP transport (an agent on another
