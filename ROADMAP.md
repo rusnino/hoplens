@@ -210,9 +210,8 @@ Play review if left undone. UX items come from the
 - [ ] Monitoring console (macOS, Windows): tray / menu bar, background
       monitoring of several targets, history in SQLite, alerts (notification,
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
-- [ ] HelpDesk, the rest: the doctor's TLS check (handshake, the
-      certificate's issuer: TLS interception), clock skew against NTP, which
-      proxy a PAC file picks, a comparison with a snapshot from when it
+- [ ] HelpDesk, the rest: clock skew against NTP, which proxy a PAC file
+      picks, a comparison with a snapshot from when it
       worked, and the doctor in the app; corporate service profiles (ports,
       TLS, clock skew, proxy / PAC); which process holds a connection or
       port — [docs/doctor.md](docs/doctor.md), [docs/desktop.md](docs/desktop.md)
@@ -281,6 +280,12 @@ Play review if left undone. UX items come from the
 - [x] `requeue` re-runs CI jobs that GitHub cancelled for want of a macOS
       runner and then starts `tag-release`; `cli-release` builds both Mac
       binaries on one runner — [docs/release.md](docs/release.md)
+- [ ] `cli-release` without waiting for macOS: attach the Linux and Windows
+      archives, the `.deb` packages and the Scoop manifest as soon as their
+      builds are done, and only the Homebrew formula (it names the Mac
+      archives) once the macOS build is; a cancelled macOS build then delays
+      Homebrew alone (v0.60.1 waited half an hour for a runner) —
+      [docs/release.md](docs/release.md)
 - [ ] If macOS runners stay short: a self-hosted runner on a dedicated Mac
       (not a personal one) for pushes to `main` and tags only, pull requests
       staying on GitHub's runners (the repository is public) —

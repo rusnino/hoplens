@@ -140,6 +140,13 @@ Step 4 likewise: a second fine-grained token for `rusnino/scoop-bucket`
 (*Contents: Read and write*), then
 `gh secret set SCOOP_BUCKET_TOKEN -R rusnino/hoplens`.
 
+The publish job waits for every build: when GitHub has no macOS runner for
+a while, the Linux and Windows archives, the `.deb` packages and the Scoop
+manifest wait with it (v0.60.1: half an hour, until the macOS build was
+re-run). Publishing them first and only the Homebrew formula, which names
+the Mac archives, after the macOS build is in the backlog
+([ROADMAP.md](../ROADMAP.md)).
+
 Without a secret the archives are still attached and the run notes that
 the formula (or the manifest) was not updated; an expired token fails that
 step — renew it and re-run the job. Whether GitHub shows the tap's commits made with a personal
