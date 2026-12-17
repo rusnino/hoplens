@@ -115,7 +115,7 @@ jobs:
         run: python3 .github/scripts/check-crypto-crates.py
 
   live:
-    name: Live DNS / ASN / WHOIS against the real internet
+    name: Live DNS / ASN / WHOIS / TLS against the real internet
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -129,6 +129,10 @@ jobs:
         with:
           workspaces: core
       - run: cargo test -p hoplens-lookup --test live -- --nocapture
+        env:
+          HOPLENS_LIVE: "1"
+      # A real handshake: example.com publicly trusted, with an HTTP answer.
+      - run: cargo test -p hoplens-tls live -- --nocapture
         env:
           HOPLENS_LIVE: "1"
 

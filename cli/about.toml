@@ -13,6 +13,8 @@ accepted = [
     "Zlib",
     "Unicode-3.0",
     "Unicode-DFS-2016",
+    # webpki-roots: Mozilla's root store as data (hoplens tls, doctor).
+    "CDLA-Permissive-2.0",
 ]
 
 # Only what ships: the CLI's release targets, no build or dev dependencies.

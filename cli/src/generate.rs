@@ -181,7 +181,7 @@ fn main_sections() -> Roff {
     entry(
         &mut r,
         "1",
-        "The target never answered (ping, trace, mtu), no public address was found (myip) or a layer failed (doctor).",
+        "The target never answered (ping, trace, mtu), no public address was found (myip), a layer failed (doctor) or the TLS check found something (tls).",
     );
     entry(&mut r, "2", "An error; the message is on standard error.");
     entry(
@@ -211,6 +211,11 @@ fn main_sections() -> Roff {
         &mut r,
         "hoplens ping -c 5 -6 example.com",
         "Five Echo Requests over IPv6.",
+    );
+    example(
+        &mut r,
+        "hoplens tls mail.example.com:993",
+        "The certificate, its trust and expiry; whether something intercepts TLS.",
     );
     example(
         &mut r,

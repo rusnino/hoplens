@@ -158,7 +158,7 @@ fn own_addresses(report: &Report) -> Vec<IpAddr> {
 
 /// "host", "host:port", "[v6]:port" or a bare IPv6 address; port 443 by
 /// default.
-fn parse_target(s: &str) -> anyhow::Result<Target> {
+pub(crate) fn parse_target(s: &str) -> anyhow::Result<Target> {
     let s = s.trim();
     let (host, port) = if let Some(rest) = s.strip_prefix('[') {
         let (h, after) = rest

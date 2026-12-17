@@ -24,6 +24,7 @@ hoplens-netinfo = { path = "../core/netinfo" }
 hoplens-probe = { path = "../core/probe" }
 hoplens-scan = { path = "../core/scan" }
 hoplens-stats = { path = "../core/stats" }
+hoplens-tls = { path = "../core/tls" }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 # `hoplens completions` and `hoplens man`, generated from the same
