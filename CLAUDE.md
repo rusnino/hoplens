@@ -90,4 +90,7 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
 - Ideas and follow-ups that come up while working (limitations, "later",
   "possible follow-up") go into the **Backlog** of `ROADMAP.md` as checklist items,
   with a link to the doc that explains them — not only into `docs/`. When a
-  backlog item is picked up, move it into a release row of the roadmap.
+  backlog item is picked up, move it into a release row of the roadmap; one
+  finished without a release (CI, tooling) goes to **Done outside a
+  release** at its end. Checks only a real phone can make go under **On real
+  devices**.

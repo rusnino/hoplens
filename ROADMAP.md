@@ -83,19 +83,17 @@ up, it moves into a release row above. ⛔ = likely to fail App Store / Google
 Play review if left undone. UX items come from the
 [UX review](docs/ux/ux-review.md) (§ numbers refer to it).
 
-**Platform guidelines and store readiness**
+**On real devices** — needs the phones: an iPhone 13 Pro (iOS 27), a
+MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
+[docs/testing.md](docs/testing.md#what-only-a-real-phone-shows)
 
-- [ ] Android 17: with the move to target API 37 (Flutter's default is 36),
-      declare and request `ACCESS_LOCAL_NETWORK`, explain `EPERM` / timeouts
-      as on iOS, add an API 37 emulator to the device tests. Not before:
-      Google asks apps targeting 36 not to declare or request it —
-      [docs/scanning.md](docs/scanning.md)
+- [ ] The release build on a physical Android phone and iPhone: the device
+      tests, then the manual checks in [docs/testing.md](docs/testing.md#what-only-a-real-phone-shows)
 - [ ] On a real iPhone: the first LAN scan while the Local Network question
       is still open, and names via mDNS — [docs/scanning.md](docs/scanning.md)
 - [ ] On real phones: Bandwidth › Servers nearby finds an `xfr serve` on the
       same Wi-Fi (iOS and Android), and says so when Local Network is off —
       [docs/bandwidth.md](docs/bandwidth.md)
-
 - [ ] Test on a real IPv6-only network with NAT64 (macOS Internet Sharing
       "Create NAT64 Network" reproduces App Review's setup) and confirm iOS
       delivers ICMPv6 Time Exceeded to datagram sockets —
@@ -107,20 +105,36 @@ Play review if left undone. UX items come from the
 - [ ] On a real iPhone: the Local Network alert and the "access is off"
       message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
       [docs/store/compliance.md](docs/store/compliance.md)
-- [ ] Check predictive back and edge-to-edge on a physical Android 15+
-      device (enabled in v0.4, so far verified only in tests)
+- [ ] Predictive back and edge-to-edge on a physical Android 15+ device
+      (enabled in v0.4, so far verified only in tests; the Huawei Y9s has
+      Android 10) — [docs/testing.md](docs/testing.md#what-only-a-real-phone-shows)
 - [ ] VoiceOver / TalkBack pass on a physical phone (200 % text, chart
       descriptions and labels are tested since v0.18) —
       [docs/accessibility.md](docs/accessibility.md)
+- [ ] iPhone 13 Pro and Huawei Y9s with Display Zoom / the largest
+      Display size; the iPad app on the MacBook (Apple silicon) —
+      [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
+- [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
+      of "Fragmentation Needed" / "Packet Too Big" to them; on an iPad or Mac
+      with jumbo Ethernet, the link MTU read from `getifaddrs` —
+      [docs/probing.md](docs/probing.md)
+- [ ] On an iPhone behind a NAT that drops ICMP identifier 0 (the
+      provider's network where the Mac found it): ping, path MTU and the LAN
+      scan answer since v0.54.1 — [docs/probing.md](docs/probing.md)
+
+**Platform guidelines and store readiness**
+
+- [ ] Android 17: with the move to target API 37 (Flutter's default is 36),
+      declare and request `ACCESS_LOCAL_NETWORK`, explain `EPERM` / timeouts
+      as on iOS, add an API 37 emulator to the device tests. Not before:
+      Google asks apps targeting 36 not to declare or request it —
+      [docs/scanning.md](docs/scanning.md)
 - [ ] iOS 26 Liquid Glass icon: an Icon Composer `.icon` file (layers:
       background gradient, lens, path, target hop), made on the Mac, next to
       the asset catalog's icons for iOS 18 —
       [docs/store/listing.md](docs/store/listing.md)
 - [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
       Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —
-      [docs/store/encryption.md](docs/store/encryption.md)
-- [x] CI check that fails when the set of crypto crates in the app changes,
-      so the encryption inventory and the ANSSI declaration stay accurate —
       [docs/store/encryption.md](docs/store/encryption.md)
 
 **Screen sizes: small and large phones, foldables, tablets** —
@@ -140,9 +154,8 @@ Play review if left undone. UX items come from the
       Connect, the 10" set to Play (both rendered in
       `docs/screenshots/store/`), and Play's large-screen app quality
       checklist — [docs/store/listing.md](docs/store/listing.md)
-- [ ] On real devices: iPhone 13 Pro and Huawei Y9s with Display Zoom /
-      the largest Display size; the iPad app on the MacBook (Apple silicon);
-      in CI the iPad simulator and Pixel Tablet / Pixel Fold emulators
+- [ ] In CI: the iPad simulator and Pixel Tablet / Pixel Fold emulators
+      for the device tests — [docs/testing.md](docs/testing.md)
 
 **Features**
 
@@ -160,10 +173,6 @@ Play review if left undone. UX items come from the
       screen locked (iOS does not allow this; FGS type must be justified in
       Play Console). **Plans only: waits for the decision, do not start** —
       [docs/running.md](docs/running.md)
-- [ ] On a real iPhone: Don't Fragment on ICMP datagram sockets and delivery
-      of "Fragmentation Needed" / "Packet Too Big" to them; on an iPad or Mac
-      with jumbo Ethernet, the link MTU read from `getifaddrs` —
-      [docs/probing.md](docs/probing.md)
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
       iOS needs the multicast entitlement). Needs link-local addresses with
       their interface zone through the tools, and a way to match them to the
@@ -221,22 +230,6 @@ Play review if left undone. UX items come from the
       LLDP / CDP neighbours): an option of the desktop tools, never in
       `core/` — [docs/desktop.md](docs/desktop.md)
 
-**Dependencies and toolchains** — [docs/dependencies.md](docs/dependencies.md)
-
-- [x] RustSec advisories in CI: `cargo deny check advisories` on the
-      shipped crates daily and on dependency changes; a scheduled hit opens an
-      issue (workflow `advisories`, `app/rust/deny.toml`)
-- [x] Dependabot alerts on (Cargo, pub, GitHub Actions)
-- [x] Advisories for the Dart packages in CI: OSV-Scanner on
-      `app/pubspec.lock`, same workflow and issues
-- [x] Dependabot version updates for GitHub Actions (weekly, grouped); Rust
-      and Dart are updated by the weekly task, which regenerates licences
-- [x] Pin the toolchains (`FLUTTER_VERSION`, `RUST_VERSION` in the
-      workflows) and bump them in the monthly dependency release
-- [x] Weekly dependency update by a scheduled agent run (Mondays 08:59
-      Almaty) as a pull request to merge; on the first Monday of a month it
-      also bumps the patch version — [docs/dependencies.md](docs/dependencies.md)
-
 **Platform and tooling**
 
 - [ ] iOS: build the Rust bridge via Swift Package Manager instead of
@@ -245,28 +238,12 @@ Play review if left undone. UX items come from the
       XCFramework plan stays ready: [docs/ios-swiftpm.md](docs/ios-swiftpm.md)
 - [ ] Report upstream: rcgen 0.14.12 breaks xfr's QUIC certificate (pinned
       to 0.14.10) — [docs/bandwidth.md](docs/bandwidth.md)
-- [x] Device tests: Flutter `integration_test` with the real Rust core on
-      Android emulators (API 29, 35) and an iOS simulator in CI, also runnable
-      on phones — [docs/testing.md](docs/testing.md)
-- [x] Device tests: bandwidth runs against a real `iperf3 -s` (TCP, UDP)
-      and an xfr server (TCP, QUIC, pre-shared key) on the CI host —
-      [docs/testing.md](docs/testing.md)
 - [ ] Device tests in CI use iOS 26.5, the newest simulator runtime on
       `macos-latest` in December 2026; move to iOS 27 when the runner image
       has it (until then iOS 27 is covered on a phone) —
       [docs/testing.md](docs/testing.md)
-- [x] Netns CI flake: IPv6 multipath test sometimes lost one path's
-      probes at hop 2 — neighbour caches now warmed when the topology comes
-      up — [docs/testing.md](docs/testing.md)
-- [x] Traceroute: checked what a flow id held by another socket does — the
-      bind succeeds and the path holds, but the newest socket takes the
-      replies; new flows now avoid the ids the app's open sockets hold
-      (v0.33.1) — [docs/probing.md](docs/probing.md)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
-- [x] CI check that 64-bit native libraries stay 16 KB-aligned (Play
-      requirement), in the Android and release builds —
-      [docs/store/compliance.md](docs/store/compliance.md)
 
 **Release** — steps in [docs/release.md](docs/release.md)
 
@@ -275,20 +252,8 @@ Play review if left undone. UX items come from the
       checklist — privacy URL, App Privacy / Data safety, age ratings,
       export compliance and France (ANSSI), Play trader status, developer
       verification — [docs/store/compliance.md](docs/store/compliance.md)
-- [ ] Android upload key in GitHub secrets
-- [x] `tag-release` starts the `release` build for a new tag once the upload
-      key is in the secrets, so the signed APK is attached without a manual
-      run — [docs/release.md](docs/release.md)
-- [x] `requeue` re-runs CI jobs that GitHub cancelled for want of a macOS
-      runner and then starts `tag-release`; `cli-release` builds both Mac
-      binaries on one runner — [docs/release.md](docs/release.md)
-- [x] `cli-release` without waiting for macOS: the Linux and Windows
-      archives, the `.deb` packages and the Scoop manifest go out as soon as
-      their builds are done, the Mac archives and the Homebrew formula (it
-      names the Mac archives) once the macOS build is; a cancelled macOS build
-      re-run by `requeue` delays Homebrew alone (v0.60.1 waited half an hour
-      for a runner). One composite action with the build steps —
-      [docs/release.md](docs/release.md)
+- [ ] Android upload key in GitHub secrets (made by Ruslan, never through
+      an agent) — [docs/release.md](docs/release.md)
 - [ ] If macOS runners stay short: a self-hosted runner on a dedicated Mac
       (not a personal one) for pushes to `main` and tags only, pull requests
       staying on GitHub's runners (the repository is public). It would free
@@ -299,13 +264,64 @@ Play review if left undone. UX items come from the
       Linux, Windows and Android and check macOS and iOS after the tag, at
       the price of a release whose iOS build is not checked yet —
       [docs/release.md](docs/release.md)
-- [ ] Test the release build on a physical Android phone and iPhone: device
-      tests plus the manual checks in [docs/testing.md](docs/testing.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
-      graphic (1024×500)
+      graphic (1024×500) — [docs/store/listing.md](docs/store/listing.md#graphics)
 - [ ] Google Play: Play Console account, internal testing, closed test
-      (12 testers × 14 days), automated uploads via a service account
+      (12 testers × 14 days), automated uploads via a service account —
+      [docs/release.md](docs/release.md)
 - [ ] iOS: Apple Developer Program, signing with `fastlane match`, TestFlight
+      — [docs/release.md](docs/release.md)
 
 Not planned in the app: TCP SYN traceroute (needs raw sockets, unavailable to
 mobile apps); on the desktop it is in the backlog above.
+
+## Done outside a release
+
+From the backlog, finished without a release of their own (CI, tooling,
+dependencies):
+
+- CI check that fails when the set of crypto crates in the app changes,
+  so the encryption inventory and the ANSSI declaration stay accurate —
+  [docs/store/encryption.md](docs/store/encryption.md)
+- RustSec advisories in CI: `cargo deny check advisories` on the
+  shipped crates daily and on dependency changes; a scheduled hit opens an
+  issue (workflow `advisories`, `app/rust/deny.toml`)
+- Dependabot alerts on (Cargo, pub, GitHub Actions)
+- Advisories for the Dart packages in CI: OSV-Scanner on
+  `app/pubspec.lock`, same workflow and issues
+- Dependabot version updates for GitHub Actions (weekly, grouped); Rust
+  and Dart are updated by the weekly task, which regenerates licences
+- Pin the toolchains (`FLUTTER_VERSION`, `RUST_VERSION` in the
+  workflows) and bump them in the monthly dependency release
+- Weekly dependency update by a scheduled agent run (Mondays 08:59
+  Almaty) as a pull request to merge; on the first Monday of a month it
+  also bumps the patch version — [docs/dependencies.md](docs/dependencies.md)
+- Device tests: Flutter `integration_test` with the real Rust core on
+  Android emulators (API 29, 35) and an iOS simulator in CI, also runnable
+  on phones — [docs/testing.md](docs/testing.md)
+- Device tests: bandwidth runs against a real `iperf3 -s` (TCP, UDP)
+  and an xfr server (TCP, QUIC, pre-shared key) on the CI host —
+  [docs/testing.md](docs/testing.md)
+- Netns CI flake: IPv6 multipath test sometimes lost one path's
+  probes at hop 2 — neighbour caches now warmed when the topology comes
+  up — [docs/testing.md](docs/testing.md)
+- Traceroute: checked what a flow id held by another socket does — the
+  bind succeeds and the path holds, but the newest socket takes the
+  replies; new flows now avoid the ids the app's open sockets hold
+  (v0.33.1) — [docs/probing.md](docs/probing.md)
+- CI check that 64-bit native libraries stay 16 KB-aligned (Play
+  requirement), in the Android and release builds —
+  [docs/store/compliance.md](docs/store/compliance.md)
+- `tag-release` starts the `release` build for a new tag once the upload
+  key is in the secrets, so the signed APK is attached without a manual
+  run — [docs/release.md](docs/release.md)
+- `requeue` re-runs CI jobs that GitHub cancelled for want of a macOS
+  runner and then starts `tag-release`; `cli-release` builds both Mac
+  binaries on one runner — [docs/release.md](docs/release.md)
+- `cli-release` without waiting for macOS: the Linux and Windows
+  archives, the `.deb` packages and the Scoop manifest go out as soon as
+  their builds are done, the Mac archives and the Homebrew formula (it
+  names the Mac archives) once the macOS build is; a cancelled macOS build
+  re-run by `requeue` delays Homebrew alone (v0.60.1 waited half an hour
+  for a runner). One composite action with the build steps —
+  [docs/release.md](docs/release.md)
