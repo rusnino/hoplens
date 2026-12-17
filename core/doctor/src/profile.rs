@@ -791,7 +791,9 @@ mod tests {
                 },
             ],
         };
-        let r = check(&profile, Duration::from_secs(1));
+        // Windows sends its SYN twice more after a reset, so a closed port
+        // takes about two seconds to refuse there.
+        let r = check(&profile, Duration::from_secs(3));
         drop(open);
         let files = &r.services[0];
         assert_eq!(files.status, Status::Fail);
