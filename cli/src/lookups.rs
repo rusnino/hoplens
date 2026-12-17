@@ -216,10 +216,10 @@ fn asn_line(a: &Asn) -> String {
 #[derive(Args, Debug)]
 pub struct MyipArgs {
     /// IPv4 only.
-    #[arg(short = '4', conflicts_with = "ipv6")]
+    #[arg(short = '4', long, conflicts_with = "ipv6")]
     pub ipv4: bool,
     /// IPv6 only.
-    #[arg(short = '6')]
+    #[arg(short = '6', long)]
     pub ipv6: bool,
 }
 
