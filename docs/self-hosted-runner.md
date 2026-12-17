@@ -40,17 +40,19 @@ The repository is public, so this is the part that matters:
    `ahead` or `identical`). Anything else — a pull request that edits a
    workflow to ask for this runner, a tag on a commit that is not on `main`,
    no answer from GitHub — fails before its first step.
-3. **Only the owner changes `main`.** The `main protected` ruleset refuses
-   deleting, force-pushing and updating `main` to everyone but the
-   repository admin role (the owner): no collaborator, no Dependabot, no
-   workflow token can push or merge. `v*` tags can be created (tag-release)
+3. **Only the owner changes `main`, and only by merging a pull request.**
+   The `main protected` ruleset refuses deleting, force-pushing and updating
+   `main` to everyone but the repository admin role (the owner), and to him
+   too except through a pull request: no collaborator, no Dependabot, no
+   workflow token can push or merge, and no one pushes to `main` directly. `v*` tags can be created (tag-release)
    but not moved or deleted. Workflows of a fork's pull request wait for the
    owner's approval, and the workflow token reads only unless a workflow
    asks for more. All of it is in
    [`.github/scripts/repo-settings.sh`](../.github/scripts/repo-settings.sh).
 4. **Agent sessions** act on GitHub as the owner (the API sees `rusnino`),
-   so no setting can tell them apart; [CLAUDE.md](../CLAUDE.md) forbids
-   them to merge, push to `main`, touch tags or change settings.
+   so no setting can tell them apart: the ruleset stops their direct pushes
+   to `main` as it stops his, and [CLAUDE.md](../CLAUDE.md) forbids them to
+   merge, push to `main`, touch tags or change settings.
 5. **A separate macOS user.** The runner runs as a standard user
    (`hoplens-ci`), not an administrator, with the owner's home closed to it
    (`chmod 700`), its own keychain and simulators. The jobs that run there use

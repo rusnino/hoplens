@@ -25,12 +25,14 @@ gh api -X PUT "repos/$repo/private-vulnerability-reporting" >/dev/null
 
 # Only the owner changes main and the release tags: the "update" rule lets
 # no one but a bypass actor — the repository admin role, which only the owner
-# has — push to or merge into main, so neither a collaborator, Dependabot nor
-# a workflow's token (a pull request's workflow asking for contents: write)
-# can. Agent sessions act on GitHub as the owner, so for them the rule is
-# CLAUDE.md's. The self-hosted Mac runs only code that main contains
+# has — change main, so neither a collaborator, Dependabot nor a workflow's
+# token (a pull request's workflow asking for contents: write) can. The
+# bypass works through pull requests only: main changes by merging one, and
+# a direct push is refused to everyone, the owner and agent sessions acting
+# as him included (those must not merge either — CLAUDE.md). The
+# self-hosted Mac runs only code that main contains
 # (docs/self-hosted-runner.md), so this is what keeps it to his code.
-admin_bypass='[{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"}]'
+admin_bypass='[{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]'
 ruleset() { # name, target, ref pattern
   local body id
   body=$(cat <<JSON
