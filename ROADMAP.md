@@ -280,11 +280,12 @@ Play review if left undone. UX items come from the
 - [x] `requeue` re-runs CI jobs that GitHub cancelled for want of a macOS
       runner and then starts `tag-release`; `cli-release` builds both Mac
       binaries on one runner — [docs/release.md](docs/release.md)
-- [ ] `cli-release` without waiting for macOS: attach the Linux and Windows
-      archives, the `.deb` packages and the Scoop manifest as soon as their
-      builds are done, and only the Homebrew formula (it names the Mac
-      archives) once the macOS build is; a cancelled macOS build then delays
-      Homebrew alone (v0.60.1 waited half an hour for a runner) —
+- [x] `cli-release` without waiting for macOS: the Linux and Windows
+      archives, the `.deb` packages and the Scoop manifest go out as soon as
+      their builds are done, the Mac archives and the Homebrew formula (it
+      names the Mac archives) once the macOS build is; a cancelled macOS build
+      re-run by `requeue` delays Homebrew alone (v0.60.1 waited half an hour
+      for a runner). One composite action with the build steps —
       [docs/release.md](docs/release.md)
 - [ ] If macOS runners stay short: a self-hosted runner on a dedicated Mac
       (not a personal one) for pushes to `main` and tags only, pull requests

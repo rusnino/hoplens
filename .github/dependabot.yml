@@ -4,7 +4,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the composite action with cli-release's build steps.
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
       day: monday
