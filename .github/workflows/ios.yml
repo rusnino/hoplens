@@ -19,8 +19,11 @@ env:
 
 jobs:
   build:
-    # Free and unlimited for public repositories.
-    runs-on: macos-latest
+    # GitHub's macOS runners are free and unlimited for public repositories.
+    # main and v* tags go to Ruslan's Mac when the repository variable
+    # MAC_RUNNER is 'self' (docs/self-hosted-runner.md); pull requests and
+    # everything else stay on GitHub's macOS runners.
+    runs-on: ${{ vars.MAC_RUNNER == 'self' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","macOS","ARM64","hoplens"]') || 'macos-latest' }}
     defaults:
       run:
         working-directory: app
@@ -63,7 +66,10 @@ jobs:
   # runtime on the runner). app/integration_test/.
   device:
     name: Device tests (iOS simulator)
-    runs-on: macos-latest
+    # main and v* tags go to Ruslan's Mac when the repository variable
+    # MAC_RUNNER is 'self' (docs/self-hosted-runner.md); pull requests and
+    # everything else stay on GitHub's macOS runners.
+    runs-on: ${{ vars.MAC_RUNNER == 'self' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && fromJSON('["self-hosted","macOS","ARM64","hoplens"]') || 'macos-latest' }}
     # A simulator that builds the app but never starts it hangs until the
     # 6-hour default; a normal run takes about 15 minutes.
     timeout-minutes: 40
@@ -107,7 +113,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          brew install iperf3
+          # The self-hosted Mac has its own iperf3 (setup-mac.sh).
+          command -v iperf3 >/dev/null || brew install iperf3
           iperf3 -s -D -p 5301
           cargo build -q -p hoplens-bandwidth --example xfr_server --manifest-path core/Cargo.toml
           nohup core/target/debug/examples/xfr_server 5201 hoplens-ci > "$RUNNER_TEMP/xfr.log" 2>&1 &

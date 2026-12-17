@@ -1,0 +1,140 @@
+#!/bin/bash
+# Sets up the HopLens self-hosted runner on a Mac, for the macOS user that
+# runs it: a separate standard (non-admin) user such as hoplens-ci, logged in
+# (fast user switching), never the owner's own account.
+# docs/self-hosted-runner.md has the whole procedure; the steps that need an
+# administrator (the user, Xcode, the guard) come before this one.
+#
+#   bash setup-mac.sh          # asks for the runner registration token
+#
+# It installs into this user's home only: rustup, iperf3 (for the bandwidth
+# device tests), the GitHub Actions runner (checksum checked) registered to
+# rusnino/hoplens with the label "hoplens", and the runner's LaunchAgent.
+# Safe to run again; a new token re-registers the runner (--replace).
+set -euo pipefail
+
+repo=rusnino/hoplens
+guard=/usr/local/libexec/hoplens-runner-guard.sh
+iperf_version=3.22.1
+runner_dir="$HOME/actions-runner"
+
+say() { printf '\n== %s\n' "$*"; }
+die() { printf 'setup-mac.sh: %s\n' "$*" >&2; exit 1; }
+
+say "Checks"
+[ "$(uname -sm)" = "Darwin arm64" ] || die "an Apple silicon Mac is needed (this is $(uname -sm))"
+[ "$(id -u)" -ne 0 ] || die "run it as the runner's user, not root"
+if dseditgroup -o checkmember -m "$(id -un)" admin >/dev/null 2>&1; then
+  die "$(id -un) is an administrator: the runner belongs to a standard user (docs/self-hosted-runner.md)"
+fi
+[ -x "$guard" ] && [ "$(stat -f %Su "$guard")" = root ] ||
+  die "the guard is missing or not root's: an administrator installs it first — sudo install -o root -g wheel -m 755 guard.sh $guard"
+developer=$(xcode-select -p 2>/dev/null) || die "no Xcode: an administrator installs it first"
+case "$developer" in
+  *Xcode*.app/*) ;;
+  *) die "xcode-select points at $developer, not Xcode: sudo xcode-select -s /Applications/Xcode.app" ;;
+esac
+xcodebuild -version | head -1
+runtime=$(xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
+import json, sys
+ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
+print(ios[-1]["identifier"] if ios else "")')
+[ -n "$runtime" ] || die "no iOS simulator runtime: an administrator runs xcodebuild -downloadPlatform iOS"
+echo "iOS runtime: $runtime"
+# Simulators belong to each user; the device tests take the first iPhone of
+# the newest runtime.
+if ! xcrun simctl list devices available -j | /usr/bin/python3 -c '
+import json, sys
+devices = json.load(sys.stdin)["devices"].get(sys.argv[1], [])
+sys.exit(0 if any(d["name"].startswith("iPhone") for d in devices) else 1)' "$runtime"; then
+  type=$(xcrun simctl list devicetypes -j | /usr/bin/python3 -c '
+import json, sys
+phones = [t["identifier"] for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith("iPhone")]
+print(phones[-1])')
+  xcrun simctl create "iPhone (HopLens CI)" "$type" "$runtime"
+fi
+
+say "Rust (rustup; the workflows install the pinned toolchain)"
+export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+if ! command -v rustup >/dev/null; then
+  tmp=$(mktemp -d)
+  base=https://static.rust-lang.org/rustup/dist/aarch64-apple-darwin
+  curl -fsSL -o "$tmp/rustup-init" "$base/rustup-init"
+  curl -fsSL -o "$tmp/rustup-init.sha256" "$base/rustup-init.sha256"
+  (cd "$tmp" && shasum -a 256 -c <(awk '{print $1 "  rustup-init"}' rustup-init.sha256))
+  chmod +x "$tmp/rustup-init"
+  "$tmp/rustup-init" -y --profile minimal --default-toolchain none --no-modify-path
+  rm -rf "$tmp"
+fi
+rustup --version
+
+say "iperf3 $iperf_version (the bandwidth device tests' server)"
+if [[ "$("$HOME/.local/bin/iperf3" --version 2>/dev/null)" != *"iperf $iperf_version"* ]]; then
+  tmp=$(mktemp -d)
+  # ESnet's tarball and its checksum, both over HTTPS from ESnet.
+  base=https://downloads.es.net/pub/iperf
+  curl -fsSL -o "$tmp/iperf.tar.gz" "$base/iperf-$iperf_version.tar.gz"
+  curl -fsSL -o "$tmp/iperf.sha256" "$base/iperf-$iperf_version.tar.gz.sha256"
+  (cd "$tmp" && shasum -a 256 -c <(awk '{print $1 "  iperf.tar.gz"}' iperf.sha256))
+  tar -xzf "$tmp/iperf.tar.gz" -C "$tmp"
+  # Without OpenSSL (only iperf3's optional authentication needs it).
+  (cd "$tmp/iperf-$iperf_version" && ./configure --quiet --prefix="$HOME/.local" --without-openssl &&
+    make -s -j "$(sysctl -n hw.ncpu)" && make -s install)
+  rm -rf "$tmp"
+fi
+iperf3 --version | head -1
+
+say "GitHub Actions runner"
+release=$(curl -fsSL -H "Accept: application/vnd.github+json" https://api.github.com/repos/actions/runner/releases/latest)
+read -r version sha < <(/usr/bin/python3 -c '
+import json, re, sys
+r = json.load(sys.stdin)
+v = r["tag_name"].lstrip("v")
+m = re.search(r"actions-runner-osx-arm64-" + re.escape(v) + r"\.tar\.gz\s+([0-9a-f]{64})", r["body"])
+print(v, m.group(1) if m else "")' <<<"$release")
+[ -n "$sha" ] || die "no checksum for the runner $version in its release notes"
+mkdir -p "$runner_dir"
+cd "$runner_dir"
+if [ ! -x ./config.sh ] || [ "$(cat .hoplens-version 2>/dev/null)" != "$version" ]; then
+  # A runner already configured updates itself; this is the first install.
+  curl -fsSL -o runner.tar.gz \
+    "https://github.com/actions/runner/releases/download/v$version/actions-runner-osx-arm64-$version.tar.gz"
+  echo "$sha  runner.tar.gz" | shasum -a 256 -c
+  tar -xzf runner.tar.gz && rm runner.tar.gz
+  echo "$version" >.hoplens-version
+fi
+
+if [ -f .runner ]; then
+  # Registered before: drop the local registration, --replace takes over the
+  # runner of the same name on GitHub.
+  ./svc.sh stop >/dev/null 2>&1 || true
+  ./svc.sh uninstall >/dev/null 2>&1 || true
+  rm -f .runner .credentials .credentials_rsaparams
+fi
+token=${RUNNER_TOKEN:-}
+if [ -z "$token" ]; then
+  echo "A registration token (valid for an hour): on the owner's account,"
+  echo "  gh api -X POST repos/$repo/actions/runners/registration-token --jq .token"
+  echo "or Settings → Actions → Runners → New self-hosted runner."
+  read -rsp "Token: " token
+  echo
+fi
+[ -n "$token" ] || die "no token"
+./config.sh --unattended --replace \
+  --url "https://github.com/$repo" --token "$token" \
+  --name "hoplens-$(scutil --get LocalHostName)" --labels hoplens --work _work
+
+# The guard before every job. config.sh wrote .env and .path from this
+# shell (so the PATH above, with rustup's and iperf3's directories, is the
+# jobs' PATH); the hook goes next to what it wrote.
+{
+  grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' .env 2>/dev/null || true
+  echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$guard"
+} >.env.new
+mv .env.new .env
+grep -q "$HOME/.cargo/bin" .path 2>/dev/null || echo "$PATH" >.path
+
+./svc.sh install
+./svc.sh start
+say "Done: the runner runs while $(id -un) is logged in. Switch it on with"
+echo "  gh variable set MAC_RUNNER --body self -R $repo"
