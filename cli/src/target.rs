@@ -13,10 +13,10 @@ pub struct TargetArgs {
     #[arg(value_hint = clap::ValueHint::Hostname)]
     pub host: String,
     /// IPv4 only.
-    #[arg(short = '4', conflicts_with = "ipv6")]
+    #[arg(short = '4', long, conflicts_with = "ipv6")]
     pub ipv4: bool,
     /// IPv6 only (an IPv4-only host through the network's NAT64).
-    #[arg(short = '6')]
+    #[arg(short = '6', long)]
     pub ipv6: bool,
 }
 

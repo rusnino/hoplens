@@ -118,8 +118,8 @@ Ctrl-C ends `ping` with its summary, like ping(8) (a request still waiting
 for its reply is not counted), and `trace` early with the report of the
 rounds it has finished; a second Ctrl-C ends either at once.
 
-Every probing command takes `-4` / `-6` to choose the IP version of a host
-name (`-6` reaches an IPv4-only host through the network's NAT64, as in the
+Every probing command takes `-4` / `-6` (`--ipv4` / `--ipv6`) to choose the
+IP version of a host name (`-6` reaches an IPv4-only host through the network's NAT64, as in the
 app) and `-W` for the wait. `hoplens <command> --help` lists all options.
 
 An example (shortened):

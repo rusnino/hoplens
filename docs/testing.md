@@ -51,7 +51,14 @@ it waits up to 5 minutes for the emulator to be back on adb and booted: on
 v0.25.0 the emulator dropped off adb with the DDS failure, and the retry
 found no device. `--no-dds` is no way
 out: without DDS flutter_tools cannot listen for the integration_test golden
-comparator and reports the file as failed even when every test passed. Each
+comparator and reports the file as failed even when every test passed.
+The script also runs them once more when the app was built and then nothing
+came for 5 minutes (`DEVICE_TESTS_STALL`, in seconds): the app never started
+its tests. On v0.60.0's pull request the iOS simulator did that, silent from
+the end of the Xcode build until the job's limit; a normal run prints its
+first result within a minute of the build and then every few seconds. The
+stuck run is stopped with everything it started, and the simulator is
+rebooted (the emulator brought back on adb) before the second run. Each
 device job stops after 40 minutes: a run where the emulator or simulator
 never starts the app would otherwise hang for six hours. Known infrastructure
 failures — Maven Central answering 429 while Gradle resolves plugins, a

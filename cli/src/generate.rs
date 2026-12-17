@@ -358,6 +358,9 @@ mod tests {
         );
         // Global options reach every command's page.
         assert!(ping.contains("\\-\\-json"), "{ping}");
+        // Every flag has a long form: clap_mangen writes a short-only flag
+        // as "[\-4 ]" in the synopsis.
+        assert!(!ping.contains(" ]"), "{ping}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
