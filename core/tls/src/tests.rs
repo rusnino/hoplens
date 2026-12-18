@@ -54,11 +54,21 @@ fn serve_after(
     key: PrivateKeyDer<'static>,
     plain: impl FnOnce(&mut TcpStream) -> bool + Send + 'static,
 ) -> SocketAddr {
+    serve_stapled(cert, key, Vec::new(), plain)
+}
+
+/// Like [`serve_after`], stapling `ocsp` to the handshake when not empty.
+fn serve_stapled(
+    cert: CertificateDer<'static>,
+    key: PrivateKeyDer<'static>,
+    ocsp: Vec<u8>,
+    plain: impl FnOnce(&mut TcpStream) -> bool + Send + 'static,
+) -> SocketAddr {
     let config = ServerConfig::builder_with_provider(Arc::new(crypto_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
+        .with_single_cert_with_ocsp(vec![cert], key, ocsp)
         .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -564,6 +574,240 @@ fn a_silent_server_times_out() {
     assert_eq!(
         r.verdict,
         Verdict::StartTlsFailed("no SMTP greeting: timed out".into())
+    );
+}
+
+/// A trusted server stapling `ocsp`.
+fn stapled(ocsp: Vec<u8>) -> Report {
+    let ca = ca("HopLens Test CA");
+    let (cert, key) = leaf(&ca, false);
+    let addr = serve_stapled(cert, key, ocsp, |_| true);
+    let trust = Trust {
+        public: store(&[ca.der()]),
+        system: None,
+    };
+    run(addr, &Options::default(), &trust)
+}
+
+#[test]
+fn a_stapled_ocsp_answer() {
+    use crate::ocsp::build::{el, response};
+    let good = stapled(response(&el(0x80, &[])));
+    assert_eq!(good.verdict, Verdict::Ok, "{good:?}");
+    let o = good.ocsp.unwrap();
+    assert_eq!(o.status, OcspStatus::Good);
+    assert_eq!(date(o.next_update.unwrap()), "2026-12-24");
+    let revoked = stapled(response(&el(0xa1, &el(0x18, b"20261201120000Z"))));
+    let at = crate::der::generalized_time(b"20261201120000Z");
+    assert_eq!(revoked.verdict, Verdict::Revoked(at));
+    assert_eq!(revoked.verdict.id(), "revoked");
+    assert_eq!(
+        revoked.summary(),
+        "revoked: the OCSP answer the server staples says its certificate was revoked on 2026-12-01"
+    );
+    let none = stapled(Vec::new());
+    assert!(none.ocsp.is_none());
+}
+
+/// An SCT list as the extension carries it: two timestamps from logs whose
+/// IDs are all 7s and all 9s.
+fn sct_extension() -> rcgen::CustomExtension {
+    let sct = |log: u8, ms: u64| {
+        let mut b = vec![0u8];
+        b.extend([log; 32]);
+        b.extend(ms.to_be_bytes());
+        b.extend([0, 0]); // no extensions
+        b.extend([4, 3, 0, 2, 0xde, 0xad]); // SHA-256 / ECDSA, a 2-byte "signature"
+        b
+    };
+    let mut list = Vec::new();
+    for s in [sct(7, 1_797_500_000_000), sct(9, 1_797_500_001_000)] {
+        list.extend((s.len() as u16).to_be_bytes());
+        list.extend(s);
+    }
+    let mut tls = (list.len() as u16).to_be_bytes().to_vec();
+    tls.extend(list);
+    let content = crate::ocsp::build::el(0x04, &tls);
+    rcgen::CustomExtension::from_oid_content(&[1, 3, 6, 1, 4, 1, 11129, 2, 4, 2], content)
+}
+
+#[test]
+fn embedded_transparency_timestamps() {
+    let ca = ca("HopLens Test CA");
+    let mut p =
+        CertificateParams::new(vec!["localhost".to_owned(), "127.0.0.1".to_owned()]).unwrap();
+    p.custom_extensions.push(sct_extension());
+    let key = KeyPair::generate().unwrap();
+    let cert = p.signed_by(&key, &ca).unwrap();
+    let info = CertInfo::parse(cert.der()).unwrap();
+    assert_eq!(
+        info.scts,
+        [
+            Sct {
+                log_id: crate::der::base64(&[7; 32]),
+                timestamp: 1_797_500_000,
+            },
+            Sct {
+                log_id: crate::der::base64(&[9; 32]),
+                timestamp: 1_797_500_001,
+            },
+        ]
+    );
+    let (plain, _) = leaf(&ca, false);
+    assert!(CertInfo::parse(&plain).unwrap().scts.is_empty());
+}
+
+/// Bytes from a client until `done` holds for them.
+fn read_until(sock: &mut TcpStream, done: impl Fn(&str) -> bool) -> String {
+    let mut got = Vec::new();
+    let mut buf = [0u8; 512];
+    while !done(&String::from_utf8_lossy(&got)) {
+        match sock.read(&mut buf) {
+            Ok(n) if n > 0 => got.extend_from_slice(&buf[..n]),
+            _ => break,
+        }
+    }
+    String::from_utf8_lossy(&got).into_owned()
+}
+
+const XMPP_HEADER: &str = "<?xml version='1.0'?><stream:stream from='localhost' id='s1' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>";
+
+/// An XMPP server: the stream header, then `features`, then `answer` to
+/// the client's starttls.
+fn xmpp_server(
+    features: &'static str,
+    answer: &'static str,
+) -> impl FnOnce(&mut TcpStream) -> bool + Send + 'static {
+    move |sock| {
+        let open = read_until(sock, |t| t.contains("<stream:stream") && t.ends_with('>'));
+        assert!(
+            open.contains("to='localhost'") && open.contains("xmlns='jabber:client'"),
+            "{open}"
+        );
+        sock.write_all(XMPP_HEADER.as_bytes()).unwrap();
+        sock.write_all(features.as_bytes()).unwrap();
+        if answer.is_empty() {
+            return false;
+        }
+        let ask = read_until(sock, |t| t.contains("/>"));
+        assert!(
+            ask.contains("<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>"),
+            "{ask}"
+        );
+        sock.write_all(answer.as_bytes()).unwrap();
+        answer.contains("<proceed")
+    }
+}
+
+#[test]
+fn xmpp_starttls() {
+    let ok = starttls(
+        StartTls::Xmpp,
+        xmpp_server(
+            "<stream:features><starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'><required/></starttls></stream:features>",
+            "<proceed xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>",
+        ),
+    );
+    assert_eq!(ok.verdict, Verdict::Ok, "{ok:?}");
+    assert_eq!(ok.version.as_deref(), Some("TLS 1.3"));
+    let unknown = starttls(
+        StartTls::Xmpp,
+        xmpp_server(
+            "<stream:error><host-unknown xmlns='urn:ietf:params:xml:ns:xmpp-streams'/></stream:error></stream:stream>",
+            "",
+        ),
+    );
+    assert_eq!(
+        unknown.verdict,
+        Verdict::StartTlsRefused(
+            "the server ends the stream for localhost with host-unknown".into()
+        )
+    );
+    let without = starttls(
+        StartTls::Xmpp,
+        xmpp_server(
+            "<stream:features><mechanisms xmlns='urn:ietf:params:xml:ns:xmpp-sasl'><mechanism>PLAIN</mechanism></mechanisms></stream:features>",
+            "<failure xmlns='urn:ietf:params:xml:ns:xmpp-tls'/></stream:stream>",
+        ),
+    );
+    assert_eq!(
+        without.verdict,
+        Verdict::StartTlsRefused(
+            "the server does not offer STARTTLS (no starttls among its stream features)".into()
+        )
+    );
+}
+
+/// A MySQL server's greeting with `caps`, or the ERR packet `error`.
+fn mysql_server(
+    caps: u32,
+    error: &'static [u8],
+) -> impl FnOnce(&mut TcpStream) -> bool + Send + 'static {
+    move |sock| {
+        let mut p = Vec::new();
+        if error.is_empty() {
+            p.push(0x0a);
+            p.extend(b"8.4.3\0");
+            p.extend(42u32.to_le_bytes());
+            p.extend([b'a'; 8]);
+            p.push(0);
+            p.extend(((caps & 0xffff) as u16).to_le_bytes());
+            p.push(0xff);
+            p.extend(2u16.to_le_bytes());
+            p.extend(((caps >> 16) as u16).to_le_bytes());
+            p.push(21);
+            p.extend([0; 10]);
+            p.extend([b'b'; 12]);
+            p.push(0);
+            p.extend(b"caching_sha2_password\0");
+        } else {
+            p.extend(error);
+        }
+        let mut packet = vec![p.len() as u8, 0, 0, 0];
+        packet.extend(p);
+        sock.write_all(&packet).unwrap();
+        if !error.is_empty() || caps & 0x800 == 0 {
+            return false;
+        }
+        let mut request = [0u8; 36];
+        sock.read_exact(&mut request).unwrap();
+        assert_eq!(
+            &request[..4],
+            &[32, 0, 0, 1],
+            "a 32-byte packet, sequence 1"
+        );
+        let theirs = u32::from_le_bytes(request[4..8].try_into().unwrap());
+        assert_ne!(theirs & 0x800, 0, "the SSL capability");
+        true
+    }
+}
+
+#[test]
+fn mysql_starttls() {
+    let caps = 0x200 | 0x800 | 0x8000 | 0x8_0000;
+    let ok = starttls(StartTls::Mysql, mysql_server(caps, b""));
+    assert_eq!(ok.verdict, Verdict::Ok, "{ok:?}");
+    assert_eq!(banner(&ok), Some("8.4.3"));
+    let off = starttls(StartTls::Mysql, mysql_server(caps & !0x800, b""));
+    assert_eq!(
+        off.verdict,
+        Verdict::StartTlsRefused(
+            "the server does not accept TLS (its capabilities have no SSL: TLS is off)".into()
+        )
+    );
+    assert!(off.summary().starts_with("MySQL without TLS: "));
+    let host = starttls(
+        StartTls::Mysql,
+        mysql_server(
+            0,
+            b"\xff\x6a\x04Host '127.0.0.1' is not allowed to connect to this MySQL server",
+        ),
+    );
+    assert_eq!(
+        host.verdict,
+        Verdict::StartTlsRefused(
+            "the server refuses the connection: 1130 Host '127.0.0.1' is not allowed to connect to this MySQL server".into()
+        )
     );
 }
 

@@ -15,8 +15,11 @@
 //! rustls: it works inside a phone's app sandbox, where the system trust
 //! store is not readable (`system` is then `None`).
 //!
-//! Mail, LDAP, FTP and PostgreSQL ports that upgrade a plain connection
-//! (STARTTLS) get their plain-text exchange first ([`StartTls`]).
+//! Mail, LDAP, FTP, XMPP, PostgreSQL and MySQL ports that upgrade a plain
+//! connection (STARTTLS) get their plain-text exchange first
+//! ([`StartTls`]). The leaf certificate's embedded Certificate Transparency
+//! timestamps and a stapled OCSP answer are read for what they say; neither
+//! signature is checked.
 
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -33,9 +36,12 @@ use rustls::{
 };
 
 mod cert;
+mod der;
+mod ocsp;
 mod starttls;
 
-pub use cert::CertInfo;
+pub use cert::{CertInfo, Sct};
+pub use ocsp::{Ocsp, OcspStatus};
 pub use starttls::StartTls;
 
 /// Days before expiry that count as soon (Let's Encrypt renews at 30).
@@ -166,6 +172,9 @@ pub enum Verdict {
     Invalid(Problem),
     /// The handshake did not complete: reset, closed, an alert, a timeout.
     HandshakeFailed(String),
+    /// The server's own stapled OCSP answer says its certificate is
+    /// revoked (at this Unix time).
+    Revoked(Option<i64>),
     /// STARTTLS: the server answered in plain text but offers or allows no
     /// TLS.
     StartTlsRefused(String),
@@ -195,6 +204,7 @@ impl Verdict {
             Verdict::WrongName => "wrong_name",
             Verdict::Invalid(_) => "invalid",
             Verdict::HandshakeFailed(_) => "handshake_failed",
+            Verdict::Revoked(_) => "revoked",
             Verdict::StartTlsRefused(_) => "starttls_refused",
             Verdict::StartTlsStripped(_) => "starttls_stripped",
             Verdict::StartTlsFailed(_) => "starttls_failed",
@@ -257,6 +267,8 @@ pub struct Report {
     pub system: Option<Trusted>,
     pub http: Option<HttpAnswer>,
     pub starttls: Option<StartTlsInfo>,
+    /// The OCSP answer the server stapled to the handshake, if any.
+    pub ocsp: Option<Ocsp>,
     pub verdict: Verdict,
 }
 
@@ -328,6 +340,10 @@ impl Report {
                 "STARTTLS is stripped on the way: {why}: a firewall inspecting SMTP (Cisco ASA or FTD's inspect esmtp) hides it, and mail goes unencrypted"
             ),
             Verdict::StartTlsFailed(why) => format!("STARTTLS failed: {why}"),
+            Verdict::Revoked(at) => format!(
+                "revoked: the OCSP answer the server staples says its certificate was revoked{}",
+                at.map(|t| format!(" on {}", date(t))).unwrap_or_default()
+            ),
         }
     }
 }
@@ -442,6 +458,7 @@ pub fn check_addr(
         system: None,
         http: None,
         starttls: None,
+        ocsp: None,
         verdict: Verdict::HandshakeFailed(String::new()),
     };
 
@@ -454,7 +471,12 @@ pub fn check_addr(
             Err(_) => "[127.0.0.1]".to_owned(),
         };
         let plain = Instant::now();
-        let exchange = starttls::upgrade(protocol, &mut sock, &client);
+        let peers = starttls::Peers {
+            client: &client,
+            server: &sni,
+            port: addr.port(),
+        };
+        let exchange = starttls::upgrade(protocol, &mut sock, &peers);
         report.timings.starttls = Some(plain.elapsed());
         report.starttls = Some(StartTlsInfo {
             protocol,
@@ -519,6 +541,8 @@ pub fn check_addr(
         report.public = Some(public);
         report.system = system;
     }
+    let stapled = std::mem::take(&mut *recorder.ocsp.lock().unwrap_or_else(|p| p.into_inner()));
+    report.ocsp = (!stapled.is_empty()).then(|| ocsp::parse(&stapled));
     report.verdict = verdict(&report);
 
     if let Some(path) = http {
@@ -552,8 +576,20 @@ pub(crate) fn crypto_provider() -> CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
-/// The verdict from the trust stores' answers and the dates.
+/// The verdict from the trust stores' answers, the dates and a stapled
+/// OCSP answer.
 fn verdict(r: &Report) -> Verdict {
+    let trusted = trust_verdict(r);
+    match (&trusted, r.ocsp.as_ref().map(|o| &o.status)) {
+        (
+            Verdict::Ok | Verdict::ExpiresSoon { .. } | Verdict::SystemOnly { .. },
+            Some(OcspStatus::Revoked(at)),
+        ) => Verdict::Revoked(*at),
+        _ => trusted,
+    }
+}
+
+fn trust_verdict(r: &Report) -> Verdict {
     let issuer = r.root_issuer().unwrap_or("?").to_owned();
     let interceptor = r.chain.iter().find_map(|c| interceptor(&c.issuer));
     match (&r.public, &r.system) {
@@ -707,6 +743,8 @@ struct Recorder {
     public: Option<Arc<WebPkiServerVerifier>>,
     system: Option<Arc<WebPkiServerVerifier>>,
     seen: Mutex<Option<(Trusted, Option<Trusted>)>>,
+    /// The stapled OCSP response, empty when none came.
+    ocsp: Mutex<Vec<u8>>,
 }
 
 impl Recorder {
@@ -721,6 +759,7 @@ impl Recorder {
             system: trust.system.as_ref().and_then(verifier),
             crypto: Arc::clone(&crypto),
             seen: Mutex::new(None),
+            ocsp: Mutex::new(Vec::new()),
         }
     }
 }
@@ -750,6 +789,7 @@ impl ServerCertVerifier for Recorder {
             .map_or(Trusted::No(Problem::UnknownIssuer), ask);
         let system = self.system.as_ref().map(ask);
         *self.seen.lock().unwrap_or_else(|p| p.into_inner()) = Some((public, system));
+        *self.ocsp.lock().unwrap_or_else(|p| p.into_inner()) = ocsp_response.to_vec();
         Ok(ServerCertVerified::assertion())
     }
 

@@ -1,13 +1,16 @@
 //! `hoplens tls`: what a TLS connection to a host meets: protocol, the
 //! certificate chain, whether the public web and this system trust it (and
 //! so whether something intercepts HTTPS), times, the first byte of a web
-//! answer. The checking is core/tls; see docs/tls.md.
+//! answer; on mail, LDAP, FTP, XMPP and database ports the STARTTLS
+//! exchange first. The checking is core/tls; see docs/tls.md.
 
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::Args;
-use hoplens_tls::{CertInfo, IpVersion, Options, Report, StartTls, Trusted, Verdict};
+use hoplens_tls::{
+    CertInfo, IpVersion, Ocsp, OcspStatus, Options, Report, StartTls, Trusted, Verdict,
+};
 use serde::Serialize;
 
 use crate::doctor::parse_target;
@@ -16,8 +19,9 @@ use crate::text::ms;
 
 #[derive(Args, Debug)]
 pub struct TlsArgs {
-    /// Host, host:port, [IPv6]:port or an https:// URL; port 443 unless
-    /// given.
+    /// Host, host:port, [IPv6]:port, or a URL: https://, smtp(s)://,
+    /// imap(s)://, pop3(s)://, ldap(s)://, ftp(s)://, postgres://, mysql://.
+    /// Port 443 unless given or the scheme's.
     #[arg(value_hint = clap::ValueHint::Url)]
     pub target: String,
     /// The name to send (SNI) and check the certificate against, if not the
@@ -32,9 +36,10 @@ pub struct TlsArgs {
     #[arg(long)]
     pub chain: bool,
     /// Upgrade a plain connection first: smtp, imap, pop3, ldap, ftp,
-    /// postgres; none for TLS from the first byte. By default chosen by the
-    /// port (25, 587, 2525 SMTP; 143 IMAP; 110 POP3; 389, 3268 LDAP; 21 FTP;
-    /// 5432 PostgreSQL).
+    /// postgres, xmpp, mysql; none for TLS from the first byte. By default
+    /// chosen by the port (25, 587, 2525 SMTP; 143 IMAP; 110 POP3; 389, 3268
+    /// LDAP; 21 FTP; 5432 PostgreSQL; 5222, 5269 XMPP; 3306 MySQL) or a URL's
+    /// scheme.
     #[arg(long, value_name = "PROTOCOL", value_parser = starttls_values())]
     pub starttls: Option<String>,
     /// IPv4 only.
@@ -51,8 +56,8 @@ pub struct TlsArgs {
 
 /// `--starttls`'s values, for --help and the shells' completion (the
 /// protocols' ids; a test keeps them in step).
-const STARTTLS_VALUES: [&str; 8] = [
-    "auto", "none", "smtp", "imap", "pop3", "ldap", "ftp", "postgres",
+const STARTTLS_VALUES: [&str; 10] = [
+    "auto", "none", "smtp", "imap", "pop3", "ldap", "ftp", "postgres", "xmpp", "mysql",
 ];
 
 fn starttls_values() -> clap::builder::PossibleValuesParser {
@@ -67,40 +72,131 @@ fn starttls_for(asked: Option<&str>, port: u16) -> Option<StartTls> {
     }
 }
 
-/// `https://host[:port][/path]` or `host[:port]`: host, port, the path for
-/// the HTTP request when one was in a URL.
-fn parse(s: &str) -> anyhow::Result<(String, u16, Option<String>)> {
-    let s = s.trim();
-    if s.starts_with("http://") {
-        anyhow::bail!("{s}: plain HTTP has no TLS; use https:// or a host name");
+/// What the command line names: where, and, from a URL, how.
+#[derive(Debug, PartialEq, Eq)]
+struct Target {
+    host: String,
+    port: u16,
+    /// `None`: by the port and `--starttls`.
+    mode: Option<Mode>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Mode {
+    /// `https://`: TLS, then a GET of this path.
+    Web(String),
+    /// `smtps://`, `imaps://`, `ldaps://`…: TLS from the first byte.
+    Direct,
+    /// `smtp://`, `imap://`, `ldap://`…: STARTTLS first.
+    StartTls(StartTls),
+}
+
+/// The URL schemes besides https: their port, and STARTTLS or TLS from the
+/// first byte.
+const SCHEMES: &[(&str, u16, Option<StartTls>)] = &[
+    ("smtp", 25, Some(StartTls::Smtp)),
+    ("smtps", 465, None),
+    ("imap", 143, Some(StartTls::Imap)),
+    ("imaps", 993, None),
+    ("pop3", 110, Some(StartTls::Pop3)),
+    ("pop3s", 995, None),
+    ("ldap", 389, Some(StartTls::Ldap)),
+    ("ldaps", 636, None),
+    ("ftp", 21, Some(StartTls::Ftp)),
+    ("ftps", 990, None),
+    ("postgres", 5432, Some(StartTls::Postgres)),
+    ("postgresql", 5432, Some(StartTls::Postgres)),
+    ("mysql", 3306, Some(StartTls::Mysql)),
+];
+
+/// Whether `authority` names a port: `host:port` or `[v6]:port`, not a bare
+/// IPv6 address.
+fn has_port(authority: &str) -> bool {
+    match authority.strip_prefix('[') {
+        Some(rest) => rest.contains("]:"),
+        None => authority.matches(':').count() == 1,
     }
-    let (rest, url) = match s.strip_prefix("https://") {
-        Some(r) => (r, true),
-        None => (s, false),
+}
+
+/// `host[:port]` or a URL.
+fn parse(s: &str) -> anyhow::Result<Target> {
+    let s = s.trim();
+    let Some((scheme, rest)) = s.split_once("://") else {
+        let t = parse_target(s)?;
+        return Ok(Target {
+            host: t.host,
+            port: t.port,
+            mode: None,
+        });
     };
+    let scheme = scheme.to_ascii_lowercase();
     let (authority, path) = match rest.find(['/', '?', '#']) {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, ""),
     };
-    let t = parse_target(authority)?;
-    let path = if path.is_empty() || path.starts_with('#') {
-        "/".to_owned()
-    } else if path.starts_with('?') {
-        format!("/{path}")
-    } else {
-        path.split('#').next().unwrap_or("/").to_owned()
+    // user:password@ in an ldap:// or postgres:// URL: dropped, never shown.
+    let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
+    let (default, mode) = match scheme.as_str() {
+        "http" => anyhow::bail!("{s}: plain HTTP has no TLS; use https:// or a host name"),
+        "https" => {
+            let path = if path.is_empty() || path.starts_with('#') {
+                "/".to_owned()
+            } else if path.starts_with('?') {
+                format!("/{path}")
+            } else {
+                path.split('#').next().unwrap_or("/").to_owned()
+            };
+            (443, Mode::Web(path))
+        }
+        _ => match SCHEMES.iter().find(|(name, ..)| *name == scheme) {
+            Some((_, port, Some(p))) => (*port, Mode::StartTls(*p)),
+            Some((_, port, None)) => (*port, Mode::Direct),
+            None => anyhow::bail!(
+                "{scheme}://: not a scheme hoplens checks (https, {})",
+                SCHEMES
+                    .iter()
+                    .map(|(n, ..)| *n)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        },
     };
-    Ok((t.host, t.port, url.then_some(path)))
+    let t = if has_port(authority) {
+        parse_target(authority)?
+    } else {
+        let bare = authority.trim_start_matches('[').trim_end_matches(']');
+        let with_port = if bare.contains(':') {
+            format!("[{bare}]:{default}")
+        } else {
+            format!("{bare}:{default}")
+        };
+        parse_target(&with_port)?
+    };
+    Ok(Target {
+        host: t.host,
+        port: t.port,
+        mode: Some(mode),
+    })
 }
 
 pub fn run(args: &TlsArgs, json: bool) -> anyhow::Result<ExitCode> {
-    let (host, port, url_path) = parse(&args.target)?;
-    let starttls = if url_path.is_some() {
-        None
-    } else {
-        starttls_for(args.starttls.as_deref(), port)
+    let Target { host, port, mode } = parse(&args.target)?;
+    let asked = args.starttls.as_deref().filter(|a| *a != "auto");
+    let starttls = match (&mode, asked) {
+        (Some(_), Some(a)) => anyhow::bail!(
+            "{}: the URL's scheme says how to connect already; drop --starttls {a}",
+            args.target
+        ),
+        (Some(Mode::StartTls(p)), None) => Some(*p),
+        (Some(_), None) => None,
+        (None, _) => starttls_for(asked, port),
     };
-    let web = starttls.is_none() && (url_path.is_some() || matches!(port, 443 | 8443));
+    let by_port = mode.is_none();
+    let url_path = match mode {
+        Some(Mode::Web(path)) => Some(path),
+        _ => None,
+    };
+    let web = url_path.is_some() || (by_port && starttls.is_none() && matches!(port, 443 | 8443));
     let opts = Options {
         timeout: seconds(args.timeout, 0.1, "the timeout")?,
         sni: args.sni.clone(),
@@ -210,6 +306,12 @@ fn print_text(r: &Report, chain: bool) {
             trust_text(r.system.as_ref())
         );
     }
+    if let Some(leaf) = r.chain.first() {
+        println!("  {:<12} {}", "Transparency", transparency_text(leaf));
+    }
+    if let Some(o) = &r.ocsp {
+        println!("  {:<12} {}", "OCSP", ocsp_text(o));
+    }
     if chain {
         println!("  Chain, as sent:");
         for (i, c) in r.chain.iter().enumerate() {
@@ -223,10 +325,51 @@ fn print_text(r: &Report, chain: bool) {
                 if c.self_signed { " · self-signed" } else { "" }
             );
             println!("       SHA-256 {}", c.sha256);
+            for t in &c.scts {
+                println!(
+                    "       CT log  {} · {}",
+                    t.log_id,
+                    hoplens_tls::date(t.timestamp)
+                );
+            }
         }
     }
     let label = if r.verdict.is_ok() { "ok" } else { "attention" };
     println!("Verdict ({label}): {}.", r.summary());
+}
+
+/// The leaf's embedded Certificate Transparency timestamps.
+fn transparency_text(leaf: &CertInfo) -> String {
+    match leaf.scts.len() {
+        0 => "no log timestamps in the certificate (a private CA, or the server sends them in the handshake)".into(),
+        1 => "1 log timestamp in the certificate (signature not checked)".into(),
+        n => format!("{n} log timestamps in the certificate (signatures not checked)"),
+    }
+}
+
+/// A stapled OCSP answer for a person.
+fn ocsp_text(o: &Ocsp) -> String {
+    let dates = match (o.this_update, o.next_update) {
+        (Some(t), Some(n)) => format!(
+            " · as of {}, next by {}",
+            hoplens_tls::date(t),
+            hoplens_tls::date(n)
+        ),
+        (Some(t), None) => format!(" · as of {}", hoplens_tls::date(t)),
+        _ => String::new(),
+    };
+    match &o.status {
+        OcspStatus::Good => format!("stapled: good{dates} (signature not checked)"),
+        OcspStatus::Revoked(at) => format!(
+            "stapled: REVOKED{}{dates}",
+            at.map(|t| format!(" on {}", hoplens_tls::date(t)))
+                .unwrap_or_default()
+        ),
+        OcspStatus::Unknown => {
+            format!("stapled: the CA's responder does not know this certificate{dates}")
+        }
+        OcspStatus::Unreadable => "stapled, but not a readable OCSP answer".into(),
+    }
 }
 
 /// The server's certificate's name, and others it covers: "example.com
@@ -267,7 +410,7 @@ struct JsonTimes {
 
 #[derive(Serialize)]
 struct JsonStartTls<'a> {
-    /// smtp, imap, pop3, ldap, ftp, postgres.
+    /// smtp, imap, pop3, ldap, ftp, postgres, xmpp, mysql.
     protocol: &'static str,
     /// The server's greeting, without its code.
     banner: Option<&'a str>,
@@ -292,6 +435,25 @@ struct JsonCert<'a> {
     key: &'a str,
     self_signed: bool,
     sha256: &'a str,
+    /// Embedded Certificate Transparency timestamps (signatures not
+    /// checked).
+    scts: Vec<JsonSct<'a>>,
+}
+
+#[derive(Serialize)]
+struct JsonSct<'a> {
+    log_id: &'a str,
+    logged: String,
+}
+
+#[derive(Serialize)]
+struct JsonOcsp {
+    /// good, revoked, unknown, unreadable.
+    status: &'static str,
+    revoked: Option<String>,
+    produced: Option<String>,
+    this_update: Option<String>,
+    next_update: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -327,6 +489,8 @@ struct Json<'a> {
     http: Option<JsonHttp<'a>>,
     /// `null` for TLS from the first byte.
     starttls: Option<JsonStartTls<'a>>,
+    /// `null` when the server staples none.
+    ocsp: Option<JsonOcsp>,
     chain: Vec<JsonCert<'a>>,
     trust: JsonTrust,
     verdict: JsonVerdict,
@@ -379,6 +543,19 @@ fn to_json(r: &Report) -> Json<'_> {
             protocol: s.protocol.id(),
             banner: s.banner.as_deref(),
         }),
+        ocsp: r.ocsp.as_ref().map(|o| {
+            let day = |t: Option<i64>| t.map(hoplens_tls::date);
+            JsonOcsp {
+                status: o.status.id(),
+                revoked: match o.status {
+                    OcspStatus::Revoked(at) => day(at),
+                    _ => None,
+                },
+                produced: day(o.produced),
+                this_update: day(o.this_update),
+                next_update: day(o.next_update),
+            }
+        }),
         chain: r
             .chain
             .iter()
@@ -391,6 +568,14 @@ fn to_json(r: &Report) -> Json<'_> {
                 key: &c.key,
                 self_signed: c.self_signed,
                 sha256: &c.sha256,
+                scts: c
+                    .scts
+                    .iter()
+                    .map(|t| JsonSct {
+                        log_id: &t.log_id,
+                        logged: hoplens_tls::date(t.timestamp),
+                    })
+                    .collect(),
             })
             .collect(),
         trust: JsonTrust {
@@ -410,29 +595,104 @@ fn to_json(r: &Report) -> Json<'_> {
 mod tests {
     use super::*;
 
+    fn target(host: &str, port: u16, mode: Option<Mode>) -> Target {
+        Target {
+            host: host.into(),
+            port,
+            mode,
+        }
+    }
+
     #[test]
     fn targets_and_urls() {
         assert_eq!(
             parse("example.com").unwrap(),
-            ("example.com".into(), 443, None)
+            target("example.com", 443, None)
         );
         assert_eq!(
             parse("mail.example.com:993").unwrap(),
-            ("mail.example.com".into(), 993, None)
+            target("mail.example.com", 993, None)
         );
         assert_eq!(
             parse("[2001:db8::1]:8443").unwrap(),
-            ("2001:db8::1".into(), 8443, None)
+            target("2001:db8::1", 8443, None)
         );
         assert_eq!(
             parse("https://example.com/a/b?c=1#frag").unwrap(),
-            ("example.com".into(), 443, Some("/a/b?c=1".into()))
+            target("example.com", 443, Some(Mode::Web("/a/b?c=1".into())))
         );
         assert_eq!(
             parse("https://example.com:8443").unwrap(),
-            ("example.com".into(), 8443, Some("/".into()))
+            target("example.com", 8443, Some(Mode::Web("/".into())))
         );
         assert!(parse("http://example.com").is_err());
+    }
+
+    #[test]
+    fn other_schemes() {
+        assert_eq!(
+            parse("smtp://mx.example.com").unwrap(),
+            target("mx.example.com", 25, Some(Mode::StartTls(StartTls::Smtp)))
+        );
+        assert_eq!(
+            parse("SMTP://mx.example.com:587").unwrap(),
+            target("mx.example.com", 587, Some(Mode::StartTls(StartTls::Smtp)))
+        );
+        assert_eq!(
+            parse("ldaps://dc1.corp.example.com").unwrap(),
+            target("dc1.corp.example.com", 636, Some(Mode::Direct))
+        );
+        assert_eq!(
+            parse("ldap://cn=admin:secret@dc1/dc=corp,dc=example").unwrap(),
+            target("dc1", 389, Some(Mode::StartTls(StartTls::Ldap))),
+            "the credentials are dropped"
+        );
+        assert_eq!(
+            parse("postgresql://app:pw@[2001:db8::5]/orders?sslmode=require").unwrap(),
+            target(
+                "2001:db8::5",
+                5432,
+                Some(Mode::StartTls(StartTls::Postgres))
+            )
+        );
+        assert_eq!(
+            parse("mysql://db.example.com:3307").unwrap(),
+            target(
+                "db.example.com",
+                3307,
+                Some(Mode::StartTls(StartTls::Mysql))
+            )
+        );
+        assert_eq!(
+            parse("imaps://[2001:db8::1]").unwrap(),
+            target("2001:db8::1", 993, Some(Mode::Direct))
+        );
+        let e = parse("gopher://example.com").unwrap_err().to_string();
+        assert!(
+            e.starts_with("gopher://: not a scheme hoplens checks (https, smtp, smtps"),
+            "{e}"
+        );
+        assert!(has_port("a:1") && has_port("[::1]:5") && !has_port("::1") && !has_port("[::1]"));
+    }
+
+    #[test]
+    fn stapled_and_transparency_lines() {
+        let at = |s: &str| Some(s.parse::<i64>().unwrap());
+        let o = Ocsp {
+            status: OcspStatus::Good,
+            produced: None,
+            this_update: at("1797465600"),
+            next_update: at("1798070400"),
+        };
+        assert_eq!(
+            ocsp_text(&o),
+            "stapled: good · as of 2026-12-17, next by 2026-12-24 (signature not checked)"
+        );
+        let revoked = Ocsp {
+            status: OcspStatus::Revoked(at("1796083200")),
+            ..o
+        };
+        assert!(ocsp_text(&revoked).starts_with("stapled: REVOKED on 2026-12-01"));
     }
 
     #[test]
@@ -462,6 +722,7 @@ mod tests {
             key: "EC 256-bit".into(),
             self_signed: false,
             sha256: String::new(),
+            scts: Vec::new(),
         };
         assert_eq!(
             names_line(&c, "example.com"),

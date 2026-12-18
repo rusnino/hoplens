@@ -55,7 +55,7 @@ All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 | `public_ip` | `hoplens myip` | `ip_version` |
 | `network_interfaces` | `hoplens netinfo` | — |
 | `port_scan` | `hoplens ports` | `host`, `ports` (`common`, `22,80,443`, `1-1024`; at most 4096) |
-| `tls_check` | `hoplens tls`: protocol, certificate chain, public and system trust (HTTPS interception), times; STARTTLS on mail, LDAP, FTP and PostgreSQL ports ([tls.md](tls.md)) | `host` (host[:port] or an `https://` URL), `sni`, `http`, `starttls` (auto, none, smtp, imap, pop3, ldap, ftp, postgres), `ip_version` |
+| `tls_check` | `hoplens tls`: protocol, certificate chain, public and system trust (HTTPS interception), times, Certificate Transparency, a stapled OCSP answer; STARTTLS on mail, LDAP, FTP, XMPP, PostgreSQL and MySQL ports ([tls.md](tls.md)) | `host` (host[:port] or a URL: `https://`, `smtp://`, `ldaps://`, `postgres://`…), `sni`, `http`, `starttls` (auto, none, smtp, imap, pop3, ldap, ftp, postgres, xmpp, mysql), `ip_version` |
 | `service_check` | `hoplens check`: a company's services from a profile file — names, ports, certificates, the clock against the domain controller ([profiles.md](profiles.md)) | `profile` (the file's path) |
 | `hosts_file` | `hoplens hosts` | `names` (at most 20) |
 

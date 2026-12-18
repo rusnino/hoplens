@@ -76,6 +76,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.61.1 ✅ | The doctor's clock from NTP: one SNTP request (RFC 4330, UDP 123, an ordinary socket, so the app can make it too) to time.cloudflare.com, then time.google.com — milliseconds instead of the HTTP `Date` header's whole seconds, and the time also where port 80 is closed; the `Date` header stays the fallback, the Web step names the source, `--json` gains `clock_source`, `clock_server` and `clock_skew_ms` — [docs/doctor.md](docs/doctor.md) |
 | v0.62 ✅ | STARTTLS in the TLS check: SMTP (25, 587, 2525), IMAP (143), POP3 (110), LDAP (389, 3268), FTP (21) and PostgreSQL (5432) upgrade the connection first, chosen by the port or `--starttls`; the server's greeting, the exchange's time, and whether the server refuses TLS or a firewall's SMTP inspection strips STARTTLS (Cisco ASA/FTD `XXXXXXXA`). The doctor checks a target on those ports the same way; MCP `tls_check` takes `starttls` — [docs/tls.md](docs/tls.md#starttls) |
 | v0.63 | Service profiles: `hoplens check <profile.json>` — the services IT lists (`hoplens-profile/1`: hosts or `https://` pages with their ports) checked in parallel: the name through the system resolver, every port, TLS and STARTTLS certificates (a company CA is fine), a page's HTTP status, and the clock against the domain controller (LDAP root DSE `currentTime`; Kerberos fails past 5 minutes). `--example`, `--json` (`hoplens-check/1`); MCP tool `service_check` — [docs/profiles.md](docs/profiles.md) |
+| v0.64 | TLS check, next: URL targets (`smtp://`, `smtps://`, `imap(s)://`, `pop3(s)://`, `ldap(s)://`, `ftp(s)://`, `postgres://`, `mysql://` — the scheme sets the port and STARTTLS, credentials in it are dropped), STARTTLS for XMPP (5222, 5269) and MySQL / MariaDB (3306), the certificate's embedded Certificate Transparency timestamps, and a stapled OCSP answer (good / revoked / unknown, its dates; revoked is a finding) — [docs/tls.md](docs/tls.md) |
 
 ## Backlog
 
@@ -202,12 +203,12 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] TLS check, next: STARTTLS for XMPP and MySQL, `smtp://`, `imap://`,
-      `ldap://` and `ldaps://` targets; revocation (OCSP stapling, CRLs) and
-      Certificate Transparency; which protocols and ciphers a server
-      accepts; post-quantum key exchange once rustls' ring provider has it;
-      the TLS check in the app (bridge, a screen) —
-      [docs/tls.md](docs/tls.md)
+- [ ] TLS check, next: revocation from the CA (asking its OCSP responder,
+      CRLs), checking SCT and OCSP signatures (the browsers' log list), SCTs
+      sent in the handshake; which protocols and ciphers a server accepts;
+      post-quantum key exchange once rustls' ring provider has it; the TLS
+      check in the app (bridge, a screen); service profiles with these URL
+      schemes — [docs/tls.md](docs/tls.md)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
       traces, LAN scan and bandwidth commands; an AUR package and an APT
       repository for the `.deb` —
