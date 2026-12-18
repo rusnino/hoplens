@@ -11,5 +11,9 @@ rust-version.workspace = true
 hoplens-lookup = { path = "../lookup" }
 hoplens-netinfo = { path = "../netinfo" }
 hoplens-probe = { path = "../probe" }
-hoplens-tls = { path = "../tls" }
+# Without the system trust store: the CLI turns it on through its own
+# dependency; on a phone an app cannot read it (an untrusted certificate is
+# then a warning, not a failure: the phone may trust its CA).
+hoplens-tls = { path = "../tls", default-features = false }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"

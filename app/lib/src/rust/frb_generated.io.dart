@@ -5,6 +5,7 @@
 
 import 'api/app.dart';
 import 'api/bandwidth.dart';
+import 'api/doctor.dart';
 import 'api/lookup.dart';
 import 'api/monitor.dart';
 import 'api/netinfo.dart';
@@ -86,6 +87,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<BwEvent> dco_decode_StreamSink_bw_event_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<DoctorEvent> dco_decode_StreamSink_doctor_event_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<LanEvent> dco_decode_StreamSink_lan_event_Sse(dynamic raw);
 
   @protected
@@ -122,6 +128,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BwSummary dco_decode_box_autoadd_bw_summary(dynamic raw);
+
+  @protected
+  DoctorReport dco_decode_box_autoadd_doctor_report(dynamic raw);
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
@@ -190,6 +199,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DnsResult dco_decode_dns_result(dynamic raw);
 
   @protected
+  DoctorChange dco_decode_doctor_change(dynamic raw);
+
+  @protected
+  DoctorEvent dco_decode_doctor_event(dynamic raw);
+
+  @protected
+  DoctorLayer dco_decode_doctor_layer(dynamic raw);
+
+  @protected
+  DoctorReport dco_decode_doctor_report(dynamic raw);
+
+  @protected
+  DoctorStep dco_decode_doctor_step(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -224,6 +248,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DnsRecord> dco_decode_list_dns_record(dynamic raw);
+
+  @protected
+  List<DoctorChange> dco_decode_list_doctor_change(dynamic raw);
+
+  @protected
+  List<DoctorLayer> dco_decode_list_doctor_layer(dynamic raw);
+
+  @protected
+  List<DoctorStep> dco_decode_list_doctor_step(dynamic raw);
 
   @protected
   List<IfAddress> dco_decode_list_if_address(dynamic raw);
@@ -326,6 +359,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BwSummary? dco_decode_opt_box_autoadd_bw_summary(dynamic raw);
+
+  @protected
+  DoctorReport? dco_decode_opt_box_autoadd_doctor_report(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
@@ -489,6 +525,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<DoctorEvent> sse_decode_StreamSink_doctor_event_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<LanEvent> sse_decode_StreamSink_lan_event_Sse(
     SseDeserializer deserializer,
   );
@@ -531,6 +572,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BwSummary sse_decode_box_autoadd_bw_summary(SseDeserializer deserializer);
+
+  @protected
+  DoctorReport sse_decode_box_autoadd_doctor_report(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
@@ -599,6 +645,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DnsResult sse_decode_dns_result(SseDeserializer deserializer);
 
   @protected
+  DoctorChange sse_decode_doctor_change(SseDeserializer deserializer);
+
+  @protected
+  DoctorEvent sse_decode_doctor_event(SseDeserializer deserializer);
+
+  @protected
+  DoctorLayer sse_decode_doctor_layer(SseDeserializer deserializer);
+
+  @protected
+  DoctorReport sse_decode_doctor_report(SseDeserializer deserializer);
+
+  @protected
+  DoctorStep sse_decode_doctor_step(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -633,6 +694,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DnsRecord> sse_decode_list_dns_record(SseDeserializer deserializer);
+
+  @protected
+  List<DoctorChange> sse_decode_list_doctor_change(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DoctorLayer> sse_decode_list_doctor_layer(SseDeserializer deserializer);
+
+  @protected
+  List<DoctorStep> sse_decode_list_doctor_step(SseDeserializer deserializer);
 
   @protected
   List<IfAddress> sse_decode_list_if_address(SseDeserializer deserializer);
@@ -747,6 +819,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BwSummary? sse_decode_opt_box_autoadd_bw_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DoctorReport? sse_decode_opt_box_autoadd_doctor_report(
     SseDeserializer deserializer,
   );
 
@@ -925,6 +1002,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_doctor_event_Sse(
+    RustStreamSink<DoctorEvent> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_lan_event_Sse(
     RustStreamSink<LanEvent> self,
     SseSerializer serializer,
@@ -978,6 +1061,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bw_summary(
     BwSummary self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_doctor_report(
+    DoctorReport self,
     SseSerializer serializer,
   );
 
@@ -1060,6 +1149,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_dns_result(DnsResult self, SseSerializer serializer);
 
   @protected
+  void sse_encode_doctor_change(DoctorChange self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doctor_event(DoctorEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doctor_layer(DoctorLayer self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doctor_report(DoctorReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doctor_step(DoctorStep self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -1095,6 +1199,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_dns_record(
     List<DnsRecord> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_doctor_change(
+    List<DoctorChange> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_doctor_layer(
+    List<DoctorLayer> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_doctor_step(
+    List<DoctorStep> self,
     SseSerializer serializer,
   );
 
@@ -1251,6 +1373,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bw_summary(
     BwSummary? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_doctor_report(
+    DoctorReport? self,
     SseSerializer serializer,
   );
 

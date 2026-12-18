@@ -18,6 +18,7 @@ const tourTools = [
   'Network info',
   'TLS check',
   'Subnet calculator',
+  'Network doctor',
 ];
 
 /// Tools on the Tools tab of Android only (iOS lets apps broadcast only with

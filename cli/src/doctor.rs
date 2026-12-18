@@ -50,68 +50,17 @@ pub struct DoctorArgs {
 }
 
 #[derive(Serialize)]
-struct StepJson<'a> {
-    layer: &'static str,
-    status: &'static str,
-    summary: &'a str,
-    details: &'a [String],
-    #[serde(skip_serializing_if = "Option::is_none")]
-    advice: Option<&'a str>,
-    elapsed_ms: f64,
-}
-
-#[derive(Serialize)]
-struct InterfaceJson {
-    name: String,
-    addresses: Vec<String>,
-}
-
-#[derive(Serialize)]
-struct FactsJson<'a> {
-    interfaces: Vec<InterfaceJson>,
-    vpn: &'a [String],
-    gateway: Option<IpAddr>,
-    dns_servers: &'a [IpAddr],
-    proxy: &'a [String],
-    public_v4: Option<IpAddr>,
-    public_v6: Option<IpAddr>,
-    asn: Option<&'a str>,
-    /// The clock's source minus this device's clock, whole seconds.
-    clock_skew_s: Option<i64>,
-    /// The same to the millisecond (as precise as `clock_source` allows:
-    /// NTP measures milliseconds, the HTTP `Date` header whole seconds).
-    clock_skew_ms: Option<i64>,
-    /// `ntp` or `http`.
-    clock_source: Option<&'static str>,
-    /// The NTP server, or the host whose `Date` header was read.
-    clock_server: Option<&'a str>,
-}
-
-#[derive(Serialize)]
-struct VerdictJson<'a> {
-    layer: Option<&'static str>,
-    status: &'static str,
-    text: &'a str,
-}
-
-#[derive(Serialize)]
 struct BaselineJson<'a> {
     file: &'a str,
     time: &'a str,
 }
 
+/// The core's `hoplens-doctor/1` report, with the comparison when there is
+/// one.
 #[derive(Serialize)]
 struct ReportJson<'a> {
-    format: &'static str,
-    time: String,
-    host_name: Option<String>,
-    os: String,
-    hoplens: &'static str,
-    duration_ms: f64,
-    target: Option<String>,
-    steps: Vec<StepJson<'a>>,
-    facts: FactsJson<'a>,
-    verdict: VerdictJson<'a>,
+    #[serde(flatten)]
+    report: doctor::json::ReportJson<'a>,
     /// With --compare: the saved run and what changed since.
     #[serde(skip_serializing_if = "Option::is_none")]
     baseline: Option<BaselineJson<'a>>,
@@ -138,6 +87,7 @@ pub fn run(args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
         target: target.clone(),
         timeout,
         mtu: !args.no_mtu,
+        ..Options::default()
     };
     let progress = !json && std::io::stderr().is_terminal();
     let started = Instant::now();
@@ -644,60 +594,20 @@ fn markdown(
 fn to_json<'a>(
     report: &'a Report,
     ctx: &'a Context,
-    target: Option<&str>,
+    target: Option<&'a str>,
     since: Option<&'a Comparison>,
 ) -> ReportJson<'a> {
-    let f = &report.facts;
-    ReportJson {
-        format: "hoplens-doctor/1",
-        time: ctx.time.clone(),
-        host_name: ctx.host_name.clone(),
-        os: ctx.os.clone(),
+    let header = doctor::json::Header {
+        time: &ctx.time,
+        host_name: ctx.host_name.as_deref(),
+        os: &ctx.os,
         hoplens: env!("CARGO_PKG_VERSION"),
-        duration_ms: crate::text::ms(ctx.took),
-        target: target.map(str::to_owned),
-        steps: report
-            .steps
-            .iter()
-            .map(|s| StepJson {
-                layer: s.layer.id(),
-                status: s.status.id(),
-                summary: &s.summary,
-                details: &s.details,
-                advice: s.advice.as_deref(),
-                elapsed_ms: crate::text::ms(s.elapsed),
-            })
-            .collect(),
-        facts: FactsJson {
-            interfaces: f
-                .interfaces
-                .iter()
-                .map(|i| InterfaceJson {
-                    name: i.name.clone(),
-                    addresses: i
-                        .addrs
-                        .iter()
-                        .map(|a| format!("{}/{}", a.ip, a.prefix_len))
-                        .collect(),
-                })
-                .collect(),
-            vpn: &f.vpn,
-            gateway: f.gateway,
-            dns_servers: &f.dns_servers,
-            proxy: &ctx.proxy,
-            public_v4: f.public_v4,
-            public_v6: f.public_v6,
-            asn: f.asn.as_deref(),
-            clock_skew_s: f.clock.as_ref().map(|c| c.skew_s.round() as i64),
-            clock_skew_ms: f.clock.as_ref().map(|c| (c.skew_s * 1000.0).round() as i64),
-            clock_source: f.clock.as_ref().map(|c| c.source.id()),
-            clock_server: f.clock.as_ref().map(|c| c.source.server()),
-        },
-        verdict: VerdictJson {
-            layer: report.verdict.layer.map(Layer::id),
-            status: report.verdict.status.id(),
-            text: &report.verdict.text,
-        },
+        took: ctx.took,
+        target,
+        proxy: &ctx.proxy,
+    };
+    ReportJson {
+        report: doctor::json::report_json(report, &header),
         baseline: since.map(|c| BaselineJson {
             file: &c.file,
             time: &c.time,

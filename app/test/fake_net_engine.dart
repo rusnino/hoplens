@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -815,6 +816,219 @@ class FakeNetEngine implements NetEngine {
       );
     }
     yield counts(0);
+  }
+
+  static const _doctorLayers = [
+    ('interfaces', 'Interfaces'),
+    ('gateway', 'Gateway'),
+    ('internet', 'Internet'),
+    ('dns', 'DNS'),
+    ('web', 'Web'),
+    ('ipv6', 'IPv6'),
+    ('mtu', 'Path MTU'),
+    ('target', 'Host'),
+  ];
+
+  @override
+  List<DoctorLayer> get doctorLayers => [
+    for (final (id, title) in _doctorLayers) DoctorLayer(id: id, title: title),
+  ];
+
+  /// What the doctor finds: 'ok', 'dns' (the network's DNS fails) or
+  /// 'portal' (a captive portal).
+  String doctorScenario = 'ok';
+
+  /// The router the doctor finds; another one reads as a change.
+  String doctorGateway = '192.168.1.1';
+
+  /// Every [doctor] call: target, time and system.
+  final doctored = <(String?, String, String)>[];
+
+  @override
+  Stream<DoctorEvent> doctor({
+    String? target,
+    required String time,
+    required String os,
+  }) async* {
+    doctored.add((target, time, os));
+    final t = target?.trim() ?? '';
+    final steps = <DoctorStep>[];
+    DoctorStep step(
+      String layer,
+      String status,
+      String summary, {
+      List<String> details = const [],
+      String? advice,
+    }) => DoctorStep(
+      layer: layer,
+      title: _doctorLayers.firstWhere((l) => l.$1 == layer).$2,
+      status: status,
+      summary: summary,
+      details: details,
+      advice: advice,
+      elapsedMs: 120,
+    );
+    final dnsFails = doctorScenario == 'dns';
+    final portal = doctorScenario == 'portal';
+    for (final (id, _) in _doctorLayers) {
+      if (id == 'target' && t.isEmpty) continue;
+      yield DoctorEvent(layer: id);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      steps.add(switch (id) {
+        'interfaces' => step(
+          id,
+          'ok',
+          'wlan0 192.168.1.23/24, 2a02:6b8:1:2::/64 (2 addresses)',
+        ),
+        'gateway' => step(id, 'ok', '$doctorGateway: 3/3 replies, 4.1 ms'),
+        'internet' => step(
+          id,
+          'ok',
+          'TCP 443 to 1.1.1.1 in 21 ms, 8.8.8.8 in 23 ms; ping 2/2',
+        ),
+        'dns' when dnsFails => step(
+          id,
+          'fail',
+          'the system\'s DNS server (192.168.1.1) does not resolve names '
+              '(timed out); public 1.1.1.1 answers in 9 ms',
+          advice:
+              'Restart the router, or set the DNS servers to 1.1.1.1 and '
+              '8.8.8.8 in its settings.',
+        ),
+        'dns' => step(
+          id,
+          'ok',
+          'the system resolver (192.168.1.1) answers in 12 ms; public '
+              '1.1.1.1 9 ms, 8.8.8.8 11 ms',
+        ),
+        'web' when dnsFails => step(id, 'skip', 'needs DNS'),
+        'web' when portal => step(
+          id,
+          'fail',
+          'a captive portal: HTTP 302 to https://login.example.net/',
+          advice: 'Sign in to the network in the browser.',
+        ),
+        'web' => step(
+          id,
+          'ok',
+          'no captive portal (HTTP 204 in 95 ms); clock in sync (+0.02 s, '
+              'NTP time.cloudflare.com)',
+          details: [
+            'HTTPS to www.google.com: TLS 1.3, a public certificate '
+                'from WR2',
+          ],
+        ),
+        'ipv6' => step(id, 'ok', 'TCP 443 to 2606:4700:4700::1111 in 24 ms'),
+        'mtu' => step(
+          id,
+          'info',
+          '1492 bytes, reported by 192.168.1.1 '
+              '(PPPoE or a tunnel on the way)',
+        ),
+        _ when t == 'closed.test' => step(
+          id,
+          'fail',
+          'closed.test: port 443 refuses the connection (nothing listens)',
+          advice: 'Start the service, or check the port.',
+        ),
+        _ => step(id, 'ok', '$t: connected to 93.184.215.14:443 in 92 ms'),
+      });
+    }
+    final failed = steps.where((s) => s.status == 'fail').firstOrNull;
+    final warned = steps.where((s) => s.status == 'warn').firstOrNull;
+    // Worded as the core words it (hoplens_doctor::verdict).
+    final reach = 'the internet${t.isEmpty ? '' : ' and $t'}';
+    final verdict = failed != null
+        ? '${failed.title}: ${failed.summary}. ${failed.advice ?? ''}'.trim()
+        : warned != null
+        ? 'This device reaches $reach, with warnings: '
+              '${warned.title} (${warned.summary}).'
+        : 'No problem found: this device reaches $reach.';
+    final json = jsonEncode({
+      'format': 'hoplens-doctor/1',
+      'time': time,
+      'host_name': null,
+      'os': os,
+      'hoplens': appVersion,
+      'target': t.isEmpty ? null : t,
+      'steps': [
+        for (final s in steps)
+          {'layer': s.layer, 'status': s.status, 'summary': s.summary},
+      ],
+      'facts': {
+        'interfaces': [
+          {
+            'name': 'wlan0',
+            'addresses': ['192.168.1.23/24', '2a02:6b8:1:2::23/64'],
+          },
+        ],
+        'vpn': <String>[],
+        'gateway': doctorGateway,
+        'dns_servers': ['192.168.1.1'],
+        'public_v4': '203.0.113.7',
+        'asn': 'AS21299 KAR-TEL-AS - Kar-Tel LLC',
+      },
+      'verdict': {
+        'layer': failed?.layer ?? warned?.layer,
+        'status': failed != null ? 'fail' : (warned != null ? 'warn' : 'ok'),
+        'text': verdict,
+      },
+    });
+    yield DoctorEvent(
+      report: DoctorReport(
+        steps: steps,
+        verdictLayer: failed?.layer ?? warned?.layer,
+        verdictStatus: failed != null
+            ? 'fail'
+            : (warned != null ? 'warn' : 'ok'),
+        verdictText: verdict,
+        interfaces: const ['wlan0 192.168.1.23/24, 2a02:6b8:1:2::/64'],
+        vpn: const [],
+        gateway: doctorGateway,
+        dnsServers: const ['192.168.1.1'],
+        publicV4: '203.0.113.7',
+        publicV6: '2a02:6b8:1:2::23',
+        asn: 'AS21299 KAR-TEL-AS - Kar-Tel LLC',
+        clock: '+0.02 s (NTP time.cloudflare.com)',
+        json: json,
+      ),
+    );
+  }
+
+  /// The core's comparison, in short: the router and each layer's status.
+  @override
+  List<DoctorChange> doctorChanges(String baseline, String now) {
+    final a = jsonDecode(baseline) as Map<String, Object?>;
+    final b = jsonDecode(now) as Map<String, Object?>;
+    if (a['format'] != 'hoplens-doctor/1') {
+      throw Exception('not a hoplens doctor report (hoplens-doctor/1)');
+    }
+    final out = <DoctorChange>[];
+    final ga = (a['facts'] as Map)['gateway'],
+        gb = (b['facts'] as Map)['gateway'];
+    if (ga != gb) {
+      out.add(DoctorChange(what: 'Gateway', before: '$ga', after: '$gb'));
+    }
+    Map<String, (String, String)> steps(Map<String, Object?> j) => {
+      for (final s in (j['steps'] as List).cast<Map>())
+        s['layer'] as String: (s['status'] as String, s['summary'] as String),
+    };
+    final sa = steps(a), sb = steps(b);
+    for (final MapEntry(key: layer, value: (st, sum)) in sb.entries) {
+      final was = sa[layer];
+      if (was != null && was.$1 != st) {
+        final title = _doctorLayers.firstWhere((l) => l.$1 == layer).$2;
+        String up(String s) => s == 'warn' || s == 'fail' ? s.toUpperCase() : s;
+        out.add(
+          DoctorChange(
+            what: title,
+            before: '${up(was.$1)}: ${was.$2}',
+            after: '${up(st)}: $sum',
+          ),
+        );
+      }
+    }
+    return out;
   }
 
   /// Every [wakeOnLan] call: MAC, `to` and port, in order.

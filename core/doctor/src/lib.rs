@@ -19,7 +19,9 @@ use hoplens_netinfo::{Interface, Scope};
 use hoplens_probe::{Outcome, PmtuOptions};
 use hoplens_tls::Verdict as TlsVerdict;
 
+pub mod baseline;
 pub mod http;
+pub mod json;
 mod ldap;
 pub mod mask;
 pub mod ntp;
@@ -201,6 +203,11 @@ pub struct Options {
     pub timeout: Duration,
     /// Path MTU search (a few seconds more).
     pub mtu: bool,
+    /// The system's DNS servers when the caller knows them better than
+    /// `/etc/resolv.conf` does: a phone app asks the platform (Android's
+    /// `LinkProperties`, iOS's resolver configuration). `None` reads the
+    /// file.
+    pub dns_servers: Option<Vec<IpAddr>>,
 }
 
 impl Default for Options {
@@ -209,6 +216,7 @@ impl Default for Options {
             target: None,
             timeout: Duration::from_secs(2),
             mtu: true,
+            dns_servers: None,
         }
     }
 }
@@ -236,7 +244,10 @@ const HTTPS_CHECK_HOST: &str = "www.google.com";
 /// Runs every layer in order; `progress` hears of each before it starts.
 pub fn run(opts: &Options, mut progress: impl FnMut(Layer)) -> Report {
     let mut facts = Facts {
-        dns_servers: resolv::system_nameservers(),
+        dns_servers: opts
+            .dns_servers
+            .clone()
+            .unwrap_or_else(resolv::system_nameservers),
         ..Facts::default()
     };
     // The public address and its AS only fill in the ticket: in the
@@ -910,6 +921,13 @@ fn https_finding(host: &str, r: io::Result<hoplens_tls::Report>) -> Finding {
             format!("HTTPS is intercepted: {host}'s certificate comes from {issuer}, a CA installed on this device, not a public CA"),
             Some(INTERCEPTED_ADVICE),
         ),
+        // Without this device's trust store (a phone app cannot read it),
+        // a CA the device trusts and one it does not look alike.
+        TlsVerdict::Untrusted { issuer } if r.system.is_none() => finding(
+            Status::Warn,
+            format!("HTTPS is intercepted: {host}'s certificate comes from {issuer}, not a public CA (whether this device trusts it cannot be read here)"),
+            Some("Browsers refuse it unless a profile or the network's administrator installed that CA on this device. On a company network a TLS-inspecting proxy does this; elsewhere it is an antivirus, a captive portal or software that should not be there."),
+        ),
         TlsVerdict::Untrusted { issuer } => finding(
             Status::Fail,
             format!("HTTPS certificates are replaced: {host}'s comes from {issuer}, which this device does not trust"),
@@ -978,6 +996,11 @@ fn tls_target_finding(host: &str, r: &hoplens_tls::Report) -> Finding {
             Status::Ok,
             format!("certificate from {issuer}, a CA this system trusts and the public web does not (a company CA, or interception); valid until {until}"),
             None,
+        ),
+        TlsVerdict::Untrusted { issuer } if r.system.is_none() => finding(
+            Status::Warn,
+            format!("certificate from {issuer}, which the public web does not trust; valid until {until}"),
+            Some("Fine if it is a company CA this device has installed (that cannot be read here); otherwise clients will refuse it."),
         ),
         TlsVerdict::ExpiresSoon { .. } => finding(
             Status::Warn,
@@ -1477,15 +1500,21 @@ mod tests {
             "{}",
             av.line
         );
-        let portal = https_finding(
-            "www.google.com",
-            Ok(tls_report(
-                TlsVerdict::Untrusted {
-                    issuer: "Portal".into(),
-                },
-                "Portal",
-            )),
+        // With this device's trust store read: a certificate it does not
+        // trust fails; without it (a phone), it may be a CA the phone has.
+        let mut untrusted = tls_report(
+            TlsVerdict::Untrusted {
+                issuer: "Portal".into(),
+            },
+            "Portal",
         );
+        let phone = https_finding("www.google.com", Ok(untrusted.clone()));
+        assert_eq!(phone.status, Status::Warn);
+        assert!(phone.line.contains("cannot be read here"), "{}", phone.line);
+        untrusted.system = Some(hoplens_tls::Trusted::No(
+            hoplens_tls::Problem::UnknownIssuer,
+        ));
+        let portal = https_finding("www.google.com", Ok(untrusted));
         assert_eq!(portal.status, Status::Fail);
         let cut = https_finding(
             "www.google.com",

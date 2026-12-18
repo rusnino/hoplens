@@ -5,6 +5,7 @@
 
 import 'api/app.dart';
 import 'api/bandwidth.dart';
+import 'api/doctor.dart';
 import 'api/lookup.dart';
 import 'api/monitor.dart';
 import 'api/netinfo.dart';
@@ -77,7 +78,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1590749504;
+  int get rustContentHash => 1575696636;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -138,6 +139,20 @@ abstract class RustLibApi extends BaseApi {
   });
 
   List<String> crateApiLookupDnsRecordTypes();
+
+  List<DoctorChange> crateApiDoctorDoctorChanges({
+    required String baseline,
+    required String now,
+  });
+
+  List<DoctorLayer> crateApiDoctorDoctorLayers();
+
+  Stream<DoctorEvent> crateApiDoctorDoctorRun({
+    String? target,
+    required List<String> dnsServers,
+    required String time,
+    required String os,
+  });
 
   Future<HopInfo> crateApiLookupHopInfo({required String ip});
 
@@ -642,6 +657,101 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "dns_record_types", argNames: []);
 
   @override
+  List<DoctorChange> crateApiDoctorDoctorChanges({
+    required String baseline,
+    required String now,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(baseline, serializer);
+          sse_encode_String(now, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_doctor_change,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiDoctorDoctorChangesConstMeta,
+        argValues: [baseline, now],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDoctorDoctorChangesConstMeta =>
+      const TaskConstMeta(
+        debugName: "doctor_changes",
+        argNames: ["baseline", "now"],
+      );
+
+  @override
+  List<DoctorLayer> crateApiDoctorDoctorLayers() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_doctor_layer,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDoctorDoctorLayersConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDoctorDoctorLayersConstMeta =>
+      const TaskConstMeta(debugName: "doctor_layers", argNames: []);
+
+  @override
+  Stream<DoctorEvent> crateApiDoctorDoctorRun({
+    String? target,
+    required List<String> dnsServers,
+    required String time,
+    required String os,
+  }) {
+    final events = RustStreamSink<DoctorEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_opt_String(target, serializer);
+            sse_encode_list_String(dnsServers, serializer);
+            sse_encode_String(time, serializer);
+            sse_encode_String(os, serializer);
+            sse_encode_StreamSink_doctor_event_Sse(events, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 15,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiDoctorDoctorRunConstMeta,
+          argValues: [target, dnsServers, time, os, events],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return events.stream;
+  }
+
+  TaskConstMeta get kCrateApiDoctorDoctorRunConstMeta => const TaskConstMeta(
+    debugName: "doctor_run",
+    argNames: ["target", "dnsServers", "time", "os", "events"],
+  );
+
+  @override
   Future<HopInfo> crateApiLookupHopInfo({required String ip}) {
     return handler.executeNormal(
       NormalTask(
@@ -651,7 +761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 16,
             port: port_,
           );
         },
@@ -678,7 +788,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 17,
             port: port_,
           );
         },
@@ -705,7 +815,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 18,
             port: port_,
           );
         },
@@ -736,7 +846,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 16,
+              funcId: 19,
               port: port_,
             );
           },
@@ -765,7 +875,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 20,
             port: port_,
           );
         },
@@ -790,7 +900,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(mac, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -816,7 +926,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 22,
             port: port_,
           );
         },
@@ -853,7 +963,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 20,
+              funcId: 23,
               port: port_,
             );
           },
@@ -893,7 +1003,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 24,
             port: port_,
           );
         },
@@ -923,7 +1033,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 25,
             port: port_,
           );
         },
@@ -948,7 +1058,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_16(width, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_16,
@@ -978,7 +1088,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1017,7 +1127,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 25,
+              funcId: 28,
               port: port_,
             );
           },
@@ -1046,7 +1156,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_opt_box_autoadd_f_64(rttsMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ping_summary,
@@ -1076,7 +1186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1120,7 +1230,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1170,7 +1280,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1204,7 +1314,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1236,7 +1346,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1266,7 +1376,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1376,6 +1486,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<DoctorEvent> dco_decode_StreamSink_doctor_event_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   RustStreamSink<LanEvent> dco_decode_StreamSink_lan_event_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
@@ -1467,6 +1585,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BwSummary dco_decode_box_autoadd_bw_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bw_summary(raw);
+  }
+
+  @protected
+  DoctorReport dco_decode_box_autoadd_doctor_report(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_doctor_report(raw);
   }
 
   @protected
@@ -1650,6 +1774,83 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DoctorChange dco_decode_doctor_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DoctorChange(
+      what: dco_decode_String(arr[0]),
+      before: dco_decode_String(arr[1]),
+      after: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  DoctorEvent dco_decode_doctor_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return DoctorEvent(
+      layer: dco_decode_opt_String(arr[0]),
+      report: dco_decode_opt_box_autoadd_doctor_report(arr[1]),
+    );
+  }
+
+  @protected
+  DoctorLayer dco_decode_doctor_layer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return DoctorLayer(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  DoctorReport dco_decode_doctor_report(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return DoctorReport(
+      steps: dco_decode_list_doctor_step(arr[0]),
+      verdictLayer: dco_decode_opt_String(arr[1]),
+      verdictStatus: dco_decode_String(arr[2]),
+      verdictText: dco_decode_String(arr[3]),
+      interfaces: dco_decode_list_String(arr[4]),
+      vpn: dco_decode_list_String(arr[5]),
+      gateway: dco_decode_opt_String(arr[6]),
+      dnsServers: dco_decode_list_String(arr[7]),
+      publicV4: dco_decode_opt_String(arr[8]),
+      publicV6: dco_decode_opt_String(arr[9]),
+      asn: dco_decode_opt_String(arr[10]),
+      clock: dco_decode_opt_String(arr[11]),
+      json: dco_decode_String(arr[12]),
+    );
+  }
+
+  @protected
+  DoctorStep dco_decode_doctor_step(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return DoctorStep(
+      layer: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      status: dco_decode_String(arr[2]),
+      summary: dco_decode_String(arr[3]),
+      details: dco_decode_list_String(arr[4]),
+      advice: dco_decode_opt_String(arr[5]),
+      elapsedMs: dco_decode_f_64(arr[6]),
+    );
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
@@ -1766,6 +1967,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<DnsRecord> dco_decode_list_dns_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_dns_record).toList();
+  }
+
+  @protected
+  List<DoctorChange> dco_decode_list_doctor_change(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_doctor_change).toList();
+  }
+
+  @protected
+  List<DoctorLayer> dco_decode_list_doctor_layer(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_doctor_layer).toList();
+  }
+
+  @protected
+  List<DoctorStep> dco_decode_list_doctor_step(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_doctor_step).toList();
   }
 
   @protected
@@ -2051,6 +2270,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BwSummary? dco_decode_opt_box_autoadd_bw_summary(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bw_summary(raw);
+  }
+
+  @protected
+  DoctorReport? dco_decode_opt_box_autoadd_doctor_report(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_doctor_report(raw);
   }
 
   @protected
@@ -2536,6 +2761,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<DoctorEvent> sse_decode_StreamSink_doctor_event_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<LanEvent> sse_decode_StreamSink_lan_event_Sse(
     SseDeserializer deserializer,
   ) {
@@ -2640,6 +2873,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BwSummary sse_decode_box_autoadd_bw_summary(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bw_summary(deserializer));
+  }
+
+  @protected
+  DoctorReport sse_decode_box_autoadd_doctor_report(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_doctor_report(deserializer));
   }
 
   @protected
@@ -2836,6 +3077,85 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DoctorChange sse_decode_doctor_change(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_what = sse_decode_String(deserializer);
+    var var_before = sse_decode_String(deserializer);
+    var var_after = sse_decode_String(deserializer);
+    return DoctorChange(what: var_what, before: var_before, after: var_after);
+  }
+
+  @protected
+  DoctorEvent sse_decode_doctor_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_layer = sse_decode_opt_String(deserializer);
+    var var_report = sse_decode_opt_box_autoadd_doctor_report(deserializer);
+    return DoctorEvent(layer: var_layer, report: var_report);
+  }
+
+  @protected
+  DoctorLayer sse_decode_doctor_layer(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    return DoctorLayer(id: var_id, title: var_title);
+  }
+
+  @protected
+  DoctorReport sse_decode_doctor_report(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_steps = sse_decode_list_doctor_step(deserializer);
+    var var_verdictLayer = sse_decode_opt_String(deserializer);
+    var var_verdictStatus = sse_decode_String(deserializer);
+    var var_verdictText = sse_decode_String(deserializer);
+    var var_interfaces = sse_decode_list_String(deserializer);
+    var var_vpn = sse_decode_list_String(deserializer);
+    var var_gateway = sse_decode_opt_String(deserializer);
+    var var_dnsServers = sse_decode_list_String(deserializer);
+    var var_publicV4 = sse_decode_opt_String(deserializer);
+    var var_publicV6 = sse_decode_opt_String(deserializer);
+    var var_asn = sse_decode_opt_String(deserializer);
+    var var_clock = sse_decode_opt_String(deserializer);
+    var var_json = sse_decode_String(deserializer);
+    return DoctorReport(
+      steps: var_steps,
+      verdictLayer: var_verdictLayer,
+      verdictStatus: var_verdictStatus,
+      verdictText: var_verdictText,
+      interfaces: var_interfaces,
+      vpn: var_vpn,
+      gateway: var_gateway,
+      dnsServers: var_dnsServers,
+      publicV4: var_publicV4,
+      publicV6: var_publicV6,
+      asn: var_asn,
+      clock: var_clock,
+      json: var_json,
+    );
+  }
+
+  @protected
+  DoctorStep sse_decode_doctor_step(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_layer = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_summary = sse_decode_String(deserializer);
+    var var_details = sse_decode_list_String(deserializer);
+    var var_advice = sse_decode_opt_String(deserializer);
+    var var_elapsedMs = sse_decode_f_64(deserializer);
+    return DoctorStep(
+      layer: var_layer,
+      title: var_title,
+      status: var_status,
+      summary: var_summary,
+      details: var_details,
+      advice: var_advice,
+      elapsedMs: var_elapsedMs,
+    );
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
@@ -2973,6 +3293,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <DnsRecord>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_dns_record(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DoctorChange> sse_decode_list_doctor_change(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DoctorChange>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_doctor_change(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DoctorLayer> sse_decode_list_doctor_layer(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DoctorLayer>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_doctor_layer(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DoctorStep> sse_decode_list_doctor_step(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DoctorStep>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_doctor_step(deserializer));
     }
     return ans_;
   }
@@ -3402,6 +3760,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_bw_summary(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  DoctorReport? sse_decode_opt_box_autoadd_doctor_report(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_doctor_report(deserializer));
     } else {
       return null;
     }
@@ -4027,6 +4398,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_doctor_event_Sse(
+    RustStreamSink<DoctorEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_doctor_event,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_lan_event_Sse(
     RustStreamSink<LanEvent> self,
     SseSerializer serializer,
@@ -4154,6 +4542,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bw_summary(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_doctor_report(
+    DoctorReport self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_doctor_report(self, serializer);
   }
 
   @protected
@@ -4324,6 +4721,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_doctor_change(DoctorChange self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.what, serializer);
+    sse_encode_String(self.before, serializer);
+    sse_encode_String(self.after, serializer);
+  }
+
+  @protected
+  void sse_encode_doctor_event(DoctorEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.layer, serializer);
+    sse_encode_opt_box_autoadd_doctor_report(self.report, serializer);
+  }
+
+  @protected
+  void sse_encode_doctor_layer(DoctorLayer self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+  }
+
+  @protected
+  void sse_encode_doctor_report(DoctorReport self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_doctor_step(self.steps, serializer);
+    sse_encode_opt_String(self.verdictLayer, serializer);
+    sse_encode_String(self.verdictStatus, serializer);
+    sse_encode_String(self.verdictText, serializer);
+    sse_encode_list_String(self.interfaces, serializer);
+    sse_encode_list_String(self.vpn, serializer);
+    sse_encode_opt_String(self.gateway, serializer);
+    sse_encode_list_String(self.dnsServers, serializer);
+    sse_encode_opt_String(self.publicV4, serializer);
+    sse_encode_opt_String(self.publicV6, serializer);
+    sse_encode_opt_String(self.asn, serializer);
+    sse_encode_opt_String(self.clock, serializer);
+    sse_encode_String(self.json, serializer);
+  }
+
+  @protected
+  void sse_encode_doctor_step(DoctorStep self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.layer, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_String(self.summary, serializer);
+    sse_encode_list_String(self.details, serializer);
+    sse_encode_opt_String(self.advice, serializer);
+    sse_encode_f_64(self.elapsedMs, serializer);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
@@ -4423,6 +4872,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_dns_record(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_doctor_change(
+    List<DoctorChange> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_doctor_change(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_doctor_layer(
+    List<DoctorLayer> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_doctor_layer(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_doctor_step(
+    List<DoctorStep> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_doctor_step(item, serializer);
     }
   }
 
@@ -4795,6 +5280,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_bw_summary(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_doctor_report(
+    DoctorReport? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_doctor_report(self, serializer);
     }
   }
 

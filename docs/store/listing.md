@@ -17,6 +17,11 @@ Ping, traceroute, LAN and port scan, MTU, iperf3, DNS and WHOIS. Open source.
 HopLens is a free, open-source network diagnostics toolkit for engineers,
 admins and anyone curious about how their traffic travels.
 
+NETWORK DOCTOR
+• Why it does not work: every layer checked, the cause named and what to
+  do about it
+• What changed since a run saved when it worked
+
 PING
 • One probe per second with live loss, min/avg/max, jitter, standard
   deviation and p95
@@ -27,7 +32,6 @@ TRACEROUTE
 • Single path (Paris traceroute) or all paths through load balancers
 • Parallel probes per hop, so silent routers cost one timeout, not three
 • Router names (reverse DNS) and the network (ASN) that owns each hop
-• Touch and hold a router for its network, country and what to do next
 
 PATH MONITOR
 • Every hop of a path watched continuously, as in mtr or PingPlotter
@@ -96,8 +100,6 @@ KEEPS RUNNING
 ON A TABLET
 • Navigation at the side and the list beside what you opened
 • A dashboard of what is measuring, with live charts
-• Keyboard and pointer: ⌘R / Ctrl+R starts, Esc stops, a secondary click
-  opens a router's actions
 
 SHARE
 • Any result or comparison as mtr-style text, an image or a JSON file —
@@ -120,7 +122,7 @@ Google Play only: under SMALL TOOLS, after the subnet calculator, add
 `• Wake-on-LAN for the computers on your network` (iOS lets apps send it
 only with Apple's multicast entitlement, so the App Store text leaves it
 out — [scanning.md](../scanning.md#wake-on-lan)). Play's text is then about
-3,980 characters.
+3,960 characters.
 
 ## Keywords — App Store (≤ 100, comma-separated)
 
