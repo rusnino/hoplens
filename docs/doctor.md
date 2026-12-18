@@ -64,6 +64,47 @@ facts carry the clock as `clock_skew_s` (the source's time minus this
 device's, whole seconds), `clock_skew_ms`, `clock_source` (`ntp` or `http`)
 and `clock_server`.
 
+## Compared with when it worked
+
+"It worked yesterday" is the most common ticket, and what changed is the
+answer. Save a run while the network works, and compare with it when it
+does not:
+
+```bash
+hoplens doctor --save ~/hoplens-ok.json      # on a good day
+hoplens doctor --compare ~/hoplens-ok.json   # when it breaks
+```
+
+`--save` writes the run's `hoplens-doctor/1` JSON (with its addresses, even
+with `--hide-addresses`: it stays on the device and the comparison needs
+them; a `--json` output saved by hand works the same). `--compare` reads one
+before the checks and adds a section before the verdict:
+
+```text
+Since 2026-12-10 14:03 +05 (/tmp/old.json):
+  VPN          utun4 10.8.0.2 → none
+  DNS servers  192.168.1.1 → 10.255.255.53, 203.0.113.53
+  Provider     AS21299 KAR-TEL-AS - Kar-Tel LLC → not found
+  Web          ok: no captive portal; HTTPS as expected → WARN: HTTPS is intercepted: www.google.com's certificate comes from sandbox-egress-gateway-production Egress Gateway CA, a CA installed on this device, not a public CA; no captive portal (HTTP 204 in 22 ms); clock in sync (HTTP Date)
+```
+
+That is a real run in a sandbox (no VPN, no AS lookup, an HTTPS-intercepting
+gateway), compared with a saved run edited to look like a home network with
+a VPN. The gateway is missing from it because the sandbox's run could not
+probe one (no ICMP for that user).
+
+What it compares: the device's name and the host checked, each interface's
+IPv4 addresses and IPv6 /64 networks (a new privacy address in the same /64
+is no change; an interface that appeared or went is), VPN tunnels, the
+gateway (unless one of the runs could not probe it), DNS servers and
+proxies as sets, the provider (AS), the public IPv4 and the public IPv6's
+/64, the clock when it moved by a minute or more, and every layer whose
+status changed, with its summary then and now. The same result in other
+words (times, counts) is no change. With `-r` it is a table in the report
+("Then", "Now"); with `--json`, `baseline` (file, time) and `changes` (what,
+before, after). `--save` and `--compare` go together too: compare with the
+last good run and save this one.
+
 ## Proxy and the hosts file (desktop)
 
 The command lists the proxies that programs on this machine use: the
@@ -79,5 +120,5 @@ With a target, a line for it in the hosts file is shown under the host check
 ## Not yet
 
 In the backlog ([ROADMAP.md](../ROADMAP.md)):
-which proxy a PAC file picks for an address, the comparison with a snapshot from
-when it worked, and the doctor in the app.
+which proxy a PAC file picks for an address, and the doctor in the app
+(with the comparison above).

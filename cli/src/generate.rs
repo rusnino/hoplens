@@ -199,6 +199,11 @@ fn main_sections() -> Roff {
     example(&mut r, "hoplens doctor -r", "Check every layer, from the interfaces to a host, and print a Markdown report for a ticket.");
     example(
         &mut r,
+        "hoplens doctor --compare ok.json",
+        "What changed since a run saved with --save ok.json while the network worked.",
+    );
+    example(
+        &mut r,
         "hoplens trace -c 20 one.one.one.one",
         "Traceroute report over 20 rounds, like mtr --report.",
     );

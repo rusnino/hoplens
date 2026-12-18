@@ -108,7 +108,7 @@ hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
 hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), CT, stapled OCSP, times; host:port or URL (https, smtp, ldaps…); STARTTLS on mail, LDAP, FTP, XMPP, database ports
-hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report
+hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report; --save / --compare a run from when it worked
 hoplens check <profile>  A company's services from a profile: names, ports, certificates, clock (docs/profiles.md)
 hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
 hoplens mcp              These diagnostics as MCP tools for AI agents, on stdin/stdout (docs/mcp.md)
@@ -176,7 +176,7 @@ Each has a `format` key:
 | `ping` | `hoplens-ping/1` — `probes` (seq, kind, from, rtt_ms, icmp_code) and `summary` |
 | `mtu` | `hoplens-mtu/1` |
 | `tls` | `hoplens-tls/1` — `timings_ms`, `version`, `cipher`, `starttls` (protocol, banner), `ocsp` (status, dates), `chain` (subject, issuer, names, dates, key, sha256, scts), `trust` (public, system), `verdict` (id, text) ([tls.md](tls.md)) |
-| `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict` ([doctor.md](doctor.md)) |
+| `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict`; with `--compare` also `baseline` (file, time) and `changes` (what, before, after) ([doctor.md](doctor.md)) |
 | `check` | `hoplens-check/1` — `services` (name, host, status, summary, details, advice, addresses, `ports` with status, open, connect_ms and `tls`), `clock` (skew_s, host, source: ldap / http), `verdict` ([profiles.md](profiles.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
 | `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
