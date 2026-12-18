@@ -1,8 +1,8 @@
 # Other network-diagnostics apps
 
 Looked at in December 2026, from store listings and project pages: a feature
-a listing does not mention may still be there. The question was whether
-HopLens has a direct counterpart. Ideas taken from them are in the backlog
+a listing does not mention may still be there. HopLens as of v0.67.1. The
+question was whether HopLens has a direct counterpart. Ideas taken from them are in the backlog
 of [ROADMAP.md](../ROADMAP.md) under **Ideas from other apps**.
 
 ## In short
@@ -10,8 +10,9 @@ of [ROADMAP.md](../ROADMAP.md) under **Ideas from other apps**.
 No app was found that brings together what HopLens does: open source, one
 app for iOS and Android, a per-hop monitor as in mtr, a trace of every
 path through load balancers (ECMP), path MTU discovery that locates a black
-hole, bandwidth tests with iperf3 and xfr, two runs compared, and a
-command-line tool with an AI-agent (MCP) server. Toolboxes of ping,
+hole, bandwidth tests with iperf3 and xfr, two runs compared, a TLS check
+that names what intercepts the connection, and a command-line tool with an
+AI-agent (MCP) server. Toolboxes of ping,
 traceroute, port scan, DNS and WHOIS are many, and new iOS-only ones keep
 coming.
 
@@ -55,7 +56,9 @@ coming.
 - **mtr** — the classic.
 
 `hoplens` differs: no root or administrator rights on any system, and the
-doctor, the TLS check and the MCP server ([cli.md](cli.md)).
+doctor (compared with a run from when it worked), the TLS check (URLs of
+mail, LDAP and database servers, STARTTLS, OCSP), which process holds a
+port (`hoplens sockets`) and the MCP server ([cli.md](cli.md)).
 
 ## Where HopLens differs
 
@@ -65,6 +68,9 @@ doctor, the TLS check and the MCP server ([cli.md](cli.md)).
   without privileges, path MTU with where the black hole is, two runs
   compared.
 - Bandwidth against public iperf3 servers or your own iperf3 or xfr server.
+- A TLS check that tells an antivirus or a company proxy from the server's
+  own certificate, with revocation and Certificate Transparency; a port
+  scan asks its open web and TLS ports what they are ([tls.md](tls.md)).
 - No account, no ads, no data collected, no subscription.
 - The same core in a terminal on three systems, and as tools for AI agents.
 
@@ -94,5 +100,6 @@ What other apps have and HopLens does not yet, each in the backlog:
   queries.
 - **Apple Watch**: a running monitor at a glance (PingKit). Flutter does
   not run on watchOS: a native target.
-- The TLS check in the app (HE.NET, NetLens, PingKit) is already planned
-  under **TLS check, next** ([tls.md](tls.md)).
+
+The TLS check that HE.NET, NetLens and PingKit have is in the app since
+v0.67 ([tls.md](tls.md#in-the-app)).
