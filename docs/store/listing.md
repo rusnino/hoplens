@@ -53,7 +53,6 @@ BANDWIDTH
 • Download and upload speed against about 145 free public iperf3 servers
   worldwide, your own iperf3 server or an xfr server
 • TCP or UDP, up to 8 parallel streams; RTT, loss and jitter
-• Your servers remembered; xfr servers on your network found for you
 
 PORT SCAN
 • Open TCP ports of a host with the service and its banner
@@ -99,6 +98,7 @@ KEEPS RUNNING
 
 ON A TABLET
 • Navigation at the side and the list beside what you opened
+• A workspace: up to four hosts pinged side by side, each with its graph
 • A dashboard of what is measuring, with live charts
 
 SHARE

@@ -84,6 +84,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.68 | Small tools: a **subnet calculator** (IPv4 and IPv6: network, mask, wildcard, broadcast, host range and count, kind of address, reverse-DNS zone, split into longer prefixes; starts with this device's network) and **Wake-on-LAN** on Android (the magic packet to every local broadcast or through a router, then ping until the computer answers; devices saved by name). Core: `hoplens_scan::wake` — [docs/lookup.md](docs/lookup.md#subnet-calculator), [docs/scanning.md](docs/scanning.md#wake-on-lan) |
 | v0.69 | The **network doctor** in the app: Tools › Network doctor and Overview › Why doesn't it work? — interfaces, router, internet, DNS, the web (captive portal, clock, HTTPS interception), IPv6, path MTU and an optional host, the first layer that breaks named with what to do; **Save as when it worked** and what changed since. Core: the report's JSON (`hoplens_doctor::json`) and the comparison (`hoplens_doctor::baseline`) move from the CLI into the core for both; DNS servers from the platform (`Options::dns_servers`); an untrusted certificate is a warning when the device's trust cannot be read — [docs/doctor.md](docs/doctor.md#in-the-app) |
 | v0.70 | iPad: between 600 and 840 pt (11" and mini upright) the **tab bar at the top**, as iPadOS 18 has it — over a section's first page, gone on the pages opened from it; **pointer effects** — rows light up under a trackpad or mouse, bar buttons get a highlight, the main button lifts, the sidebar's rows too — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md), [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1 |
+| v0.71 | **Workspace** (Tools › Workspace): up to four pinned hosts pinged every second side by side, each with its last round trip, loss, average, p95 and two minutes of bars — two a row on a tablet, one on a phone; kept between launches, favourites offered to pin; Pause, Share — [docs/running.md](docs/running.md#workspace-since-v071) |
 
 ## Backlog
 
@@ -154,10 +155,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
 **Screen sizes: small and large phones, foldables, tablets** —
 [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 
-- [ ] A workspace of pinned live tiles on a tablet (as in PingPlotter): up
-      to four targets side by side, each with its own live graph, the set
-      kept between launches —
-      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §4 (C)
 - [ ] iPad keyboard: the shortcuts (⌘R, Esc) listed when ⌘ is held —
       UIKeyCommand discoverability, which Flutter does not offer: native
       key commands on the Flutter view controller that call into Dart —

@@ -39,6 +39,8 @@ In its own settings on your phone, HopLens also stores:
   results and what it saw — your device's interface addresses, router, DNS
   servers, public addresses, provider and the clock — until you save
   another or tap **Forget**;
+- the hosts you pinned to the Workspace (at most four), until you unpin
+  them;
 - the computers you saved in Wake-on-LAN (Android): the name you gave each,
   its MAC address and, if you entered them, its address and where to send
   the packet;
@@ -70,6 +72,7 @@ and handles it under its own privacy policy:
 | TLS check | The host you enter receives a TCP connection and a TLS handshake on the port you choose; an HTTPS port also receives one HTTP request (`GET /`, with the app's name and version as User-Agent), and a mail, LDAP, FTP or PostgreSQL port the plain-text greeting that asks it to start TLS (STARTTLS). Nothing is logged in to and no mail is sent. |
 | Wake-on-LAN (Android) | Every device on your local network receives the magic packet (UDP, port 9 or 7, to the network's broadcast address): the MAC address of the computer to wake, repeated. If you enter **Send to**, that address receives it instead; if you enter the computer's address, it receives a ping every 2 seconds until it answers, for at most 2 minutes. |
 | Network doctor | The checks of Network info (above) and, in order: 1.1.1.1 and 8.8.8.8 (on IPv6, Cloudflare's and Google's IPv6 addresses) receive TCP connections to port 443 and two pings; your device's normal resolver and 1.1.1.1 / 8.8.8.8 receive a DNS query for `example.com`; Google (connectivitycheck.gstatic.com) receives one HTTP request, to tell a captive portal; Cloudflare (time.cloudflare.com) or Google (time.google.com) receive one time request (NTP); www.google.com receives a TLS handshake, to tell HTTPS interception; probes toward 1.1.1.1 find the path MTU. The host you enter, if any, receives a DNS lookup of its name and a TCP connection to its port, with a TLS handshake on a TLS port. |
+| Workspace | Each host you pin receives an ICMP Echo Request every second while the Workspace page is open (Pause stops them); a host name is first resolved by your device's normal resolver. |
 | Subnet calculator | Nobody: it is calculated on the phone. It reads your device's own address on the network to start with. |
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
 | Bandwidth test | The xfr or iperf3 server you enter or pick receives test traffic (TCP, UDP or QUIC) from your address. An iperf3 server also receives the app's name and version and the test's own figures (bytes, loss), as the iperf3 protocol exchanges results. With an xfr pre-shared key, the key is used to authenticate. |

@@ -26,6 +26,7 @@ import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/doctor/doctor_baseline.dart';
+import 'package:hoplens/workspace/workspace_targets.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/home/measuring.dart' show MeasuringBoard;
 import 'package:hoplens/home/saved_targets.dart';
@@ -116,6 +117,14 @@ Future<void> _in(WidgetTester tester, Window w) async {
   await tester.pumpAndSettle();
 }
 
+/// The same while something keeps measuring (nothing settles).
+Future<void> _inNoSettle(WidgetTester tester, Window w) async {
+  setWindow(tester, w.size, insets: w.insets, ratio: 2);
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
 /// The tours: each tool with its results, and the screens around them.
 void _tours(Window w) {
   for (final tool in tourTools) {
@@ -183,6 +192,7 @@ void main() {
     SavedServers.instance.reset();
     WakeDevices.instance.reset();
     DoctorBaseline.instance.reset();
+    WorkspaceTargets.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
@@ -349,6 +359,42 @@ void main() {
       await _in(tester, _phones[3]);
       expect(tabBar, findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Workspace: two hosts side by side on a tablet, one a row '
+        'on a phone', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'workspaceTargets': ['1.1.1.1', '8.8.8.8'],
+      });
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[2]);
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Workspace'),
+        100,
+        scrollable: find
+            .ancestor(
+              of: find.text('Traceroute'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Workspace'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      final a = tester.getTopLeft(find.text('1.1.1.1').last);
+      final b = tester.getTopLeft(find.text('8.8.8.8').last);
+      expect(a.dy, b.dy);
+      expect(b.dx, greaterThan(a.dx + 200));
+      await _inNoSettle(tester, _phones[3]);
+      final c = tester.getTopLeft(find.text('1.1.1.1').last);
+      final d = tester.getTopLeft(find.text('8.8.8.8').last);
+      expect(d.dy, greaterThan(c.dy + 50));
+      expect(d.dx, c.dx);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    }, variant: both);
 
     testWidgets('iPad pointer: rows and buttons light up under it', (
       tester,
