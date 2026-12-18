@@ -381,6 +381,8 @@ class LiveSparkline extends StatelessWidget {
     required this.color,
     required this.lost,
     required this.label,
+    this.height = 36,
+    this.slots = 60,
   });
 
   final List<double?> values;
@@ -388,6 +390,10 @@ class LiveSparkline extends StatelessWidget {
   final Color color;
   final Color lost;
   final String label;
+  final double height;
+
+  /// Values the width holds; a short run fills from the left.
+  final int slots;
 
   @override
   Widget build(BuildContext context) => ChartSemantics(
@@ -398,10 +404,15 @@ class LiveSparkline extends StatelessWidget {
       noun: unit == 'ms' ? 'round trip' : 'second',
     ),
     child: SizedBox(
-      height: 36,
+      height: height,
       width: double.infinity,
       child: CustomPaint(
-        painter: _SparkPainter(values: values, color: color, lost: lost),
+        painter: _SparkPainter(
+          values: values,
+          color: color,
+          lost: lost,
+          slots: slots,
+        ),
       ),
     ),
   );
@@ -412,6 +423,7 @@ class _SparkPainter extends CustomPainter {
     required this.values,
     required this.color,
     required this.lost,
+    required this.slots,
   });
 
   final List<double?> values;
@@ -419,17 +431,17 @@ class _SparkPainter extends CustomPainter {
   final Color lost;
 
   /// Slots on the width: a short run fills from the left.
-  static const _slots = 60;
+  final int slots;
 
   @override
   void paint(Canvas canvas, Size size) {
     final got = values.whereType<double>();
     final top = got.isEmpty ? 1.0 : math.max(1.0, got.reduce(math.max));
-    final slot = size.width / _slots;
+    final slot = size.width / slots;
     final bar = math.max(1.0, slot * 0.7);
     final paint = Paint()..color = color;
     final miss = Paint()..color = lost;
-    for (var i = 0; i < values.length && i < _slots; i++) {
+    for (var i = 0; i < values.length && i < slots; i++) {
       final v = values[i];
       final x = i * slot;
       if (v == null) {
@@ -450,6 +462,7 @@ class _SparkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SparkPainter old) =>
       old.values.length != values.length ||
+      old.slots != slots ||
       old.color != color ||
       !_same(old.values, values);
 
