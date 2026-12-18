@@ -45,7 +45,7 @@ All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 
 | Tool | Runs | Arguments |
 |---|---|---|
-| `doctor` | `hoplens doctor`: why doesn't it work, layer by layer ([doctor.md](doctor.md)) | `target` (host[:port]), `mtu` |
+| `doctor` | `hoplens doctor`: why doesn't it work, layer by layer; with `baseline`, what changed since a run saved when it worked ([doctor.md](doctor.md#compared-with-when-it-worked)) | `target` (host[:port]), `mtu`, `baseline` (a saved run's path) |
 | `ping` | `hoplens ping -c N` | `host`, `count` (1–30, default 4), `ip_version` |
 | `traceroute` | `hoplens trace`: every hop for several rounds on one path | `host`, `rounds` (1–30, default 5), `max_hops`, `lookup`, `ip_version` |
 | `path_mtu` | `hoplens mtu` | `host`, `ip_version` |

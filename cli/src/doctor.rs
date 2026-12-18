@@ -1,9 +1,12 @@
 //! `hoplens doctor`: "why doesn't it work" — the network checked layer by
 //! layer (`hoplens_doctor`), plus what only a desktop knows (proxy settings,
-//! the hosts file, the OS), as text, a Markdown report for a ticket or JSON.
+//! the hosts file, the OS), as text, a Markdown report for a ticket or JSON;
+//! `--save` and `--compare` keep a run from when it worked and say what
+//! changed since (`baseline.rs`).
 
 use std::io::IsTerminal;
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
@@ -12,6 +15,7 @@ use hoplens_doctor::{self as doctor, mask, Layer, Options, Report, Status, Step,
 use hoplens_lookup::hosts as hostsfile;
 use serde::Serialize;
 
+use crate::baseline::{self, Baseline, Change, Comparison};
 use crate::target::seconds;
 
 #[derive(Args, Debug)]
@@ -31,6 +35,15 @@ pub struct DoctorArgs {
     /// Skip the path MTU search.
     #[arg(long = "no-mtu")]
     pub no_mtu: bool,
+    /// Also save this run (JSON) as a baseline to compare with later — when
+    /// the network works.
+    #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub save: Option<PathBuf>,
+    /// Say what changed since a saved run: addresses, VPN, gateway, DNS
+    /// servers, proxy, provider, clock, and every layer whose result
+    /// changed.
+    #[arg(long, value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
+    pub compare: Option<PathBuf>,
     /// Seconds to wait for each probe, connection or answer.
     #[arg(short = 'W', long, default_value_t = 2.0)]
     pub timeout: f64,
@@ -82,6 +95,12 @@ struct VerdictJson<'a> {
 }
 
 #[derive(Serialize)]
+struct BaselineJson<'a> {
+    file: &'a str,
+    time: &'a str,
+}
+
+#[derive(Serialize)]
 struct ReportJson<'a> {
     format: &'static str,
     time: String,
@@ -93,6 +112,11 @@ struct ReportJson<'a> {
     steps: Vec<StepJson<'a>>,
     facts: FactsJson<'a>,
     verdict: VerdictJson<'a>,
+    /// With --compare: the saved run and what changed since.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline: Option<BaselineJson<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    changes: Option<&'a [Change]>,
 }
 
 /// The machine, for the report's header.
@@ -108,6 +132,8 @@ struct Context {
 pub fn run(args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
     let timeout = seconds(args.timeout, 0.2, "the timeout")?;
     let target = args.target.as_deref().map(parse_target).transpose()?;
+    // A bad baseline fails before the checks, not after them.
+    let before: Option<Baseline> = args.compare.as_deref().map(baseline::load).transpose()?;
     let opts = Options {
         target: target.clone(),
         timeout,
@@ -133,12 +159,35 @@ pub fn run(args: &DoctorArgs, json: bool) -> anyhow::Result<ExitCode> {
         os: os_name(),
         proxy: proxy_settings(),
     };
+    let now = serde_json::to_value(to_json(&report, &ctx, args.target.as_deref(), None))?;
+    if let Some(path) = &args.save {
+        // Unmasked: it stays on this device, and --compare needs the
+        // addresses.
+        std::fs::write(path, serde_json::to_string_pretty(&now)? + "\n")
+            .map_err(|e| anyhow::anyhow!("cannot save {}: {e}", path.display()))?;
+    }
+    let comparison = match (&before, &args.compare) {
+        (Some(old), Some(path)) => Some(Comparison {
+            file: path.display().to_string(),
+            time: old.time.clone(),
+            changes: baseline::changes(
+                old,
+                &Baseline::from_json(&now).map_err(anyhow::Error::msg)?,
+            ),
+        }),
+        _ => None,
+    };
     let out = if json {
-        serde_json::to_string_pretty(&to_json(&report, &ctx, args.target.as_deref()))?
+        serde_json::to_string_pretty(&to_json(
+            &report,
+            &ctx,
+            args.target.as_deref(),
+            comparison.as_ref(),
+        ))?
     } else if args.report {
-        markdown(&report, &ctx, args.target.as_deref())
+        markdown(&report, &ctx, args.target.as_deref(), comparison.as_ref())
     } else {
-        text(&report, &ctx)
+        text(&report, &ctx, comparison.as_ref())
     };
     let out = if args.hide_addresses {
         mask::mask_text(&out, &own_addresses(&report))
@@ -450,7 +499,7 @@ fn interfaces_text(report: &Report) -> Vec<String> {
         .collect()
 }
 
-fn text(report: &Report, ctx: &Context) -> String {
+fn text(report: &Report, ctx: &Context, since: Option<&Comparison>) -> String {
     let mut out = format!(
         "hoplens doctor · {} · {} · hoplens {} · {:.1} s\n",
         ctx.time,
@@ -484,11 +533,19 @@ fn text(report: &Report, ctx: &Context) -> String {
     if !ctx.proxy.is_empty() {
         out += &format!("  Proxy: {}\n", ctx.proxy.join("; "));
     }
+    if let Some(c) = since {
+        out += &baseline::text(c);
+    }
     out += &format!("Verdict: {}\n", report.verdict.text);
     out
 }
 
-fn markdown(report: &Report, ctx: &Context, target: Option<&str>) -> String {
+fn markdown(
+    report: &Report,
+    ctx: &Context,
+    target: Option<&str>,
+    since: Option<&Comparison>,
+) -> String {
     let f = &report.facts;
     let cell = |s: &str| s.replace('|', "\\|").replace('\n', " ");
     let ips = |v: &[IpAddr]| {
@@ -578,10 +635,18 @@ fn markdown(report: &Report, ctx: &Context, target: Option<&str>) -> String {
             );
         }
     }
+    if let Some(c) = since {
+        out += &baseline::markdown(c);
+    }
     out
 }
 
-fn to_json<'a>(report: &'a Report, ctx: &'a Context, target: Option<&str>) -> ReportJson<'a> {
+fn to_json<'a>(
+    report: &'a Report,
+    ctx: &'a Context,
+    target: Option<&str>,
+    since: Option<&'a Comparison>,
+) -> ReportJson<'a> {
     let f = &report.facts;
     ReportJson {
         format: "hoplens-doctor/1",
@@ -633,6 +698,11 @@ fn to_json<'a>(report: &'a Report, ctx: &'a Context, target: Option<&str>) -> Re
             status: report.verdict.status.id(),
             text: &report.verdict.text,
         },
+        baseline: since.map(|c| BaselineJson {
+            file: &c.file,
+            time: &c.time,
+        }),
+        changes: since.map(|c| c.changes.as_slice()),
     }
 }
 
@@ -709,8 +779,9 @@ mod tests {
             os: "test".into(),
             proxy: Vec::new(),
         };
-        let facts =
-            |r: &Report| serde_json::to_value(to_json(r, &ctx, None)).unwrap()["facts"].clone();
+        let facts = |r: &Report| {
+            serde_json::to_value(to_json(r, &ctx, None, None)).unwrap()["facts"].clone()
+        };
 
         let ntp = report(Some(doctor::Clock {
             skew_s: -0.6234,

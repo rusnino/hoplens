@@ -493,7 +493,8 @@ pub fn tools() -> Vec<Tool> {
                 "type": "object",
                 "properties": {
                     "target": host_schema("A host to check at the end, with an optional port: example.com, mail.example.com:993, [2001:db8::1]:22"),
-                    "mtu": { "type": "boolean", "description": "Search the path MTU (default true; a few seconds more)" }
+                    "mtu": { "type": "boolean", "description": "Search the path MTU (default true; a few seconds more)" },
+                    "baseline": { "type": "string", "description": "Path of a run saved when the network worked (hoplens doctor --save FILE): the answer then says what changed since — addresses, VPN, gateway, DNS servers, proxy, provider, clock, and every layer whose result changed" }
                 },
                 "additionalProperties": false
             }),
@@ -501,6 +502,17 @@ pub fn tools() -> Vec<Tool> {
                 let mut args = vec!["doctor".to_owned()];
                 if bool_arg(a, "mtu")? == Some(false) {
                     args.push("--no-mtu".into());
+                }
+                if let Some(path) = a.get("baseline") {
+                    let path = path.as_str().map(str::trim).unwrap_or("");
+                    if path.is_empty()
+                        || path.starts_with('-')
+                        || path.len() > 4096
+                        || path.chars().any(char::is_control)
+                    {
+                        return Err("baseline: the path of a saved doctor run".into());
+                    }
+                    args.extend(["--compare".into(), path.to_owned()]);
                 }
                 if let Some(t) = text_arg(a, "target", 260)? {
                     args.extend(["--".into(), t]);
@@ -1023,6 +1035,19 @@ mod tests {
         assert_eq!(argv(call("doctor", json!({}))), ["doctor"]);
         assert_eq!(
             argv(call(
+                "doctor",
+                json!({ "baseline": "/home/me/ok.json", "target": "example.com" })
+            )),
+            [
+                "doctor",
+                "--compare",
+                "/home/me/ok.json",
+                "--",
+                "example.com"
+            ]
+        );
+        assert_eq!(
+            argv(call(
                 "hosts_file",
                 json!({ "names": ["a.example", "b.example"] })
             )),
@@ -1089,6 +1114,9 @@ mod tests {
             ("tls_check", json!({})),
             ("tls_check", json!({ "host": "h", "starttls": "smtps" })),
             ("service_check", json!({ "profile": "-" })),
+            ("doctor", json!({ "baseline": "" })),
+            ("doctor", json!({ "baseline": 7 })),
+            ("doctor", json!({ "baseline": "--hide-addresses" })),
             ("service_check", json!({})),
         ] {
             let r = reply_of(call(name, args.clone()));
