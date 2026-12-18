@@ -224,6 +224,11 @@ fn main_sections() -> Roff {
     );
     example(
         &mut r,
+        "hoplens tls ldap://dc1.corp.example.com",
+        "A URL's scheme sets the port and STARTTLS: smtp, imap, ldap, postgres, mysql…",
+    );
+    example(
+        &mut r,
         "hoplens check office.json",
         "A company's services from a profile: names, ports, certificates, the clock.",
     );

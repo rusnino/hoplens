@@ -3,9 +3,10 @@
 What a client meets when it opens a TLS connection to a host: the protocol
 and cipher it gets, the certificate chain the server sends, whether that
 chain is valid for the public web and for this device, the time of each
-step and, for a web server, the first byte of the answer. Mail, LDAP, FTP
-and PostgreSQL ports that upgrade a plain connection get their STARTTLS
-exchange first ([below](#starttls)). The check lives in
+step and, for a web server, the first byte of the answer. Mail, LDAP, FTP,
+XMPP, PostgreSQL and MySQL ports that upgrade a plain connection get their
+STARTTLS exchange first ([below](#starttls)); a URL's scheme can say which
+([targets](#targets)). The check lives in
 `core/tls` (`hoplens-tls`): plain TCP and rustls (with ring, like the rest of
 the tree), so it works inside a phone's sandbox too. `hoplens tls` and the
 doctor use it ([cli.md](cli.md), [doctor.md](doctor.md)); so does the MCP
@@ -49,6 +50,7 @@ instead of stopping the check.
 | unknown issuer | unknown issuer, or not readable | **untrusted**: self-signed, a private CA not installed here, a captive portal |
 | expired / not valid yet / another name / other | — | **expired**, **not valid yet** (or the clock), **wrong name**, **invalid** |
 | the handshake breaks off | | **handshake failed**: reset or closed (a filter or DPI), an alert, no TLS on that port (a plain-text answer is named as such) |
+| valid (or system only), and the server staples an OCSP answer saying *revoked* | | **revoked** ([below](#transparency-and-ocsp)) |
 
 Interceptors are known by the issuer's name even where the system's store
 cannot be read: antivirus HTTPS scanning (Kaspersky, ESET, Avast, AVG,
@@ -73,12 +75,33 @@ Burp). The list is `INTERCEPTORS` in `core/tls/src/lib.rs`.
   `Location`.
 - **Certificate**: the server's names (subject alternative names), validity,
   days left, key, the issuer chain as sent; `--chain` every certificate with
-  its SHA-256.
+  its SHA-256 and its Certificate Transparency timestamps.
+- **Transparency** and **OCSP**: what the certificate and the handshake carry
+  about the certificate's publication and revocation
+  ([below](#transparency-and-ocsp)).
 
 Exit status: 0 when the verdict is ok, 1 for anything to look at (expiring,
-system only, intercepted, invalid, handshake failed, STARTTLS refused,
-stripped or failed), 2 when TCP does not connect. `--json` prints
+system only, intercepted, invalid, revoked, handshake failed, STARTTLS
+refused, stripped or failed), 2 when TCP does not connect. `--json` prints
 `hoplens-tls/1`.
+
+## Targets
+
+`hoplens tls` takes a host (`example.com`, port 443), `host:port`,
+`[IPv6]:port`, or a URL whose scheme gives the port and how to connect:
+
+| Scheme | Port | |
+|---|---|---|
+| `https://` | 443 | TLS, then `GET` of the URL's path |
+| `smtps://`, `imaps://`, `pop3s://`, `ldaps://`, `ftps://` | 465, 993, 995, 636, 990 | TLS from the first byte |
+| `smtp://`, `imap://`, `pop3://`, `ldap://`, `ftp://` | 25, 143, 110, 389, 21 | STARTTLS |
+| `postgres://`, `postgresql://`, `mysql://` | 5432, 3306 | STARTTLS |
+
+A port in the URL replaces the scheme's (`smtp://mx.example.com:587`).
+Credentials in it (`ldap://cn=admin:secret@dc1`, `postgres://app:pw@db/x`)
+are dropped and never printed; the path and query of anything but `https://`
+are ignored. With a URL, `--starttls` is refused: the scheme says it already.
+`http://` is refused too — plain HTTP has no TLS.
 
 ## STARTTLS
 
@@ -95,10 +118,15 @@ asks only for the upgrade: it does not log in or send mail.
 | LDAP | 389, 3268 | the StartTLS extended operation (1.3.6.1.4.1.1466.20037) → success |
 | FTP | 21 | the greeting, `AUTH TLS` → 234 |
 | PostgreSQL | 5432 | `SSLRequest` → `S` |
+| XMPP | 5222 (clients), 5269 (servers) | the stream to the server's name, its features, `<starttls/>` → `<proceed/>` |
+| MySQL, MariaDB | 3306 | the server's handshake (its version is the greeting; no SSL capability means TLS is off), then the `SSLRequest` packet |
 
-`--starttls smtp|imap|pop3|ldap|ftp|postgres` asks for one on another port
-(SMTP on 2526, IMAP on 1143); `--starttls none` checks TLS from the first
-byte on a port of the table. A URL (`https://`) never uses STARTTLS.
+`--starttls smtp|imap|pop3|ldap|ftp|postgres|xmpp|mysql` asks for one on
+another port (SMTP on 2526, IMAP on 1143); `--starttls none` checks TLS from
+the first byte on a port of the table. A URL's scheme decides by itself
+([targets](#targets)). XMPP's stream goes to the server's name (`--sni`
+when the XMPP domain is another name than the host, as with SRV records),
+and an unknown domain ends it with `host-unknown`.
 
 ```text
 $ hoplens tls localhost:25
@@ -134,6 +162,25 @@ itself, or a filter in front of it. Three verdicts belong to STARTTLS:
 - **STARTTLS failed**: no greeting, a timeout, or another protocol on the
   port ("not an SMTP server: it said "SSH-2.0-…"").
 
+## Transparency and OCSP
+
+**Certificate Transparency**: a publicly trusted CA logs every certificate
+it issues and embeds the logs' signed timestamps (SCTs) in it; browsers
+want two or more. The **Transparency** line counts the embedded ones and
+`--chain` lists each log's ID and date. A company CA or an interceptor
+usually embeds none — another sign of the interception the trust stores
+already show. The timestamps' signatures are not checked (that needs the
+browsers' list of logs), and SCTs a server sends in the handshake instead
+are not seen.
+
+**OCSP stapling**: the server can attach its CA's signed answer about its
+certificate to the handshake (rustls asks for it). The **OCSP** line shows
+its status (good, revoked, unknown) and its dates; a stapled *revoked* turns
+the verdict to **revoked** (a failure in the doctor). The answer's signature
+is not checked: a server gains nothing by stapling a forged "good" over
+stapling none. Not stapled is normal and not shown: many CAs, Let's Encrypt
+among them, no longer run OCSP and publish revocations in CRLs only.
+
 ## In the doctor
 
 - **Web**: after the captive-portal check, a handshake with `www.google.com`,
@@ -145,12 +192,13 @@ itself, or a filter in front of it. Three verdicts belong to STARTTLS:
   3269, 5061, 8443) gets its certificate checked: valid until when and from
   whom; expiring in 14 days is a warning, invalid a failure. "System only" is
   normal there (a company CA on an internal host) and only noted. On a
-  STARTTLS port (25, 587, 2525, 143, 110, 389, 3268, 21, 5432) the upgrade
-  comes first: refused or stripped is a warning, a broken exchange a
-  failure.
+  STARTTLS port (25, 587, 2525, 143, 110, 389, 3268, 21, 5222, 5269, 5432,
+  3306) the upgrade comes first: refused or stripped is a warning, a broken
+  exchange a failure. A stapled *revoked* is a failure.
 
 ## Not checked
 
-Revocation (OCSP, CRLs), Certificate Transparency, HSTS, which protocols and
-ciphers a server accepts besides the one agreed, client certificates, and
-STARTTLS for XMPP and MySQL — the backlog in [ROADMAP.md](../ROADMAP.md).
+Revocation beyond a stapled answer (asking the CA's OCSP responder, CRLs),
+the signatures of SCTs and OCSP answers, HSTS, which protocols and ciphers a
+server accepts besides the one agreed, and client certificates — the backlog
+in [ROADMAP.md](../ROADMAP.md).

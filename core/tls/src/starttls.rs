@@ -1,5 +1,5 @@
 //! STARTTLS: the plain-text exchange that upgrades a connection to TLS for
-//! mail (SMTP, IMAP, POP3), LDAP, FTP and PostgreSQL. After the server's go
+//! mail (SMTP, IMAP, POP3), LDAP, FTP, XMPP, PostgreSQL and MySQL. After the server's go
 //! ahead the TLS handshake runs on the same socket, as on a TLS port.
 //!
 //! Only what the upgrade needs is sent: a greeting is read, capabilities are
@@ -7,6 +7,8 @@
 //! upgrade command. Nothing is logged in and no mail is sent.
 
 use std::io::{self, Read, Write};
+
+use crate::der::tlv;
 
 /// A protocol that starts in plain text and upgrades the same connection to
 /// TLS.
@@ -24,16 +26,24 @@ pub enum StartTls {
     Ftp,
     /// `SSLRequest`: port 5432.
     Postgres,
+    /// `<starttls/>` in the XML stream (RFC 6120): ports 5222 (clients) and
+    /// 5269 (servers).
+    Xmpp,
+    /// The `SSLRequest` packet after the server's handshake: port 3306
+    /// (MySQL and MariaDB).
+    Mysql,
 }
 
 impl StartTls {
-    pub const ALL: [StartTls; 6] = [
+    pub const ALL: [StartTls; 8] = [
         StartTls::Smtp,
         StartTls::Imap,
         StartTls::Pop3,
         StartTls::Ldap,
         StartTls::Ftp,
         StartTls::Postgres,
+        StartTls::Xmpp,
+        StartTls::Mysql,
     ];
 
     /// The protocol a port speaks when it upgrades with STARTTLS; `None` for
@@ -46,6 +56,8 @@ impl StartTls {
             389 | 3268 => Some(StartTls::Ldap),
             21 => Some(StartTls::Ftp),
             5432 => Some(StartTls::Postgres),
+            5222 | 5269 => Some(StartTls::Xmpp),
+            3306 => Some(StartTls::Mysql),
             _ => None,
         }
     }
@@ -58,6 +70,8 @@ impl StartTls {
             StartTls::Ldap => "ldap",
             StartTls::Ftp => "ftp",
             StartTls::Postgres => "postgres",
+            StartTls::Xmpp => "xmpp",
+            StartTls::Mysql => "mysql",
         }
     }
 
@@ -75,13 +89,15 @@ impl StartTls {
             StartTls::Ldap => "LDAP",
             StartTls::Ftp => "FTP",
             StartTls::Postgres => "PostgreSQL",
+            StartTls::Xmpp => "XMPP",
+            StartTls::Mysql => "MySQL",
         }
     }
 
     /// "an SMTP server", "a POP3 server".
     fn article(self) -> &'static str {
         match self {
-            StartTls::Pop3 | StartTls::Postgres => "a",
+            StartTls::Pop3 | StartTls::Postgres | StartTls::Mysql => "a",
             _ => "an",
         }
     }
@@ -107,10 +123,19 @@ pub(crate) struct Exchange {
     pub refusal: Option<Refusal>,
 }
 
-/// Runs the plain-text phase of `proto` on `sock`. `client` is the name
-/// sent in SMTP's EHLO: an address literal such as `[192.0.2.1]`, as RFC
-/// 5321 asks of a client without a name of its own.
-pub(crate) fn upgrade<S: Read + Write>(proto: StartTls, sock: &mut S, client: &str) -> Exchange {
+/// Who is talking: hoplens's name for itself and the server's.
+pub(crate) struct Peers<'a> {
+    /// The name sent in SMTP's EHLO: an address literal such as
+    /// `[192.0.2.1]`, as RFC 5321 asks of a client without a name of its own.
+    pub client: &'a str,
+    /// The server's name (the SNI): XMPP's stream goes `to` it.
+    pub server: &'a str,
+    /// The server's port: XMPP's 5269 is between servers.
+    pub port: u16,
+}
+
+/// Runs the plain-text phase of `proto` on `sock`.
+pub(crate) fn upgrade<S: Read + Write>(proto: StartTls, sock: &mut S, peers: &Peers) -> Exchange {
     let mut c = Conn {
         sock,
         buf: Vec::new(),
@@ -118,12 +143,14 @@ pub(crate) fn upgrade<S: Read + Write>(proto: StartTls, sock: &mut S, client: &s
         banner: None,
     };
     let result = match proto {
-        StartTls::Smtp => smtp(&mut c, client),
+        StartTls::Smtp => smtp(&mut c, peers.client),
         StartTls::Imap => imap(&mut c),
         StartTls::Pop3 => pop3(&mut c),
         StartTls::Ldap => ldap(&mut c),
         StartTls::Ftp => ftp(&mut c),
         StartTls::Postgres => postgres(&mut c),
+        StartTls::Xmpp => xmpp(&mut c, peers.server, peers.port == 5269),
+        StartTls::Mysql => mysql(&mut c),
     };
     Exchange {
         banner: c.banner,
@@ -166,6 +193,19 @@ impl<S: Read + Write> Conn<'_, S> {
                 let line: Vec<u8> = self.buf.drain(..=i).collect();
                 let text = String::from_utf8_lossy(&line);
                 return Ok(text.trim_end_matches(['\r', '\n']).to_owned());
+            }
+            self.fill()?;
+        }
+    }
+
+    /// Everything up to the point where `done` holds for the text read so
+    /// far (XMPP's stream has no lines to wait for).
+    fn until(&mut self, done: impl Fn(&str) -> bool) -> io::Result<String> {
+        loop {
+            let text = String::from_utf8_lossy(&self.buf).into_owned();
+            if done(&text) {
+                self.buf.clear();
+                return Ok(text);
             }
             self.fill()?;
         }
@@ -503,29 +543,6 @@ fn ber<S: Read + Write>(c: &mut Conn<S>) -> io::Result<(u8, Vec<u8>)> {
     Ok((head[0], c.exact(len)?))
 }
 
-/// One BER element from the front of `data`.
-fn tlv<'a>(data: &mut &'a [u8]) -> Option<(u8, &'a [u8])> {
-    let (&tag, rest) = data.split_first()?;
-    let (&first, mut rest) = rest.split_first()?;
-    let len = if first < 0x80 {
-        usize::from(first)
-    } else {
-        let n = usize::from(first & 0x7f);
-        if n == 0 || n > 3 || rest.len() < n {
-            return None;
-        }
-        let (bytes, after) = rest.split_at(n);
-        rest = after;
-        bytes.iter().fold(0usize, |a, &b| a << 8 | usize::from(b))
-    };
-    if rest.len() < len {
-        return None;
-    }
-    let (value, after) = rest.split_at(len);
-    *data = after;
-    Some((tag, value))
-}
-
 /// An ExtendedResponse's message id, result code and diagnostic message.
 fn ldap_result(message: &[u8]) -> Option<(u32, u32, String)> {
     let mut m = message;
@@ -574,6 +591,177 @@ fn postgres<S: Read + Write>(c: &mut Conn<S>) -> Result<(), Refusal> {
     }
 }
 
+const XMPP_TLS: &str = "urn:ietf:params:xml:ns:xmpp-tls";
+
+/// An XML attribute value for `'…'`.
+fn xml_text(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('\'', "&apos;")
+        .replace('<', "&lt;")
+}
+
+/// The element inside `<stream:error>`: "host-unknown", "policy-violation".
+fn stream_error(text: &str) -> String {
+    text.split_once("<stream:error")
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .and_then(|(_, rest)| rest.trim_start().strip_prefix('<'))
+        .map(|rest| {
+            rest.chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .collect()
+        })
+        .filter(|e: &String| !e.is_empty())
+        .unwrap_or_else(|| "an error".to_owned())
+}
+
+fn xmpp<S: Read + Write>(
+    c: &mut Conn<S>,
+    domain: &str,
+    between_servers: bool,
+) -> Result<(), Refusal> {
+    let ns = if between_servers {
+        "jabber:server"
+    } else {
+        "jabber:client"
+    };
+    let open = format!(
+        "<?xml version='1.0'?><stream:stream to='{}' version='1.0' xmlns='{ns}' xmlns:stream='http://etherx.jabber.org/streams'>",
+        xml_text(domain)
+    );
+    c.send(open.as_bytes())
+        .map_err(|e| broke("opening the XMPP stream", &e))?;
+    let ended = |t: &str| {
+        t.contains("</stream:features>")
+            || t.contains("<stream:features/>")
+            || t.contains("</stream:error>")
+            || t.contains("</stream:stream>")
+            // Not XML at all: an HTTP or SSH answer, a mail greeting.
+            || (t.len() >= 4 && !t.trim_start().starts_with('<'))
+    };
+    let features = c
+        .until(ended)
+        .map_err(|e| broke("no XMPP stream features", &e))?;
+    if !features.contains("stream:stream") {
+        let first = features.lines().next().unwrap_or("");
+        return Err(not_proto(StartTls::Xmpp, first));
+    }
+    if features.contains("<stream:error") {
+        return Err(Refusal::Refused(format!(
+            "the server ends the stream for {} with {}",
+            domain,
+            stream_error(&features)
+        )));
+    }
+    let offered = features.contains(XMPP_TLS);
+    c.send(format!("<starttls xmlns='{XMPP_TLS}'/>").as_bytes())
+        .map_err(|e| broke("sending starttls", &e))?;
+    let answer = c
+        .until(|t| {
+            t.contains("<proceed") || t.contains("<failure") || t.contains("</stream:stream>")
+        })
+        .map_err(|e| broke("no answer to starttls", &e))?;
+    if answer.contains("<proceed") {
+        return Ok(());
+    }
+    let _ = c.send(b"</stream:stream>");
+    Err(Refusal::Refused(if offered {
+        "starttls refused: the server answers <failure/>".to_owned()
+    } else {
+        "the server does not offer STARTTLS (no starttls among its stream features)".to_owned()
+    }))
+}
+
+/// MySQL's capability flags (the protocol's client/server capabilities).
+const MYSQL_LONG_PASSWORD: u32 = 0x1;
+const MYSQL_PROTOCOL_41: u32 = 0x200;
+const MYSQL_SSL: u32 = 0x800;
+const MYSQL_SECURE_CONNECTION: u32 = 0x8000;
+const MYSQL_PLUGIN_AUTH: u32 = 0x8_0000;
+
+/// One MySQL packet: its sequence number and payload.
+fn mysql_packet<S: Read + Write>(c: &mut Conn<S>) -> io::Result<(u8, Vec<u8>)> {
+    let head = c.exact(4)?;
+    let len = usize::from(head[0]) | usize::from(head[1]) << 8 | usize::from(head[2]) << 16;
+    if len > MAX_PLAIN {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "too long"));
+    }
+    Ok((head[3], c.exact(len)?))
+}
+
+/// An ERR packet's text: "1130 Host 'x' is not allowed to connect".
+fn mysql_error(payload: &[u8]) -> String {
+    let code = payload
+        .get(1..3)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .unwrap_or(0);
+    let mut message = payload.get(3..).unwrap_or(&[]);
+    if message.first() == Some(&b'#') {
+        message = message.get(6..).unwrap_or(&[]);
+    }
+    format!("{code} {}", shown(&String::from_utf8_lossy(message), 80))
+}
+
+fn mysql<S: Read + Write>(c: &mut Conn<S>) -> Result<(), Refusal> {
+    let p = StartTls::Mysql;
+    let (seq, greeting) = mysql_packet(c).map_err(|e| broke("no MySQL greeting", &e))?;
+    match greeting.first() {
+        Some(0x0a) => {}
+        Some(0xff) => {
+            return Err(Refusal::Refused(format!(
+                "the server refuses the connection: {}",
+                mysql_error(&greeting)
+            )))
+        }
+        _ => {
+            return Err(Refusal::Failed(format!(
+                "not {} {} server: its greeting is no MySQL handshake",
+                p.article(),
+                p.name()
+            )))
+        }
+    }
+    // Protocol 10: the server's version (NUL-terminated), the connection id
+    // (4), auth data (8), a filler (1), the capabilities' low half (2), the
+    // character set (1), status (2), the capabilities' high half (2).
+    let rest = &greeting[1..];
+    let nul = rest
+        .iter()
+        .position(|&b| b == 0)
+        .ok_or_else(|| Refusal::Failed("not a MySQL server: its greeting has no version".into()))?;
+    c.greeted(&String::from_utf8_lossy(&rest[..nul]));
+    let after = &rest[nul + 1..];
+    let half = |i: usize| {
+        after
+            .get(i..i + 2)
+            .map_or(0, |b| u32::from(u16::from_le_bytes([b[0], b[1]])))
+    };
+    if after.len() < 15 {
+        return Err(Refusal::Failed(
+            "not a MySQL server: its greeting is cut short".into(),
+        ));
+    }
+    let caps = half(13) | half(18) << 16;
+    if caps & MYSQL_SSL == 0 {
+        return Err(Refusal::Refused(
+            "the server does not accept TLS (its capabilities have no SSL: TLS is off)".into(),
+        ));
+    }
+    // SSLRequest: our capabilities, the largest packet, utf8, 23 zero bytes;
+    // TLS follows at once.
+    let flags = MYSQL_LONG_PASSWORD
+        | MYSQL_PROTOCOL_41
+        | MYSQL_SSL
+        | MYSQL_SECURE_CONNECTION
+        | MYSQL_PLUGIN_AUTH;
+    let mut packet = vec![32, 0, 0, seq.wrapping_add(1)];
+    packet.extend_from_slice(&flags.to_le_bytes());
+    packet.extend_from_slice(&(16u32 << 20).to_le_bytes());
+    packet.push(0x21);
+    packet.extend_from_slice(&[0; 23]);
+    c.send(&packet)
+        .map_err(|e| broke("sending the SSL request", &e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -591,7 +779,9 @@ mod tests {
             assert_eq!(StartTls::from_id(p.id()), Some(p));
         }
         assert_eq!(StartTls::from_id("SMTP"), Some(StartTls::Smtp));
-        assert_eq!(StartTls::from_id("xmpp"), None);
+        assert_eq!(StartTls::for_port(5269), Some(StartTls::Xmpp));
+        assert_eq!(StartTls::for_port(3306), Some(StartTls::Mysql));
+        assert_eq!(StartTls::from_id("smtps"), None);
     }
 
     #[test]

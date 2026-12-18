@@ -1,7 +1,7 @@
 //! What a certificate says, for a person: names, issuer, dates, key.
 
 use rustls::pki_types::CertificateDer;
-use x509_parser::prelude::{FromDer, GeneralName, X509Certificate, X509Name};
+use x509_parser::prelude::{FromDer, GeneralName, ParsedExtension, X509Certificate, X509Name};
 use x509_parser::public_key::PublicKey;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +19,19 @@ pub struct CertInfo {
     pub self_signed: bool,
     /// SHA-256 of the DER, lowercase hex.
     pub sha256: String,
+    /// Certificate Transparency timestamps embedded by the CA (publicly
+    /// trusted certificates have two or more; a company CA or an
+    /// interceptor usually none). Their signatures are not checked.
+    pub scts: Vec<Sct>,
+}
+
+/// A log's promise to publish the certificate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sct {
+    /// The log's ID (SHA-256 of its key), base64 as CT log lists write it.
+    pub log_id: String,
+    /// When the log saw it, Unix time.
+    pub timestamp: i64,
 }
 
 impl CertInfo {
@@ -53,6 +66,19 @@ impl CertInfo {
                 }
             }
         };
+        let scts = c
+            .extensions()
+            .iter()
+            .filter_map(|e| match e.parsed_extension() {
+                ParsedExtension::SCT(list) => Some(list),
+                _ => None,
+            })
+            .flatten()
+            .map(|sct| Sct {
+                log_id: crate::der::base64(sct.id.key_id),
+                timestamp: i64::try_from(sct.timestamp / 1000).unwrap_or(i64::MAX),
+            })
+            .collect();
         let digest = ring::digest::digest(&ring::digest::SHA256, der.as_ref());
         Some(CertInfo {
             subject: name(c.subject()),
@@ -63,6 +89,7 @@ impl CertInfo {
             key,
             self_signed: c.subject().as_raw() == c.issuer().as_raw(),
             sha256: digest.as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+            scts,
         })
     }
 

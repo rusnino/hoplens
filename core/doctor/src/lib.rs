@@ -920,6 +920,11 @@ fn https_finding(host: &str, r: io::Result<hoplens_tls::Report>) -> Finding {
             format!("{host}'s certificate is not valid at this device's time: {}", r.summary()),
             Some("Turn on automatic date and time: secure sites fail while the clock is off."),
         ),
+        TlsVerdict::Revoked(_) => finding(
+            Status::Fail,
+            format!("HTTPS to {host}: {}", r.summary()),
+            None,
+        ),
         TlsVerdict::WrongName | TlsVerdict::Invalid(_) => finding(
             Status::Fail,
             format!("HTTPS to {host} gets a wrong certificate: {}", r.summary()),
@@ -1003,6 +1008,11 @@ fn tls_target_finding(host: &str, r: &hoplens_tls::Report) -> Finding {
             Status::Fail,
             format!("{host}: connected, but {}", r.summary()),
             Some("Another service answers on this port, or it stops answering before TLS: check the port."),
+        ),
+        TlsVerdict::Revoked(_) => finding(
+            Status::Fail,
+            format!("{host}: {}", r.summary()),
+            Some("Replace the certificate: its CA revoked it, and clients that check revocation refuse it."),
         ),
         _ => finding(
             Status::Fail,
@@ -1419,11 +1429,13 @@ mod tests {
                 key: "EC 256-bit".into(),
                 self_signed: false,
                 sha256: String::new(),
+                scts: Vec::new(),
             }],
             public: None,
             system: None,
             http: None,
             starttls: None,
+            ocsp: None,
             verdict,
         }
     }
