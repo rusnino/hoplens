@@ -83,6 +83,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.67.1 ✅ | `hoplens tls` chooses STARTTLS and the HTTP request as the app does (core's `Target::options`): an HTTP request on every web port the app asks — 443, 4443, 5001, 6443, 8443, 9443 — not only 443 and 8443 — [docs/tls.md](docs/tls.md) |
 | v0.68 | Small tools: a **subnet calculator** (IPv4 and IPv6: network, mask, wildcard, broadcast, host range and count, kind of address, reverse-DNS zone, split into longer prefixes; starts with this device's network) and **Wake-on-LAN** on Android (the magic packet to every local broadcast or through a router, then ping until the computer answers; devices saved by name). Core: `hoplens_scan::wake` — [docs/lookup.md](docs/lookup.md#subnet-calculator), [docs/scanning.md](docs/scanning.md#wake-on-lan) |
 | v0.69 | The **network doctor** in the app: Tools › Network doctor and Overview › Why doesn't it work? — interfaces, router, internet, DNS, the web (captive portal, clock, HTTPS interception), IPv6, path MTU and an optional host, the first layer that breaks named with what to do; **Save as when it worked** and what changed since. Core: the report's JSON (`hoplens_doctor::json`) and the comparison (`hoplens_doctor::baseline`) move from the CLI into the core for both; DNS servers from the platform (`Options::dns_servers`); an untrusted certificate is a warning when the device's trust cannot be read — [docs/doctor.md](docs/doctor.md#in-the-app) |
+| v0.70 | iPad: between 600 and 840 pt (11" and mini upright) the **tab bar at the top**, as iPadOS 18 has it — over a section's first page, gone on the pages opened from it; **pointer effects** — rows light up under a trackpad or mouse, bar buttons get a highlight, the main button lifts, the sidebar's rows too — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md), [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1 |
 
 ## Backlog
 
@@ -157,11 +158,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       to four targets side by side, each with its own live graph, the set
       kept between launches —
       [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §4 (C)
-- [ ] iPad between 600 and 840 pt (11" and mini upright): the iPadOS 18
-      tab bar at the top instead of the bottom —
-      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1
-- [ ] iPad pointer: hover effects on buttons and rows, and the shortcuts
-      listed when ⌘ is held (UIKeyCommand discoverability) —
+- [ ] iPad keyboard: the shortcuts (⌘R, Esc) listed when ⌘ is held —
+      UIKeyCommand discoverability, which Flutter does not offer: native
+      key commands on the Flutter view controller that call into Dart —
       [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1
 - [ ] ⛔ Tablet screenshots into the stores: the 13" iPad set to App Store
       Connect, the 10" set to Play (both rendered in
