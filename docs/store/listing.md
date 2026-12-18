@@ -53,8 +53,15 @@ BANDWIDTH
 
 PORT SCAN
 • Open TCP ports of a host with the service and its banner
+• Web and TLS ports say what they are: the server and its certificate
 • Common ports, 1–1024 or your own list; gentle rate limits
 • Scan only networks and hosts you own or may test
+
+TLS CHECK
+• The certificate a server sends, how long it is valid and who issued it
+• Whether the public web trusts it, and HTTPS interception by an
+  antivirus or a proxy
+• Mail, LDAP, FTP and PostgreSQL ports through STARTTLS
 
 DNS / WHOIS / ASN
 • A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA and SRV records
@@ -108,7 +115,7 @@ Works without root or special permissions.
 
 ## Keywords — App Store (≤ 100, comma-separated)
 
-ping,traceroute,dns,whois,asn,network,ip,latency,mtr,port scan,lan,mtu,bgp,lookup,iperf3,speed
+ping,traceroute,dns,whois,asn,network,ip,latency,mtr,port scan,lan,mtu,bgp,ssl,tls,iperf3,speed
 
 ## Category
 

@@ -10,7 +10,8 @@ STARTTLS exchange first ([below](#starttls)); a URL's scheme can say which
 `core/tls` (`hoplens-tls`): plain TCP and rustls (with ring, like the rest of
 the tree), so it works inside a phone's sandbox too. `hoplens tls` and the
 doctor use it ([cli.md](cli.md), [doctor.md](doctor.md)); so does the MCP
-tool `tls_check` ([mcp.md](mcp.md)).
+tool `tls_check` ([mcp.md](mcp.md)), and since v0.67 the app
+([below](#in-the-app)).
 
 ```text
 $ hoplens tls example.com
@@ -40,7 +41,9 @@ instead of stopping the check.
   and most clients accept everywhere.
 - **This system**: the device's own store (`rustls-native-certs`): the macOS
   keychains with their trust settings, Windows' certificate store, Linux's CA
-  bundle. Phones do not let an app read it; there `system` is `null`.
+  bundle. Phones do not let an app read it; there `system` is `null`. The
+  store is the crate's `system-trust` feature (on by default, for the CLI);
+  the app builds without it.
 
 | Public web | This system | Verdict |
 |---|---|---|
@@ -195,6 +198,46 @@ among them, no longer run OCSP and publish revocations in CRLs only.
   STARTTLS port (25, 587, 2525, 143, 110, 389, 3268, 21, 5222, 5269, 5432,
   3306) the upgrade comes first: refused or stripped is a warning, a broken
   exchange a failure. A stapled *revoked* is a failure.
+
+## In the app
+
+Since v0.67: **Tools › TLS check**, a target's **Ports** tab (its first
+row) and a TLS port in a port scan's results open it. The field takes what
+`hoplens tls` takes — `host`, `host:port`, `[v6]:port` or a URL
+(`https://`, `smtp://`, `imaps://`, `ldaps://`, `postgres://`…) — read by
+the same parser, `hoplens_tls::Target`, so the same rules pick the port,
+STARTTLS and the HTTP request. The address comes from the app's resolver, with
+the IP version chosen for the target (NAT64 on an IPv6-only network).
+
+The screen shows the verdict as a card (a headline and the core's
+sentence), then the certificate (names, validity and days left, the issuer
+chain, the key), trust (the public web, the stapled OCSP answer, the
+Certificate Transparency logs embedded in the certificate), STARTTLS with
+the server's greeting, the
+connection, the HTTP answer, the time of each step and the chain as sent,
+each certificate with its SHA-256 (a tap copies it). Shared as text, an
+image or JSON; the JSON's `tls` object is `hoplens-tls/1`, as
+`hoplens tls --json` writes it. Kept in the History, and Run again checks
+it again.
+
+A phone does not let an app read its trust store, so the app checks
+against the public web only and says so under **Trust**: a certificate
+from a CA that a company profile installed on the phone reads as **not
+trusted** here, though the phone's apps accept it. Interceptors are still
+named by their issuer (antivirus, TLS-inspecting proxies, Qaznet).
+
+**Port scan.** Once a scan is done, its open web and TLS ports are asked
+what they are (`hoplens_scan::web_answers`, four at a time, 3 s each):
+`GET /` on HTTP ports (80, 81, 631, 3000, 3128, 5000, 8000, 8008, 8080,
+8081, 8088, 8888, 9000, 9090, 10000) for the status, `Server` and a
+redirect's `Location`; the TLS check on TLS ports (443, 465, 563, 636, 853,
+990, 993, 995, 3269, 5061 and the HTTPS ports 4443, 5001, 6443, 8443, 9443,
+with `GET /` on the latter). A port's row shows "HTTP 302 to /login ·
+lighttpd/1.4.76" and "Not trusted · OpenWrt · self-signed · 3370 days
+left". The name the user typed is sent as SNI and `Host`, else the
+address; an HTTPS port that answers in plain text gets `GET /` instead.
+STARTTLS ports are left alone: that takes a plain-text exchange. A tap on
+a TLS port opens its TLS check.
 
 ## Not checked
 

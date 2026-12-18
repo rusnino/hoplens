@@ -1,0 +1,392 @@
+import 'dart:async';
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:material_ui/material_ui.dart';
+
+import '../history/history_store.dart';
+import '../net/local_network.dart';
+import '../net/net_engine.dart';
+import '../net/run_network.dart';
+import '../share/report.dart';
+import '../share/share_report.dart';
+import '../target/ip_version.dart';
+import '../ui/adaptive.dart';
+import '../ui/numbers.dart';
+import '../ui/verdict_card.dart';
+import 'tls_text.dart';
+
+/// What a client meets when it opens a TLS connection to a server: the
+/// certificate and whether the public web trusts it, interception, the
+/// protocol and the time of each step; STARTTLS first on mail, LDAP, FTP
+/// and PostgreSQL ports. The Rust core (`hoplens-tls`) does the check, as
+/// `hoplens tls` does in a terminal.
+class TlsCheckScreen extends StatefulWidget {
+  const TlsCheckScreen({
+    super.key,
+    required this.engine,
+    this.initialTarget = 'example.com',
+    this.family = IpFamily.auto,
+    this.autoStart = false,
+  });
+
+  final NetEngine engine;
+
+  /// "host", "host:port" or a URL: `https://`, `smtp://`, `ldaps://`…
+  final String initialTarget;
+
+  /// IP version for the target (chosen on its target screen).
+  final IpFamily family;
+
+  /// Check at once (from a target's ports, a port scan or the history).
+  final bool autoStart;
+
+  @override
+  State<TlsCheckScreen> createState() => _TlsCheckScreenState();
+}
+
+class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
+  late IpFamily _family = widget.family;
+  late final TextEditingController _target = TextEditingController(
+    text: widget.initialTarget,
+  );
+
+  bool _busy = false;
+  String? _error;
+  TlsReport? _report;
+  int _run = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _check();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _run++;
+    _target.dispose();
+    super.dispose();
+  }
+
+  Future<void> _check() async {
+    final asked = _target.text.trim();
+    if (asked.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    noteNetwork(widget.engine);
+    final run = ++_run;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _report = null;
+    });
+    try {
+      final r = await widget.engine.tlsCheck(asked, family: _family);
+      if (!mounted || run != _run) return;
+      setState(() {
+        _report = r;
+        _busy = false;
+      });
+      verdictHaptic(context, [tlsVerdict(r).severity]);
+      saveToHistory(_shared(r), engine: widget.engine);
+    } catch (e) {
+      if (!mounted || run != _run) return;
+      setState(() {
+        _error = errorText(e);
+        _busy = false;
+      });
+    }
+  }
+
+  String get _status {
+    final r = _report;
+    if (_busy) return 'Checking TLS to ${_target.text.trim()}…';
+    if (_error != null) return 'TLS check failed';
+    if (r == null) return 'Certificate, trust and interception of a server';
+    return [
+      _hostPort(r.address, r.port),
+      ?r.version,
+      if (r.daysLeft case final d?) daysLeftText(d),
+    ].join(' · ');
+  }
+
+  Report _shared(TlsReport r) {
+    final v = tlsVerdict(r);
+    final leaf = r.chain.firstOrNull;
+    return Report(
+      tool: 'tls',
+      title: 'TLS check',
+      target: r.port == 443 ? r.host : _hostPort(r.host, r.port),
+      appVersion: widget.engine.appVersion,
+      network: runNetwork,
+      summary: v.headline,
+      facts: [
+        ('Verdict', '${v.headline}. ${v.detail ?? ''}'.trim()),
+        ('Address', _hostPort(r.address, r.port)),
+        if (r.starttls case final s?) ('STARTTLS', s),
+        if (r.version case final version?)
+          (
+            'Connection',
+            [version, ?r.cipher, ?r.keyExchange, ?r.alpn].join(' · '),
+          ),
+        if (r.http case final h?)
+          (
+            'HTTP',
+            [
+              '${h.status}',
+              if (h.server case final s?) 'server $s',
+              if (h.location case final l?) 'to $l',
+            ].join(' · '),
+          ),
+        if (leaf != null) ...[
+          (
+            'Issued for',
+            leaf.names.isEmpty ? leaf.subject : leaf.names.join(', '),
+          ),
+          (
+            'Valid',
+            '${isoDate(leaf.notBefore)} to ${isoDate(leaf.notAfter)}'
+                '${r.daysLeft == null ? '' : ', ${daysLeftText(r.daysLeft!)}'}',
+          ),
+          ('Key', leaf.key),
+        ],
+        ('Public web (Mozilla roots)', _trustText(r)),
+        if (leaf != null) ...[
+          ('Revocation (stapled OCSP)', ocspText(r.ocsp)),
+          ('Certificate Transparency', transparencyText(leaf)),
+        ],
+        (
+          'Times',
+          [
+            if (r.dnsMs case final ms?) 'DNS ${msText(ms)}',
+            'TCP ${msText(r.tcpMs)}',
+            if (r.starttlsMs case final ms?) 'STARTTLS ${msText(ms)}',
+            if (r.tlsMs case final ms?) 'TLS ${msText(ms)}',
+            if (r.firstByteMs case final ms?) 'first byte ${msText(ms)}',
+          ].join(' · '),
+        ),
+      ],
+      table: r.chain.isEmpty
+          ? null
+          : ReportTable(
+              columns: const [
+                ReportColumn('#', numeric: true),
+                ReportColumn('Certificate'),
+                ReportColumn('Issuer'),
+                ReportColumn('Valid until'),
+                ReportColumn('SHA-256', wide: true),
+              ],
+              rows: [
+                for (final (i, c) in r.chain.indexed)
+                  [
+                    '${i + 1}',
+                    c.subject,
+                    c.issuer,
+                    isoDate(c.notAfter),
+                    c.sha256,
+                  ],
+              ],
+            ),
+      // Nested: its `version` (TLS) would take the app's place.
+      json: {'tls': tlsJson(r)},
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _report;
+    return AdaptivePage(
+      title: 'TLS check',
+      actions: [
+        ipVersionAction(
+          context,
+          family: _family,
+          onChanged: _busy ? null : (f) => setState(() => _family = f),
+        ),
+        shareAction(
+          context,
+          enabled: r != null && !_busy,
+          report: () => _shared(_report!),
+        ),
+      ],
+      primary: PrimaryAction(
+        label: r == null && _error == null ? 'Check' : 'Check again',
+        icon: r == null && _error == null ? Icons.verified_user : Icons.refresh,
+        cupertinoIcon: r == null && _error == null
+            ? CupertinoIcons.lock_shield
+            : CupertinoIcons.arrow_clockwise,
+        onPressed: _busy ? null : _check,
+      ),
+      children: [
+        AdaptiveTextField(
+          controller: _target,
+          helper: ipVersionHelper(_family),
+          enabled: !_busy,
+          label: 'Host, host:port or URL',
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.go,
+          onSubmitted: (_) => _busy ? null : _check(),
+        ),
+        const SizedBox(height: 12),
+        StatusLine(text: _status, busy: _busy),
+        if (_error != null) ErrorNotice(_error!),
+        if (r != null) ..._results(context, r),
+      ],
+    );
+  }
+
+  List<Widget> _results(BuildContext context, TlsReport r) {
+    final leaf = r.chain.firstOrNull;
+    return [
+      VerdictCard(tlsVerdict(r)),
+      if (leaf != null)
+        AdaptiveSection(
+          header: 'Certificate',
+          children: [
+            AdaptiveTile(
+              title: 'Issued for',
+              subtitle: leaf.names.isEmpty
+                  ? leaf.subject
+                  : leaf.names.join(', '),
+            ),
+            if (r.daysLeft == null || largeText(context))
+              AdaptiveTile(
+                title: 'Valid',
+                subtitle: [
+                  '${certDate(leaf.notBefore)} – ${certDate(leaf.notAfter)}',
+                  if (r.daysLeft case final d?) daysLeftText(d),
+                ].join('\n'),
+              )
+            else
+              AdaptiveTile(
+                title: 'Valid',
+                subtitle:
+                    '${certDate(leaf.notBefore)} – ${certDate(leaf.notAfter)}',
+                trailing: Text(daysLeftText(r.daysLeft!)),
+              ),
+            AdaptiveTile(
+              title: 'Issued by',
+              subtitle: leaf.selfSigned
+                  ? '${leaf.issuer} (self-signed)'
+                  : [for (final c in r.chain) c.issuer].join(', issued by '),
+            ),
+            _row(context, 'Key', leaf.key),
+          ],
+        ),
+      if (r.publicTrusted != null)
+        AdaptiveSection(
+          header: 'Trust',
+          footer:
+              'Checked against the roots the public web trusts (Mozilla’s, '
+              'as browsers use). Apps cannot read this phone’s own trust '
+              'settings: a certificate from a company or profile CA '
+              'installed on it shows here as not trusted, though the '
+              'phone’s apps accept it. The OCSP answer and the logs’ '
+              'timestamps are read as the server sends them; their '
+              'signatures are not checked.',
+          children: [
+            _row(context, 'Public web', _trustText(r)),
+            if (leaf != null) ...[
+              _row(context, 'Revocation (OCSP)', ocspText(r.ocsp)),
+              _row(context, 'Certificate Transparency', transparencyText(leaf)),
+            ],
+          ],
+        ),
+      if (r.starttls != null)
+        AdaptiveSection(
+          header: 'STARTTLS',
+          footer:
+              'The plain-text greeting before the upgrade: the server '
+              'itself, or a filter in front of it.',
+          children: [
+            _row(context, 'Protocol', r.starttls!),
+            if (r.starttlsBanner != null)
+              AdaptiveTile(title: 'Greeting', subtitle: r.starttlsBanner),
+          ],
+        ),
+      AdaptiveSection(
+        header: 'Connection',
+        children: [
+          _row(context, 'Address', _hostPort(r.address, r.port)),
+          if (r.sni != r.host) _row(context, 'Name sent (SNI)', r.sni),
+          if (r.version != null) _row(context, 'Protocol', r.version!),
+          if (r.cipher != null)
+            AdaptiveTile(title: 'Cipher', subtitle: r.cipher),
+          if (r.keyExchange != null)
+            _row(context, 'Key exchange', r.keyExchange!),
+          if (r.alpn != null) _row(context, 'ALPN', r.alpn!),
+        ],
+      ),
+      if (r.http case final h?)
+        AdaptiveSection(
+          header: 'HTTP',
+          children: [
+            _row(context, 'Status', '${h.status}'),
+            if (h.server != null)
+              AdaptiveTile(title: 'Server', subtitle: h.server),
+            if (h.location != null)
+              AdaptiveTile(title: 'Redirects to', subtitle: h.location),
+          ],
+        ),
+      AdaptiveSection(
+        header: 'Times',
+        children: [
+          if (r.dnsMs != null) _time('Name lookup', r.dnsMs),
+          _time('TCP connect', r.tcpMs),
+          if (r.starttlsMs != null) _time('STARTTLS', r.starttlsMs),
+          if (r.tlsMs != null) _time('TLS handshake', r.tlsMs),
+          if (r.firstByteMs != null)
+            _time('First byte of the answer', r.firstByteMs),
+        ],
+      ),
+      if (r.chain.isNotEmpty)
+        AdaptiveSection(
+          header: 'Chain, as the server sent it',
+          footer: 'Tap a certificate to copy its SHA-256 fingerprint.',
+          children: [
+            for (final c in r.chain)
+              AdaptiveTile(
+                title: c.subject,
+                subtitle:
+                    'issued by ${c.issuer} · until ${certDate(c.notAfter)}\n'
+                    'SHA-256 ${_short(c.sha256)}',
+                onTap: () =>
+                    copyWithNotice(context, c.sha256, notice: 'SHA-256 copied'),
+              ),
+          ],
+        ),
+    ];
+  }
+
+  Widget _time(String label, double? ms) =>
+      AdaptiveTile(title: label, trailing: Figure(msText(ms)));
+}
+
+/// A label and its value: beside it when short, under it when long or with
+/// large text, where a value beside the label leaves it no room.
+Widget _row(BuildContext context, String title, String value) =>
+    largeText(context) || value.length > 16
+    ? AdaptiveTile(title: title, subtitle: value)
+    : AdaptiveTile(title: title, trailing: Text(value));
+
+/// "Trusted", "No: unknown issuer".
+String _trustText(TlsReport r) => switch (r.publicTrusted) {
+  true => 'Trusted',
+  false => 'No: ${r.publicProblem ?? 'not trusted'}',
+  null => 'Not checked',
+};
+
+/// "93.184.215.14:443", "[2606:2800::1]:443".
+String _hostPort(String host, int port) =>
+    host.contains(':') ? '[$host]:$port' : '$host:$port';
+
+/// "6f1c 0e3b … a6f8 b1d3": the ends, for recognising a fingerprint.
+String _short(String hex) {
+  if (hex.length < 24) return hex;
+  String groups(String s) =>
+      [for (var i = 0; i < s.length; i += 4) s.substring(i, i + 4)].join(' ');
+  return '${groups(hex.substring(0, 8))} … ${groups(hex.substring(hex.length - 8))}';
+}

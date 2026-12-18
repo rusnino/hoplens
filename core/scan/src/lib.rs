@@ -7,6 +7,7 @@ mod lan;
 pub mod netbios;
 mod ports;
 mod tcp;
+mod web;
 
 pub use lan::{
     interface_kind, lan_candidates, parse_cidr, scan_lan, scan_targets, LanCandidate, LanEvent,
@@ -18,6 +19,7 @@ pub use ports::{
     common_ports, device_hint, parse_ports, service_name, PortSpecError, COMMON, MAX_PORTS,
 };
 pub use tcp::{clean_banner, scan_ports, PortResult, PortState, ScanOptions};
+pub use web::{web_answer, web_answers, web_kind, WebAnswer, WebKind, WEB_TIMEOUT};
 
 /// A random 16-bit value (transaction ids), from std's per-instance keys.
 pub(crate) fn random_u16() -> u16 {

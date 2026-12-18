@@ -13,6 +13,7 @@ import 'api/monitor.dart';
 import 'api/netinfo.dart';
 import 'api/probe.dart';
 import 'api/scan.dart';
+import 'api/tls.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -115,6 +116,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BlackHoleHops dco_decode_box_autoadd_black_hole_hops(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   BwProgress dco_decode_box_autoadd_bw_progress(dynamic raw);
 
   @protected
@@ -122,6 +126,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
   LanHost dco_decode_box_autoadd_lan_host(dynamic raw);
@@ -134,6 +141,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PathMtu dco_decode_box_autoadd_path_mtu(dynamic raw);
+
+  @protected
+  PortWeb dco_decode_box_autoadd_port_web(dynamic raw);
+
+  @protected
+  TlsHttp dco_decode_box_autoadd_tls_http(dynamic raw);
+
+  @protected
+  TlsOcsp dco_decode_box_autoadd_tls_ocsp(dynamic raw);
+
+  @protected
+  TlsReport dco_decode_box_autoadd_tls_report(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
@@ -179,6 +198,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
   IfAddress dco_decode_if_address(dynamic raw);
@@ -250,6 +272,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ProbeResult> dco_decode_list_probe_result(dynamic raw);
 
   @protected
+  List<TlsCert> dco_decode_list_tls_cert(dynamic raw);
+
+  @protected
+  List<TlsSct> dco_decode_list_tls_sct(dynamic raw);
+
+  @protected
   List<WhoisPart> dco_decode_list_whois_part(dynamic raw);
 
   @protected
@@ -292,6 +320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BlackHoleHops? dco_decode_opt_box_autoadd_black_hole_hops(dynamic raw);
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
   BwProgress? dco_decode_opt_box_autoadd_bw_progress(dynamic raw);
 
   @protected
@@ -299,6 +330,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   LanHost? dco_decode_opt_box_autoadd_lan_host(dynamic raw);
@@ -311,6 +345,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PathMtu? dco_decode_opt_box_autoadd_path_mtu(dynamic raw);
+
+  @protected
+  PortWeb? dco_decode_opt_box_autoadd_port_web(dynamic raw);
+
+  @protected
+  TlsHttp? dco_decode_opt_box_autoadd_tls_http(dynamic raw);
+
+  @protected
+  TlsOcsp? dco_decode_opt_box_autoadd_tls_ocsp(dynamic raw);
+
+  @protected
+  TlsReport? dco_decode_opt_box_autoadd_tls_report(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
@@ -337,6 +383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PortScanEvent dco_decode_port_scan_event(dynamic raw);
 
   @protected
+  PortWeb dco_decode_port_web(dynamic raw);
+
+  @protected
   ProbeKind dco_decode_probe_kind(dynamic raw);
 
   @protected
@@ -344,6 +393,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PublicIp dco_decode_public_ip(dynamic raw);
+
+  @protected
+  TlsCert dco_decode_tls_cert(dynamic raw);
+
+  @protected
+  TlsHttp dco_decode_tls_http(dynamic raw);
+
+  @protected
+  TlsOcsp dco_decode_tls_ocsp(dynamic raw);
+
+  @protected
+  TlsReport dco_decode_tls_report(dynamic raw);
+
+  @protected
+  TlsSct dco_decode_tls_sct(dynamic raw);
 
   @protected
   TraceHop dco_decode_trace_hop(dynamic raw);
@@ -458,6 +522,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   BwProgress sse_decode_box_autoadd_bw_progress(SseDeserializer deserializer);
 
   @protected
@@ -465,6 +532,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   LanHost sse_decode_box_autoadd_lan_host(SseDeserializer deserializer);
@@ -477,6 +547,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PathMtu sse_decode_box_autoadd_path_mtu(SseDeserializer deserializer);
+
+  @protected
+  PortWeb sse_decode_box_autoadd_port_web(SseDeserializer deserializer);
+
+  @protected
+  TlsHttp sse_decode_box_autoadd_tls_http(SseDeserializer deserializer);
+
+  @protected
+  TlsOcsp sse_decode_box_autoadd_tls_ocsp(SseDeserializer deserializer);
+
+  @protected
+  TlsReport sse_decode_box_autoadd_tls_report(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
@@ -522,6 +604,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
   IfAddress sse_decode_if_address(SseDeserializer deserializer);
@@ -599,6 +684,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ProbeResult> sse_decode_list_probe_result(SseDeserializer deserializer);
 
   @protected
+  List<TlsCert> sse_decode_list_tls_cert(SseDeserializer deserializer);
+
+  @protected
+  List<TlsSct> sse_decode_list_tls_sct(SseDeserializer deserializer);
+
+  @protected
   List<WhoisPart> sse_decode_list_whois_part(SseDeserializer deserializer);
 
   @protected
@@ -645,6 +736,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
   BwProgress? sse_decode_opt_box_autoadd_bw_progress(
     SseDeserializer deserializer,
   );
@@ -658,6 +752,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
   LanHost? sse_decode_opt_box_autoadd_lan_host(SseDeserializer deserializer);
 
   @protected
@@ -668,6 +765,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PathMtu? sse_decode_opt_box_autoadd_path_mtu(SseDeserializer deserializer);
+
+  @protected
+  PortWeb? sse_decode_opt_box_autoadd_port_web(SseDeserializer deserializer);
+
+  @protected
+  TlsHttp? sse_decode_opt_box_autoadd_tls_http(SseDeserializer deserializer);
+
+  @protected
+  TlsOcsp? sse_decode_opt_box_autoadd_tls_ocsp(SseDeserializer deserializer);
+
+  @protected
+  TlsReport? sse_decode_opt_box_autoadd_tls_report(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
@@ -694,6 +805,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PortScanEvent sse_decode_port_scan_event(SseDeserializer deserializer);
 
   @protected
+  PortWeb sse_decode_port_web(SseDeserializer deserializer);
+
+  @protected
   ProbeKind sse_decode_probe_kind(SseDeserializer deserializer);
 
   @protected
@@ -701,6 +815,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PublicIp sse_decode_public_ip(SseDeserializer deserializer);
+
+  @protected
+  TlsCert sse_decode_tls_cert(SseDeserializer deserializer);
+
+  @protected
+  TlsHttp sse_decode_tls_http(SseDeserializer deserializer);
+
+  @protected
+  TlsOcsp sse_decode_tls_ocsp(SseDeserializer deserializer);
+
+  @protected
+  TlsReport sse_decode_tls_report(SseDeserializer deserializer);
+
+  @protected
+  TlsSct sse_decode_tls_sct(SseDeserializer deserializer);
 
   @protected
   TraceHop sse_decode_trace_hop(SseDeserializer deserializer);
@@ -833,6 +962,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_bw_progress(
     BwProgress self,
     SseSerializer serializer,
@@ -846,6 +978,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_lan_host(LanHost self, SseSerializer serializer);
@@ -864,6 +1002,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_path_mtu(PathMtu self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_port_web(PortWeb self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_tls_http(TlsHttp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_tls_ocsp(TlsOcsp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_tls_report(
+    TlsReport self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
@@ -909,6 +1062,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
   void sse_encode_if_address(IfAddress self, SseSerializer serializer);
@@ -1019,6 +1175,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tls_cert(List<TlsCert> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_tls_sct(List<TlsSct> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_whois_part(
     List<WhoisPart> self,
     SseSerializer serializer,
@@ -1073,6 +1235,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_bw_progress(
     BwProgress? self,
     SseSerializer serializer,
@@ -1086,6 +1251,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_lan_host(
@@ -1108,6 +1279,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_path_mtu(
     PathMtu? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_port_web(
+    PortWeb? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tls_http(
+    TlsHttp? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tls_ocsp(
+    TlsOcsp? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_tls_report(
+    TlsReport? self,
     SseSerializer serializer,
   );
 
@@ -1136,6 +1331,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_port_scan_event(PortScanEvent self, SseSerializer serializer);
 
   @protected
+  void sse_encode_port_web(PortWeb self, SseSerializer serializer);
+
+  @protected
   void sse_encode_probe_kind(ProbeKind self, SseSerializer serializer);
 
   @protected
@@ -1143,6 +1341,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_public_ip(PublicIp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_cert(TlsCert self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_http(TlsHttp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_ocsp(TlsOcsp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_report(TlsReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_sct(TlsSct self, SseSerializer serializer);
 
   @protected
   void sse_encode_trace_hop(TraceHop self, SseSerializer serializer);

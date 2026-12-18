@@ -39,6 +39,7 @@ import 'package:hoplens/netinfo/network_info_screen.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ping/ping_screen.dart';
+import 'package:hoplens/tls/tls_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test/fake_net_engine.dart';
@@ -379,6 +380,23 @@ void main() {
         initialQuery: '1.1.1.1',
         initialMode: LookupMode.asn,
         autoRun: true,
+      ),
+      null,
+    ),
+    'tls-check': (
+      TlsCheckScreen(
+        engine: engine,
+        initialTarget: 'example.com',
+        autoStart: true,
+      ),
+      null,
+    ),
+    // An antivirus that scans HTTPS: its own certificate for every site.
+    'tls-intercepted': (
+      TlsCheckScreen(
+        engine: engine,
+        initialTarget: 'intercepted.test',
+        autoStart: true,
       ),
       null,
     ),

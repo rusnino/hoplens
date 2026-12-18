@@ -18,7 +18,9 @@ is not affiliated with any of them.
 > [Releases](https://github.com/rusnino/hoplens/releases/latest). Ping,
 > traceroute (Paris single path or all ECMP paths, over ICMP or, on Android,
 > UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and
-> port scan, continuous path monitoring, bandwidth tests against public
+> port scan (web ports with their server and certificate), TLS checks (the
+> certificate, its trust, HTTPS interception, STARTTLS), continuous path
+> monitoring, bandwidth tests against public
 > iperf3 servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups
 > and network info — each shareable as mtr-style text, an image or JSON —
 > work end to end (Flutter → Rust core → network) over IPv4 and IPv6, tested
@@ -105,7 +107,7 @@ core/           Rust workspace — networking engine shared by both platforms
   monitor/      continuous per-hop monitoring, route-change events, JSON export
   bandwidth/    throughput tests: own iperf3 client, xfr library
   doctor/       "why doesn't it work": the network checked layer by layer; service profiles (CLI)
-  tls/          TLS check: certificate chain, trust, interception, STARTTLS (CLI)
+  tls/          TLS check: certificate chain, trust, interception, STARTTLS
 cli/            `hoplens` command-line tool (macOS, Linux, Windows), a member of the core workspace
 docs/           design notes
 ```

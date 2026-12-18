@@ -308,6 +308,33 @@ void main() {
       expect(events.last.done, 1);
     });
 
+    test(
+      'TLS check through the core: a plain-text server, a closed port',
+      () async {
+        // A greeting instead of a TLS record: the handshake reads as plain
+        // text, a verdict, not an error.
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((s) {
+          s.write('220 mx.hoplens.test ESMTP\r\n');
+        });
+        addTearDown(server.close);
+        final r = await _engine.tlsCheck('127.0.0.1:${server.port}');
+        expect(r.verdict, 'handshake_failed');
+        expect(r.summary, contains('plain text'));
+        expect(r.chain, isEmpty);
+        expect(r.address, '127.0.0.1');
+
+        // Nothing listens: no connection, an error that says so.
+        final closed = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final port = closed.port;
+        await closed.close();
+        await expectLater(
+          _engine.tlsCheck('127.0.0.1:$port'),
+          throwsA(predicate((e) => '$e'.contains('refused the connection'))),
+        );
+      },
+    );
+
     test('errors of streaming calls arrive in the stream', () async {
       await expectLater(
         _engine.lanScan('not a subnet').toList(),

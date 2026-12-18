@@ -8,6 +8,7 @@ import '../monitor/path_monitor_screen.dart';
 import '../mtu/path_mtu_screen.dart';
 import '../scan/lan_scan_screen.dart';
 import '../scan/port_scan_screen.dart';
+import '../tls/tls_screen.dart';
 import '../net/net_engine.dart';
 import '../net/target_kind.dart';
 import '../netinfo/network_info_screen.dart';
@@ -1393,6 +1394,13 @@ final tools = <Tool>[
     Icons.speed,
     CupertinoIcons.speedometer,
     open: (engine) => BandwidthScreen(engine: engine),
+  ),
+  Tool(
+    'TLS check',
+    'Certificate, trust, interception',
+    Icons.verified_user,
+    CupertinoIcons.lock_shield,
+    open: (engine) => TlsCheckScreen(engine: engine),
   ),
 ];
 
