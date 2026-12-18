@@ -14,6 +14,7 @@ import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
+import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/main.dart';
@@ -208,6 +209,7 @@ void main() {
   setUp(() {
     SavedTargets.instance.reset();
     SavedServers.instance.reset();
+    WakeDevices.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
@@ -235,6 +237,14 @@ void main() {
         await _run(tester, tool);
         await _scrollAll(tester);
       }, variant: both);
+    }
+    for (final tool in androidTourTools) {
+      testWidgets(tool, (tester) async {
+        await openTool(tester, tool);
+        _narrow(tester);
+        await tester.pumpAndSettle();
+        await _scrollAll(tester);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.android));
     }
 
     testWidgets('Path MTU › a black hole located hop by hop', (tester) async {
@@ -344,6 +354,14 @@ void main() {
         await _checkGuidelines(tester);
         semantics.dispose();
       }, variant: both);
+    }
+    for (final tool in androidTourTools) {
+      testWidgets(tool, (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openTool(tester, tool);
+        await _checkGuidelines(tester);
+        semantics.dispose();
+      }, variant: TargetPlatformVariant.only(TargetPlatform.android));
     }
 
     testWidgets('Overview › measurements left with Back', (tester) async {

@@ -8,7 +8,9 @@ import '../monitor/path_monitor_screen.dart';
 import '../mtu/path_mtu_screen.dart';
 import '../scan/lan_scan_screen.dart';
 import '../scan/port_scan_screen.dart';
+import '../subnet/subnet_screen.dart';
 import '../tls/tls_screen.dart';
+import '../wol/wake_screen.dart';
 import '../net/net_engine.dart';
 import '../net/target_kind.dart';
 import '../netinfo/network_info_screen.dart';
@@ -1320,6 +1322,7 @@ class Tool {
     this.icon,
     this.cupertinoIcon, {
     required this.open,
+    this.notOnApple = false,
   });
 
   final String title;
@@ -1329,6 +1332,12 @@ class Tool {
 
   /// Builds the tool's screen.
   final Widget Function(NetEngine engine) open;
+
+  /// Left out of the list on iOS, where the platform does not allow it
+  /// (Wake-on-LAN's broadcast needs Apple's multicast entitlement).
+  final bool notOnApple;
+
+  bool shownIn(BuildContext context) => !(notOnApple && isApple(context));
 }
 
 final tools = <Tool>[
@@ -1402,6 +1411,21 @@ final tools = <Tool>[
     CupertinoIcons.lock_shield,
     open: (engine) => TlsCheckScreen(engine: engine),
   ),
+  Tool(
+    'Subnet calculator',
+    'Ranges, masks, splitting a network',
+    Icons.calculate_outlined,
+    CupertinoIcons.number,
+    open: (engine) => SubnetScreen(engine: engine),
+  ),
+  Tool(
+    'Wake-on-LAN',
+    'Wake a computer on this network',
+    Icons.power_settings_new,
+    CupertinoIcons.power,
+    open: (engine) => WakeOnLanScreen(engine: engine),
+    notOnApple: true,
+  ),
 ];
 
 class ToolsScreen extends StatelessWidget {
@@ -1417,7 +1441,7 @@ class ToolsScreen extends StatelessWidget {
       children: [
         AdaptiveSection(
           children: [
-            for (final t in tools)
+            for (final t in tools.where((t) => t.shownIn(context)))
               AdaptiveTile(
                 icon: AdaptiveIcon(t.icon, t.cupertinoIcon),
                 title: t.title,

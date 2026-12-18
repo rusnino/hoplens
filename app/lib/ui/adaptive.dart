@@ -925,6 +925,7 @@ class AdaptiveTextField extends StatelessWidget {
       decoration: InputDecoration(
         labelText: label,
         helperText: helper,
+        helperMaxLines: 3,
         hintText: hint,
         suffixText: suffixText,
         prefixIcon: prefix == null ? null : Icon(prefix!.material),
@@ -1068,6 +1069,7 @@ class AdaptiveTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.selected = false,
+    this.chevron = true,
   });
 
   final AdaptiveIcon? icon;
@@ -1078,6 +1080,11 @@ class AdaptiveTile extends StatelessWidget {
 
   /// The row whose page is open beside the list (list_detail.dart).
   final bool selected;
+
+  /// iOS: the disclosure chevron of a row that opens something. Off for a
+  /// row whose tap copies its value or acts in place (Apple HIG: the
+  /// chevron means navigation).
+  final bool chevron;
 
   @override
   Widget build(BuildContext context) {
@@ -1116,7 +1123,9 @@ class AdaptiveTile extends StatelessWidget {
                   child: trailing!,
                 ),
               ),
-        trailing: onTap == null ? null : const CupertinoListTileChevron(),
+        trailing: onTap == null || !chevron
+            ? null
+            : const CupertinoListTileChevron(),
         onTap: onTap,
       );
       return selected ? Semantics(selected: true, child: tile) : tile;

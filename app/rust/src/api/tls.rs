@@ -125,10 +125,19 @@ pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> 
     };
     let looked_up = Instant::now();
     let ip = hoplens_probe::resolve_with(&t.host, chosen)?;
-    let dns = t.host.parse::<IpAddr>().is_err().then(|| looked_up.elapsed());
+    let dns = t
+        .host
+        .parse::<IpAddr>()
+        .is_err()
+        .then(|| looked_up.elapsed());
     let opts = t.options(TIMEOUT, tls::IpVersion::Any);
-    let mut r = tls::check_addr(SocketAddr::new(ip, t.port), &t.host, &opts, &tls::Trust::load())
-        .map_err(|e| connect_error(ip, &t, e))?;
+    let mut r = tls::check_addr(
+        SocketAddr::new(ip, t.port),
+        &t.host,
+        &opts,
+        &tls::Trust::load(),
+    )
+    .map_err(|e| connect_error(ip, &t, e))?;
     r.timings.dns = dns;
     Ok(tls_report(&r))
 }

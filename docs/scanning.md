@@ -131,6 +131,38 @@ including MikroTik Winbox / API, Cisco Smart Install, NETCONF and BGP),
 The open-file limit is raised toward its hard limit before a scan (iOS
 starts apps at 256).
 
+## Wake-on-LAN
+
+Since v0.68 (Android). A sleeping computer keeps its network adapter
+listening for a **magic packet**: six bytes of `FF`, then its MAC address
+sixteen times (`hoplens_scan::magic_packet`; a six-byte SecureOn password
+can follow, which the app does not offer). The computer has no IP address
+that answers ARP while it sleeps, so `hoplens_scan::wake` sends the packet
+over an ordinary UDP socket with `SO_BROADCAST` to `255.255.255.255` and to
+the directed broadcast of every IPv4 network the device is on (a /24's
+`.255`; not /31 or /32, not link-local), three times each, to port 9 or 7.
+**Send to** replaces those with one address: a router that forwards the
+port to its LAN's broadcast wakes a computer from outside. With the
+computer's own address, the app then pings it every 2 s for 2 minutes and
+says when it answers.
+
+The MAC is read in the usual spellings (`00:1a:2b:3c:4d:5e`,
+`00-1A-2B-3C-4D-5E`, `001a.2b3c.4d5e`, `001a2b3c4d5e`); a multicast address
+(odd first byte) is refused. Saved computers (name, MAC, address, where to
+send, port) stay on the phone ([privacy.md](privacy.md)).
+
+**Not on iOS.** iOS lets an app send broadcast or multicast traffic only
+with Apple's `com.apple.developer.networking.multicast` entitlement, which
+the developer account asks Apple for (a form with the reason); without it
+the send fails with "No route to host". The tool is left out of the Tools
+list on iOS until the app has it (backlog). The LAN scan's IPv6 all-nodes
+ping waits for the same entitlement.
+
+**Android** needs no permission beyond `INTERNET` (targeting API 36; API 37
+brings `ACCESS_LOCAL_NETWORK`, see Platform notes). Android cannot read the
+neighbour (ARP) table since Android 10, so the LAN scan cannot fill in a
+device's MAC address: it is typed, or pasted from the router's client list.
+
 ## Notice
 
 Before the first scan (LAN or port) the app asks the user to scan only
@@ -156,6 +188,9 @@ starts by itself (the Ports tab waits for Scan).
   for r1.
 - Device tests on emulators and the simulator: a loopback LAN scan and a
   port scan of a local listener through the real core.
+- Wake-on-LAN (`wol.rs`): MAC spellings and refusals, the packet's bytes
+  with and without a password, directed broadcasts per prefix, and a packet
+  sent to a UDP listener on loopback arriving three times as built.
 
 ## Platform notes
 

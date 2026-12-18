@@ -23,7 +23,7 @@ PING
 • Latency chart with lost probes highlighted
 
 TRACEROUTE
-• Every hop on the path, discovered live — stop at any time
+• Every hop on the path, discovered live
 • Single path (Paris traceroute) or all paths through load balancers
 • Parallel probes per hop, so silent routers cost one timeout, not three
 • Router names (reverse DNS) and the network (ASN) that owns each hop
@@ -62,6 +62,9 @@ TLS CHECK
 • Whether the public web trusts it, and HTTPS interception by an
   antivirus or a proxy
 • Mail, LDAP, FTP and PostgreSQL ports through STARTTLS
+
+SMALL TOOLS
+• Subnet calculator for IPv4 and IPv6
 
 DNS / WHOIS / ASN
 • A, AAAA, CNAME, MX, NS, TXT, PTR, SOA, CAA and SRV records
@@ -112,6 +115,12 @@ The source code is public under the MIT / Apache-2.0 licenses:
 https://github.com/rusnino/hoplens
 
 Works without root or special permissions.
+
+Google Play only: under SMALL TOOLS, after the subnet calculator, add
+`• Wake-on-LAN for the computers on your network` (iOS lets apps send it
+only with Apple's multicast entitlement, so the App Store text leaves it
+out — [scanning.md](../scanning.md#wake-on-lan)). Play's text is then about
+3,980 characters.
 
 ## Keywords — App Store (≤ 100, comma-separated)
 

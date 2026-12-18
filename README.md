@@ -21,8 +21,8 @@ is not affiliated with any of them.
 > port scan (web ports with their server and certificate), TLS checks (the
 > certificate, its trust, HTTPS interception, STARTTLS), continuous path
 > monitoring, bandwidth tests against public
-> iperf3 servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups
-> and network info — each shareable as mtr-style text, an image or JSON —
+> iperf3 servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups,
+> network info, a subnet calculator and Wake-on-LAN (Android) — each shareable as mtr-style text, an image or JSON —
 > work end to end (Flutter → Rust core → network) over IPv4 and IPv6, tested
 > in CI against real Linux routers, real iperf3 and xfr servers and the live
 > internet; not yet tried on a physical phone. The UI follows Apple's Human

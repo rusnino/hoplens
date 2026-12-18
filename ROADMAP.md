@@ -81,6 +81,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.66 ✅ | Which process holds a connection or port: `hoplens sockets` — this computer's TCP and UDP sockets, listening ones first, with the local and remote address, the TCP state and the process holding each (PID and name; `-v` the executable's path and the user); filters for an address, a network or a host name, `-p` ports, `-l` listening, `-t` / `-u`, `-4` / `-6`, `-P` a process; TIME_WAIT counted (`-a` lists it). No root: Linux reads /proc (other users' processes unnamed, their user shown), macOS libproc (other users' processes counted), Windows the IP Helper tables (every PID and name); it says what it could not see and suggests sudo. `--json` (`hoplens-sockets/1`), exit status 1 when nothing matches; MCP tool `local_sockets` — [docs/cli.md](docs/cli.md#sockets) |
 | v0.67 ✅ | TLS check in the app: Tools › TLS check, a target's Ports tab and a port scan's TLS ports — the certificate, trust for the public web, interception, revocation from a stapled OCSP answer, Certificate Transparency, STARTTLS, the connection and times, shared as `hoplens-tls/1`; the same targets as `hoplens tls` (URLs with their schemes, through `hoplens_tls::Target`); a port scan asks its open web and TLS ports what they are (`Server`, the certificate) — [docs/tls.md](docs/tls.md#in-the-app) |
 | v0.67.1 ✅ | `hoplens tls` chooses STARTTLS and the HTTP request as the app does (core's `Target::options`): an HTTP request on every web port the app asks — 443, 4443, 5001, 6443, 8443, 9443 — not only 443 and 8443 — [docs/tls.md](docs/tls.md) |
+| v0.68 | Small tools: a **subnet calculator** (IPv4 and IPv6: network, mask, wildcard, broadcast, host range and count, kind of address, reverse-DNS zone, split into longer prefixes; starts with this device's network) and **Wake-on-LAN** on Android (the magic packet to every local broadcast or through a router, then ping until the computer answers; devices saved by name). Core: `hoplens_scan::wake` — [docs/lookup.md](docs/lookup.md#subnet-calculator), [docs/scanning.md](docs/scanning.md#wake-on-lan) |
 
 ## Backlog
 
@@ -139,6 +140,11 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       background gradient, lens, path, target hop), made on the Mac, next to
       the asset catalog's icons for iOS 18 —
       [docs/store/listing.md](docs/store/listing.md)
+- [ ] Wake-on-LAN on iOS: ask Apple for the multicast entitlement
+      (`com.apple.developer.networking.multicast`, a request form in the
+      developer account, by Ruslan), add it to the app's entitlements and
+      list the tool on iOS too; the LAN scan's IPv6 all-nodes ping needs it
+      as well — [docs/scanning.md](docs/scanning.md#wake-on-lan)
 - [ ] France: after ANSSI's attestation is uploaded to App Store Connect, add
       Apple's code to `Info.plist` as `ITSEncryptionExportComplianceCode` —
       [docs/store/encryption.md](docs/store/encryption.md)
@@ -205,8 +211,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
 - [ ] Ping from elsewhere in the world through an open network of probes (a
       third-party service: the privacy policy changes) —
       [docs/competitors.md](docs/competitors.md#ideas)
-- [ ] Wake-on-LAN and a subnet calculator —
-      [docs/competitors.md](docs/competitors.md#ideas)
 - [ ] A DNS-leak and VPN check: whether DNS queries leave the tunnel (needs
       a server that sees them) — [docs/competitors.md](docs/competitors.md#ideas)
 - [ ] Apple Watch: a running monitor at a glance (a native watchOS target,
@@ -244,6 +248,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       `rustls-platform-verifier` is in the app's tree already (through
       quinn) but not set up: Android needs its JNI initialisation —
       [docs/tls.md](docs/tls.md#in-the-app)
+- [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
+      Wake-on-LAN since v0.68), with `--to` and `--port` —
+      [docs/scanning.md](docs/scanning.md#wake-on-lan)
 - [ ] CLI: `hoplens ports` asks open web and TLS ports what they are, as
       the app does (`hoplens_scan::web_answers`) —
       [docs/tls.md](docs/tls.md#in-the-app)

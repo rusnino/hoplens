@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show Size, SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
+import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
@@ -38,6 +39,7 @@ void main() {
   setUp(() {
     SavedTargets.instance.reset();
     SavedServers.instance.reset();
+    WakeDevices.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();

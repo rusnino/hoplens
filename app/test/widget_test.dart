@@ -37,6 +37,7 @@ import 'package:hoplens/ui/adaptive.dart' show AdaptiveSection;
 import 'package:hoplens/ui/links.dart';
 import 'package:hoplens/ui/live.dart';
 import 'package:hoplens/ui/notify.dart';
+import 'package:hoplens/wol/wake_devices.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -298,6 +299,7 @@ void main() {
     sharer = shared = FakeSharer();
     SavedTargets.instance.reset();
     SavedServers.instance.reset();
+    WakeDevices.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
@@ -868,10 +870,14 @@ void main() {
       'Path monitor',
       'Bandwidth',
       'TLS check',
+      'Subnet calculator',
     ]) {
       await scrollToolsTo(tester, t);
       expect(find.text(t), findsOneWidget);
     }
+    // iOS lets apps broadcast only with the multicast entitlement.
+    final apple = debugDefaultTargetPlatformOverride == TargetPlatform.iOS;
+    expect(find.text('Wake-on-LAN'), apple ? findsNothing : findsOneWidget);
   }, variant: both);
 
   testWidgets('target: enter a host once, trace, switch tools, hop actions', (
@@ -1321,6 +1327,147 @@ void main() {
     expect(find.text('Not trusted'), findsOneWidget);
     expect(engine.tlsChecked.last.$1, '192.168.1.1:443');
   }, variant: both);
+
+  testWidgets('subnet calculator: this network, IPv6, errors, split', (
+    tester,
+  ) async {
+    await openTool(tester, 'Subnet calculator');
+    // Starts with this phone's own network.
+    expect(find.text('192.168.1.23/24'), findsOneWidget);
+    expect(find.text('192.168.1.0/24'), findsWidgets);
+    expect(find.text('255.255.255.0'), findsOneWidget);
+    expect(find.text('192.168.1.1 – 192.168.1.254'), findsOneWidget);
+    expect(find.text('254'), findsOneWidget);
+    expect(find.text('Private (RFC 1918)'), findsOneWidget);
+
+    await tester.enterText(field, '10.20.30.40 255.255.252.0');
+    await tester.pumpAndSettle();
+    expect(find.text('10.20.28.0/22'), findsWidgets);
+    expect(find.text('10.20.31.255'), findsOneWidget);
+    expect(find.text('1,022'), findsOneWidget);
+
+    await tester.enterText(field, '10.20.30.40');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Add the prefix length or the mask: 10.20.30.40/24'),
+      findsOneWidget,
+    );
+    await tester.enterText(field, '10.0.0.1 255.0.255.0');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('255.0.255.0 is not a netmask: its ones are not contiguous'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(field, '2001:db8:85a3::8a2e:370:7334/56');
+    await tester.pumpAndSettle();
+    expect(find.text('2001:db8:85a3::/56'), findsWidgets);
+    expect(find.text('Documentation'), findsOneWidget);
+    expect(find.text('256'), findsWidgets); // /64 networks in a /56
+
+    // Split into /58: four networks.
+    await scrollTo(tester, find.text('Into /57'));
+    await tester.tap(find.text('Into /57'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('/58 · 4 networks'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('2001:db8:85a3:c0::/58'));
+    expect(find.text('2001:db8:85a3:40::/58'), findsOneWidget);
+    expect(find.text('2001:db8:85a3:c0::/58'), findsOneWidget);
+
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'subnet');
+    expect((json['subnet'] as Map)['network'], '2001:db8:85a3::');
+    expect((json['subnet'] as Map)['prefix'], 56);
+  }, variant: both);
+
+  testWidgets('Wake-on-LAN: wakes, waits for it, keeps the device', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()..asleepFor['192.168.1.20'] = 4;
+    await openTool(tester, 'Wake-on-LAN', engine: engine);
+    expect(find.text('Wake'), findsOneWidget);
+
+    await tester.enterText(field.at(0), '00-1A-2B-3C-4D-5E');
+    await tester.enterText(field.at(1), '192.168.1.20');
+    await tester.pump();
+    await tester.tap(find.text('Wake'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(engine.woken.single, ('00:1a:2b:3c:4d:5e', null, 9));
+    expect(find.textContaining('Waiting for 192.168.1.20'), findsOneWidget);
+    expect(find.text('Stop'), findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('192.168.1.20 is awake'), findsOneWidget);
+    expect(find.textContaining('It answered ping after'), findsOneWidget);
+    expect(
+      find.text('Sent to 255.255.255.255:9 and 192.168.1.255:9'),
+      findsOneWidget,
+    );
+
+    // Saved under a name, then woken from the list through a router.
+    await tester.tap(find.byTooltip('Save device'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field.last, 'Office PC');
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+    expect(WakeDevices.instance.devices.single.name, 'Office PC');
+    await tester.enterText(field.at(1), '');
+    await tester.enterText(field.at(2), 'home.example.net');
+    await tester.tap(find.text('7 (echo)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Update device'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+    final d = WakeDevices.instance.devices.single;
+    expect([d.sendTo, d.port, d.host], ['home.example.net', 7, '']);
+
+    await scrollTo(tester, find.text('Office PC'));
+    await tester.tap(find.text('Office PC'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wake').last);
+    await tester.pumpAndSettle();
+    expect(engine.woken.last, ('00:1a:2b:3c:4d:5e', 'home.example.net', 7));
+    expect(find.text('Magic packet sent'), findsOneWidget);
+    expect(find.text('Sent to 203.0.113.7:7'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Wake-on-LAN: a bad MAC, no answer, a send that fails', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()..asleepFor['192.168.1.30'] = 1000;
+    await openTool(tester, 'Wake-on-LAN', engine: engine);
+    await tester.enterText(field.at(0), '00:1a:2b:3c:4d');
+    await tester.pump();
+    await tester.tap(find.text('Wake'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('"00:1a:2b:3c:4d" is not a MAC address'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(field.at(0), '001a.2b3c.4d5e');
+    await tester.enterText(field.at(1), '192.168.1.30');
+    await tester.tap(find.text('Wake'));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 70; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('No answer from 192.168.1.30 in 2 minutes'), findsOne);
+
+    engine.wakeFails = true;
+    await tester.tap(find.text('Wake'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('There is no route to this address from here.'),
+      findsOneWidget,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('TLS check: the verdict, the certificate, trust and sharing', (
     tester,

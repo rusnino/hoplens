@@ -17,7 +17,12 @@ const tourTools = [
   'DNS / WHOIS / ASN',
   'Network info',
   'TLS check',
+  'Subnet calculator',
 ];
+
+/// Tools on the Tools tab of Android only (iOS lets apps broadcast only with
+/// Apple's multicast entitlement).
+const androidTourTools = ['Wake-on-LAN'];
 
 /// Runs the tool's main action for a few seconds and stops it, so results
 /// (tables, charts, verdicts) are on screen.
