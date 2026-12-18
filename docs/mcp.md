@@ -58,11 +58,12 @@ All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 | `tls_check` | `hoplens tls`: protocol, certificate chain, public and system trust (HTTPS interception), times, Certificate Transparency, a stapled OCSP answer; STARTTLS on mail, LDAP, FTP, XMPP, PostgreSQL and MySQL ports ([tls.md](tls.md)) | `host` (host[:port] or a URL: `https://`, `smtp://`, `ldaps://`, `postgres://`…), `sni`, `http`, `starttls` (auto, none, smtp, imap, pop3, ldap, ftp, postgres, xmpp, mysql), `ip_version` |
 | `service_check` | `hoplens check`: a company's services from a profile file — names, ports, certificates, the clock against the domain controller ([profiles.md](profiles.md)) | `profile` (the file's path) |
 | `hosts_file` | `hoplens hosts` | `names` (at most 20) |
+| `local_sockets` | `hoplens sockets`: this machine's TCP and UDP sockets and the process holding each — what listens on a port, which program talks to an address ([cli.md](cli.md#sockets)). Without root, other users' processes stay unnamed (Linux) or their sockets missing (macOS), and `note` says so | `address` (IP, IP:port, network or host name), `ports` (at most 20), `listening`, `protocol` (tcp, udp), `ip_version`, `process` (PID or name) |
 
-A call that a target does not answer (100 % loss, a failing doctor layer) is
-a result, not an error. Errors of the command (a name that does not resolve,
-no permission for ICMP) come back as a tool error with the CLI's message, so
-the model can react.
+A call that a target does not answer (100 % loss, a failing doctor layer) or
+that no socket matches is a result, not an error. Errors of the command (a
+name that does not resolve, no permission for ICMP) come back as a tool
+error with the CLI's message, so the model can react.
 
 ## How it works
 
@@ -76,7 +77,7 @@ child is ended at once.
 Arguments are checked before anything runs: a host is one word without
 control characters that does not start with `-`, numbers stay in their
 ranges, DNS servers are IP addresses, record types and port lists come from
-a fixed set. Positional arguments are passed after `--`, so a value can
+a fixed set, a process name goes as one `--process=…` argument. Positional arguments are passed after `--`, so a value can
 never become an option.
 
 ## Protocol versions
