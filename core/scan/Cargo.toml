@@ -11,6 +11,9 @@ rust-version.workspace = true
 hoplens-lookup = { path = "../lookup" }
 hoplens-netinfo = { path = "../netinfo" }
 hoplens-probe = { path = "../probe" }
+# What open web ports answer (web.rs). Without the system trust store: the
+# CLI turns it on through its own dependency, the app leaves it out.
+hoplens-tls = { path = "../tls", default-features = false }
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "io-util"] }
 
 [target.'cfg(unix)'.dependencies]

@@ -79,6 +79,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.64 ✅ | TLS check, next: URL targets (`smtp://`, `smtps://`, `imap(s)://`, `pop3(s)://`, `ldap(s)://`, `ftp(s)://`, `postgres://`, `mysql://` — the scheme sets the port and STARTTLS, credentials in it are dropped), STARTTLS for XMPP (5222, 5269) and MySQL / MariaDB (3306), the certificate's embedded Certificate Transparency timestamps, and a stapled OCSP answer (good / revoked / unknown, its dates; revoked is a finding) — [docs/tls.md](docs/tls.md) |
 | v0.65 ✅ | The doctor compared with when it worked: `hoplens doctor --save FILE` keeps a run, `--compare FILE` adds what changed since — interfaces (IPv4, IPv6 /64), VPN, gateway, DNS servers, proxy, provider (AS), public addresses, the clock, and every layer whose result changed (text, `-r` table, `--json` `changes`); MCP `doctor` takes `baseline` — [docs/doctor.md](docs/doctor.md#compared-with-when-it-worked) |
 | v0.66 | Which process holds a connection or port: `hoplens sockets` — this computer's TCP and UDP sockets, listening ones first, with the local and remote address, the TCP state and the process holding each (PID and name; `-v` the executable's path and the user); filters for an address, a network or a host name, `-p` ports, `-l` listening, `-t` / `-u`, `-4` / `-6`, `-P` a process; TIME_WAIT counted (`-a` lists it). No root: Linux reads /proc (other users' processes unnamed, their user shown), macOS libproc (other users' processes counted), Windows the IP Helper tables (every PID and name); it says what it could not see and suggests sudo. `--json` (`hoplens-sockets/1`), exit status 1 when nothing matches; MCP tool `local_sockets` — [docs/cli.md](docs/cli.md#sockets) |
+| v0.67 | TLS check in the app: Tools › TLS check, a target's Ports tab and a port scan's TLS ports — the certificate, trust for the public web, interception, revocation from a stapled OCSP answer, Certificate Transparency, STARTTLS, the connection and times, shared as `hoplens-tls/1`; the same targets as `hoplens tls` (URLs with their schemes, through `hoplens_tls::Target`); a port scan asks its open web and TLS ports what they are (`Server`, the certificate) — [docs/tls.md](docs/tls.md#in-the-app) |
 
 ## Backlog
 
@@ -181,9 +182,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       iOS needs the multicast entitlement). Needs link-local addresses with
       their interface zone through the tools, and a way to match them to the
       IPv4 devices — [docs/scanning.md](docs/scanning.md)
-- [ ] Port scan: HTTP `Server` and TLS certificate details for open web
-      ports (sends a request, unlike today's passive banners) —
-      [docs/scanning.md](docs/scanning.md)
 
 **Desktop and command line** — plan and decisions:
 [docs/desktop.md](docs/desktop.md); the CLI: [docs/cli.md](docs/cli.md)
@@ -208,9 +206,17 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
 - [ ] TLS check, next: revocation from the CA (asking its OCSP responder,
       CRLs), checking SCT and OCSP signatures (the browsers' log list), SCTs
       sent in the handshake; which protocols and ciphers a server accepts;
-      post-quantum key exchange once rustls' ring provider has it; the TLS
-      check in the app (bridge, a screen); service profiles with these URL
-      schemes — [docs/tls.md](docs/tls.md)
+      post-quantum key exchange once rustls' ring provider has it; service
+      profiles with these URL schemes — [docs/tls.md](docs/tls.md)
+- [ ] TLS check in the app, next: this phone's own trust (SecTrust on iOS,
+      the system's X509TrustManager on Android), so a company or profile CA
+      reads as "trusted by this device only" instead of not trusted.
+      `rustls-platform-verifier` is in the app's tree already (through
+      quinn) but not set up: Android needs its JNI initialisation —
+      [docs/tls.md](docs/tls.md#in-the-app)
+- [ ] CLI: `hoplens ports` asks open web and TLS ports what they are, as
+      the app does (`hoplens_scan::web_answers`) —
+      [docs/tls.md](docs/tls.md#in-the-app)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
       traces, LAN scan and bandwidth commands; an AUR package and an APT
       repository for the `.deb` —

@@ -1,0 +1,226 @@
+/// How a TLS check reads, for the TLS check screen and the port scan's
+/// rows: the verdict's card, short lines, dates and the shared report's
+/// JSON (`hoplens-tls/1`, as `hoplens tls --json`). See docs/tls.md.
+library;
+
+import '../net/net_engine.dart';
+import '../net/path_verdict.dart';
+
+/// "2027-01-18", as the CLI's JSON writes dates (UTC).
+String isoDate(int unix) {
+  final d = DateTime.fromMillisecondsSinceEpoch(unix * 1000, isUtc: true);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year.toString().padLeft(4, '0')}-${two(d.month)}-${two(d.day)}';
+}
+
+/// "18 Jan 2027" (UTC).
+String certDate(int unix) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final d = DateTime.fromMillisecondsSinceEpoch(unix * 1000, isUtc: true);
+  return '${d.day} ${months[d.month - 1]} ${d.year}';
+}
+
+/// "31 days left", "1 day left", "expired 8 days ago", "expires today".
+String daysLeftText(int days) => switch (days) {
+  0 => 'expires today',
+  1 => '1 day left',
+  -1 => 'expired yesterday',
+  > 1 => '$days days left',
+  _ => 'expired ${-days} days ago',
+};
+
+String _sentence(String s) {
+  if (s.isEmpty) return s;
+  final first = s[0].toUpperCase() + s.substring(1);
+  return first.endsWith('.') ? first : '$first.';
+}
+
+/// The verdict as a card: a headline and the core's sentence.
+PathVerdict tlsVerdict(TlsReport r) {
+  final days = r.daysLeft;
+  final (Severity severity, String headline) = switch (r.verdict) {
+    'ok' => (Severity.good, 'Valid certificate'),
+    'expires_soon' => (
+      Severity.warning,
+      days == null || days < 1
+          ? 'The certificate expires soon'
+          : 'The certificate expires in ${days == 1 ? '1 day' : '$days days'}',
+    ),
+    'intercepted' => (
+      Severity.problem,
+      'Intercepted by ${r.interceptor ?? 'a proxy'}',
+    ),
+    'system_only' => (Severity.warning, 'Trusted by this device only'),
+    'untrusted' => (Severity.problem, 'Not trusted'),
+    'expired' => (Severity.problem, 'The certificate has expired'),
+    'not_yet_valid' => (Severity.problem, 'The certificate is not valid yet'),
+    'wrong_name' => (Severity.problem, 'A certificate for another name'),
+    'invalid' => (Severity.problem, 'Invalid certificate'),
+    'handshake_failed' => (Severity.problem, 'The TLS handshake failed'),
+    'revoked' => (Severity.problem, 'The certificate is revoked'),
+    'starttls_refused' => (
+      Severity.warning,
+      '${r.starttls ?? 'The service'} without TLS',
+    ),
+    'starttls_stripped' => (Severity.problem, 'STARTTLS is stripped'),
+    'starttls_failed' => (Severity.problem, 'STARTTLS failed'),
+    _ => (Severity.info, r.verdict),
+  };
+  return PathVerdict(
+    severity: severity,
+    headline: headline,
+    detail: _sentence(r.summary),
+  );
+}
+
+/// One line for a port's row: "example.com · R11 · 31 days left", or the
+/// verdict when there is no certificate to describe.
+String tlsLine(TlsReport r) {
+  final leaf = r.chain.firstOrNull;
+  if (leaf == null) return tlsVerdict(r).headline;
+  final days = r.daysLeft;
+  return [
+    leaf.names.firstOrNull ?? leaf.subject,
+    leaf.selfSigned ? 'self-signed' : leaf.issuer,
+    if (days != null) daysLeftText(days),
+  ].join(' · ');
+}
+
+/// Ports that speak TLS from the first byte, as the core asks them
+/// (`hoplens_tls::TLS_PORTS` and the HTTPS ports).
+bool isTlsPort(int port) => const {
+  443,
+  465,
+  563,
+  636,
+  853,
+  990,
+  993,
+  995,
+  3269,
+  4443,
+  5001,
+  5061,
+  6443,
+  8443,
+  9443,
+}.contains(port);
+
+/// The badge of a port's row: nothing when all is well.
+String? tlsFlag(TlsReport r) => switch (r.verdict) {
+  'ok' => null,
+  'expires_soon' => 'Expires soon',
+  'intercepted' => 'Intercepted',
+  'untrusted' => 'Not trusted',
+  'expired' => 'Expired',
+  'not_yet_valid' => 'Not valid yet',
+  'wrong_name' => 'Another name',
+  'handshake_failed' => 'Handshake failed',
+  'revoked' => 'Revoked',
+  _ => 'Invalid',
+};
+
+/// The stapled OCSP answer for a person: "Good, as of 15 Dec 2026",
+/// "Revoked on 1 Dec 2026", "Not stapled".
+String ocspText(TlsOcsp? o) => switch (o?.status) {
+  null => 'Not stapled',
+  'good' => switch (o!.thisUpdate) {
+    final t? => 'Good, as of ${certDate(t)}',
+    null => 'Good',
+  },
+  'revoked' => switch (o!.revoked) {
+    final t? => 'Revoked on ${certDate(t)}',
+    null => 'Revoked',
+  },
+  'unknown' => 'Unknown to the CA',
+  _ => 'Unreadable answer',
+};
+
+/// The leaf's embedded Certificate Transparency timestamps: "2 logs",
+/// "None in the certificate".
+String transparencyText(TlsCert leaf) => switch (leaf.scts.length) {
+  0 => 'None in the certificate',
+  1 => '1 log',
+  final n => '$n logs',
+};
+
+/// `hoplens-tls/1`, the CLI's JSON (`hoplens tls --json`); `system` is
+/// `null`: phones do not let an app read their trust store.
+Map<String, Object?> tlsJson(TlsReport r) => {
+  'format': 'hoplens-tls/1',
+  'host': r.host,
+  'sni': r.sni,
+  'address': r.address,
+  'port': r.port,
+  'timings_ms': {
+    'dns': r.dnsMs,
+    'tcp': r.tcpMs,
+    'tls': r.tlsMs,
+    'first_byte': r.firstByteMs,
+    'starttls': r.starttlsMs,
+  },
+  'version': r.version,
+  'cipher': r.cipher,
+  'key_exchange': r.keyExchange,
+  'alpn': r.alpn,
+  'http': switch (r.http) {
+    final h? => {
+      'status': h.status,
+      'server': h.server,
+      'location': h.location,
+    },
+    null => null,
+  },
+  'starttls': r.starttlsId == null
+      ? null
+      : {'protocol': r.starttlsId, 'banner': r.starttlsBanner},
+  'ocsp': switch (r.ocsp) {
+    final o? => {
+      'status': o.status,
+      'revoked': o.revoked == null ? null : isoDate(o.revoked!),
+      'produced': o.produced == null ? null : isoDate(o.produced!),
+      'this_update': o.thisUpdate == null ? null : isoDate(o.thisUpdate!),
+      'next_update': o.nextUpdate == null ? null : isoDate(o.nextUpdate!),
+    },
+    null => null,
+  },
+  'chain': [
+    for (final c in r.chain)
+      {
+        'subject': c.subject,
+        'issuer': c.issuer,
+        'names': c.names,
+        'not_before': isoDate(c.notBefore),
+        'not_after': isoDate(c.notAfter),
+        'key': c.key,
+        'self_signed': c.selfSigned,
+        'sha256': c.sha256,
+        'scts': [
+          for (final t in c.scts)
+            {'log_id': t.logId, 'logged': isoDate(t.logged)},
+        ],
+      },
+  ],
+  'trust': {'public': r.publicTrust, 'system': null},
+  'verdict': {
+    'id': r.verdict,
+    'text': r.summary,
+    'by': r.verdict == 'intercepted'
+        ? r.interceptor
+        : (r.verdict == 'untrusted' ? r.rootIssuer : null),
+    'days_left': r.daysLeft,
+  },
+};

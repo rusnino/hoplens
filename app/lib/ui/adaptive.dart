@@ -1093,7 +1093,15 @@ class AdaptiveTile extends StatelessWidget {
                 color: CupertinoTheme.of(context).primaryColor,
               ),
         title: Text(title),
-        subtitle: subtitle == null ? null : Text(subtitle!),
+        // One line, as CupertinoListTile has it, unless the subtitle has
+        // several (a port's banner and its web answer): each gets its own.
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle!,
+                maxLines: '\n'.allMatches(subtitle!).length + 1,
+                overflow: TextOverflow.ellipsis,
+              ),
         // CupertinoListTile gives the detail all the width it asks for: on a
         // small phone with large text it pushes past the edge. At most 40 %
         // of the screen, shortened with "…" (Material's ListTile does it).

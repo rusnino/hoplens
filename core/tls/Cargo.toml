@@ -7,14 +7,20 @@ license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["system-trust"]
+# Read this system's trust store (desktops); without it `system` is `None`.
+system-trust = ["dep:rustls-native-certs"]
+
 [dependencies]
 # ring, as the rest of the tree (quinn, xfr): no aws-lc C build.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # The public web's trust: Mozilla's root store.
 webpki-roots = "1"
 # This system's trust: macOS keychains, Windows' certificate store, Linux's
-# CA bundle (nothing on iOS and Android, which is reported).
-rustls-native-certs = "0.8"
+# CA bundle. Optional: phones cannot read theirs, and the app leaves it out
+# (`default-features = false`).
+rustls-native-certs = { version = "0.8", optional = true }
 x509-parser = "0.18"
 ring = "0.17"
 

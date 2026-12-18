@@ -10,6 +10,8 @@ import '../net/net_engine.dart';
 import '../share/report.dart';
 import '../share/share_report.dart';
 import '../target/ip_version.dart';
+import '../tls/tls_screen.dart';
+import '../tls/tls_text.dart';
 import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
@@ -82,6 +84,9 @@ class _PortScanScreenState extends State<PortScanScreen>
   int _total = 0;
   PortScanEvent? _last;
   final List<OpenPort> _open = [];
+
+  /// What the open web and TLS ports answered, by port.
+  final Map<int, PortWeb> _web = {};
   StreamSubscription<PortScanEvent>? _sub;
   int _run = 0;
 
@@ -104,6 +109,7 @@ class _PortScanScreenState extends State<PortScanScreen>
     if (!mounted || run != _run) return;
     setState(() {
       _open.clear();
+      _web.clear();
       _last = null;
       _error = null;
       _target = null;
@@ -125,7 +131,7 @@ class _PortScanScreenState extends State<PortScanScreen>
         _total = ports.length;
       });
       _sub = widget.engine
-          .scanPorts(ip, ports)
+          .scanPorts(ip, ports, host: _host.text.trim())
           .listen(
             (e) {
               if (!mounted || run != _run) return;
@@ -136,6 +142,7 @@ class _PortScanScreenState extends State<PortScanScreen>
                     ..add(p)
                     ..sort((a, b) => a.port.compareTo(b.port));
                 }
+                if (e.web case final w?) _web[w.port] = w;
               });
             },
             onError: (Object e) => _fail(run, e),
@@ -175,6 +182,9 @@ class _PortScanScreenState extends State<PortScanScreen>
     return switch (_phase) {
       _Phase.idle => 'Which TCP ports of the host accept connections',
       _Phase.running when _total == 0 => 'Preparing the scan…',
+      _Phase.running when (e?.webPending ?? 0) > 0 =>
+        '$open open · asking ${e!.webPending} web and TLS '
+            '${e.webPending == 1 ? 'port' : 'ports'} what they are…',
       _Phase.running =>
         'Scanning $target · $done of $_total ports'
             '${open > 0 ? ' · $open open' : ''}',
@@ -213,11 +223,18 @@ class _PortScanScreenState extends State<PortScanScreen>
           ReportColumn('Port', numeric: true),
           ReportColumn('Service'),
           ReportColumn('Banner', wide: true),
+          ReportColumn('Web and TLS', wide: true),
           ReportColumn('RTT, ms', numeric: true),
         ],
         rows: [
           for (final p in _open)
-            ['${p.port}', p.service ?? '', p.banner ?? '', reportMs(p.rttMs)],
+            [
+              '${p.port}',
+              p.service ?? '',
+              p.banner ?? '',
+              _webLines(_web[p.port]).join(' · '),
+              reportMs(p.rttMs),
+            ],
         ],
       ),
       json: {
@@ -234,9 +251,74 @@ class _PortScanScreenState extends State<PortScanScreen>
               'service': p.service,
               'banner': p.banner,
               'rtt_ms': jsonMs(p.rttMs),
+              if (_web[p.port] case final w?) ...{
+                if (w.status != null)
+                  'http': {
+                    'status': w.status,
+                    'server': w.server,
+                    'location': w.location,
+                  },
+                if (w.tls case final t?)
+                  'tls': {
+                    'verdict': t.verdict,
+                    'version': t.version,
+                    'subject': t.chain.firstOrNull?.subject,
+                    'names': t.chain.firstOrNull?.names,
+                    'issuer': t.chain.firstOrNull?.issuer,
+                    'not_after': switch (t.chain.firstOrNull) {
+                      final c? => isoDate(c.notAfter),
+                      null => null,
+                    },
+                    'days_left': t.daysLeft,
+                  },
+              },
             },
         ],
       },
+    );
+  }
+
+  /// The TLS check of [target] ("host" or "host:port"), on its own page.
+  void _openTls(BuildContext context, String target) => pushPage<void>(
+    context,
+    title: 'TLS check',
+    builder: (_) => TlsCheckScreen(
+      engine: widget.engine,
+      initialTarget: target,
+      family: _family,
+      autoStart: true,
+    ),
+  );
+
+  /// Copy host:port; for a TLS port (or one that answered with a
+  /// certificate) also its TLS check.
+  void _portActions(BuildContext context, int port) {
+    final address = _hostPort(_target ?? _host.text.trim(), port);
+    final tls = _web[port]?.tls != null || isTlsPort(port);
+    if (!tls) {
+      copyWithNotice(context, address);
+      return;
+    }
+    // The name typed, when there was one: it is what the certificate is for.
+    final typed = _host.text.trim();
+    final target = _hostPort(typed.isEmpty ? (_target ?? '') : typed, port);
+    showActionSheet(
+      context,
+      title: address,
+      actions: [
+        SheetAction(
+          label: 'TLS check',
+          icon: Icons.verified_user,
+          cupertinoIcon: CupertinoIcons.lock_shield,
+          onPressed: () => _openTls(context, target),
+        ),
+        SheetAction(
+          label: 'Copy host:port',
+          icon: Icons.copy,
+          cupertinoIcon: CupertinoIcons.doc_on_doc,
+          onPressed: () => copyWithNotice(context, address),
+        ),
+      ],
     );
   }
 
@@ -284,6 +366,21 @@ class _PortScanScreenState extends State<PortScanScreen>
               onPressed: _start,
             ),
       children: [
+        // On a target's page: its certificate, without a scan first.
+        if (embedded)
+          AdaptiveSection(
+            children: [
+              AdaptiveTile(
+                icon: const AdaptiveIcon(
+                  Icons.verified_user,
+                  CupertinoIcons.lock_shield,
+                ),
+                title: 'TLS check',
+                subtitle: 'Certificate, trust and interception on port 443',
+                onTap: () => _openTls(context, _host.text.trim()),
+              ),
+            ],
+          ),
         if (!embedded) ...[
           AdaptiveTextField(
             controller: _host,
@@ -320,7 +417,11 @@ class _PortScanScreenState extends State<PortScanScreen>
         if (_open.isNotEmpty)
           AdaptiveSection(
             header: 'Open ports',
-            footer: 'Tap a port to copy host:port.',
+            footer:
+                'Web and TLS ports are asked what they are once the scan '
+                'is done: the server’s name and, over TLS, its '
+                'certificate. Tap a port to copy host:port or check its '
+                'TLS.',
             children: [
               for (final p in _open)
                 AdaptiveTile(
@@ -331,12 +432,12 @@ class _PortScanScreenState extends State<PortScanScreen>
                   title: p.service == null
                       ? '${p.port}'
                       : '${p.port} · ${p.service}',
-                  subtitle: p.banner,
+                  subtitle: switch ([?p.banner, ..._webLines(_web[p.port])]) {
+                    [] => null,
+                    final lines => lines.join('\n'),
+                  },
                   trailing: Figure(msText(p.rttMs)),
-                  onTap: () => copyWithNotice(
-                    context,
-                    _hostPort(_target ?? _host.text.trim(), p.port),
-                  ),
+                  onTap: () => _portActions(context, p.port),
                 ),
             ],
           ),
@@ -348,6 +449,21 @@ class _PortScanScreenState extends State<PortScanScreen>
 /// "192.0.2.1:22", "[2001:db8::1]:22".
 String _hostPort(String host, int port) =>
     host.contains(':') ? '[$host]:$port' : '$host:$port';
+
+/// A web or TLS port's answer in a line or two: "HTTP 301 to
+/// https://example.com/ · nginx", "Not trusted · OpenWrt · self-signed ·
+/// 3370 days left".
+List<String> _webLines(PortWeb? w) {
+  if (w == null) return const [];
+  return [
+    if (w.status case final status?)
+      [
+        w.location == null ? 'HTTP $status' : 'HTTP $status to ${w.location}',
+        ?w.server,
+      ].join(' · '),
+    if (w.tls case final t?) [?tlsFlag(t), tlsLine(t)].join(' · '),
+  ];
+}
 
 class _Note extends StatelessWidget {
   const _Note(this.text);

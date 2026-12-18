@@ -319,7 +319,7 @@ void main() {
     await tapAction(tester, 'About HopLens');
     await tester.pumpAndSettle();
 
-    expect(find.text('Version 0.54.0'), findsOneWidget);
+    expect(find.text('Version 0.64.0'), findsOneWidget);
     await tester.tap(find.text('Privacy policy'));
     await tester.tap(find.text('Source code'));
     await tester.pump();
@@ -393,7 +393,7 @@ void main() {
     expect(about.path, '/rusnino/hoplens/issues/new');
     expect(about.queryParameters, {
       'template': 'bug.yml',
-      'version': '0.54.0',
+      'version': '0.64.0',
       'system': 'Android 15 (API 35)',
       'device': 'Google Pixel 7',
     });
@@ -420,11 +420,11 @@ void main() {
     );
     await tester.tap(find.text('Open GitHub'));
     await tester.pumpAndSettle();
-    expect(copied, startsWith('HopLens 0.54.0 · Ping · example.com'));
+    expect(copied, startsWith('HopLens 0.64.0 · Ping · example.com'));
     final uri = opened.single;
     expect(uri.queryParameters['tool'], 'Ping');
     expect(uri.queryParameters['title'], 'Ping: ');
-    expect(uri.queryParameters['version'], '0.54.0');
+    expect(uri.queryParameters['version'], '0.64.0');
   }, variant: both);
 
   testWidgets('about: notifications when a measurement ends', (tester) async {
@@ -867,7 +867,9 @@ void main() {
       'Port scan',
       'Path monitor',
       'Bandwidth',
+      'TLS check',
     ]) {
+      await scrollToolsTo(tester, t);
       expect(find.text(t), findsOneWidget);
     }
   }, variant: both);
@@ -1277,6 +1279,172 @@ void main() {
     expect(json['tool'], 'ports');
     expect((json['open'] as List).length, 4);
     expect(((json['open'] as List).first as Map)['banner'], isNotNull);
+  }, variant: both);
+
+  testWidgets('port scan: web and TLS ports say what they are', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'localNetworkExplained': true,
+      'scanNoticeAccepted': true,
+    });
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Port scan', engine: engine);
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    expect(find.text('4 open · 7 closed · 3 no answer'), findsOneWidget);
+    // The router's web pages and its self-signed certificate.
+    expect(
+      find.text('HTTP 302 to /cgi-bin/luci/ · lighttpd/1.4.76'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'HTTP 403 · lighttpd/1.4.76\n'
+        'Not trusted · OpenWrt · self-signed · 3370 days left',
+      ),
+      findsOneWidget,
+    );
+
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    final https = (json['open'] as List).cast<Map>().firstWhere(
+      (p) => p['port'] == 443,
+    );
+    expect((https['http'] as Map)['server'], 'lighttpd/1.4.76');
+    expect((https['tls'] as Map)['verdict'], 'untrusted');
+    expect((https['tls'] as Map)['days_left'], 3370);
+
+    // A TLS port opens its check; another port copies host:port.
+    await tester.tap(find.text('443 · HTTPS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TLS check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Not trusted'), findsOneWidget);
+    expect(engine.tlsChecked.last.$1, '192.168.1.1:443');
+  }, variant: both);
+
+  testWidgets('TLS check: the verdict, the certificate, trust and sharing', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'TLS check', engine: engine);
+    expect(
+      find.text('Certificate, trust and interception of a server'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Valid certificate'), findsOneWidget);
+    expect(
+      find.text(
+        'A valid certificate for example.com, from ISRG Root X1 '
+        '(publicly trusted).',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('93.184.215.14:443 · TLS 1.3 · 31 days left'), findsOne);
+    expect(find.text('example.com, www.example.com'), findsOneWidget);
+    expect(find.text('20 Oct 2026 – 18 Jan 2027'), findsOneWidget);
+    expect(find.text('31 days left'), findsOneWidget);
+    expect(find.text('R11, issued by ISRG Root X1'), findsOneWidget);
+    expect(find.text('Trusted'), findsOneWidget);
+    await scrollTo(tester, find.text('Certificate Transparency'));
+    expect(find.text('Good, as of 15 Dec 2026'), findsOneWidget);
+    expect(find.text('2 logs'), findsOneWidget);
+    await scrollTo(tester, find.text('nginx/1.26.2'));
+    expect(find.text('nginx/1.26.2'), findsOneWidget);
+
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'tls');
+    final tls = json['tls'] as Map;
+    expect(tls['format'], 'hoplens-tls/1');
+    expect((tls['verdict'] as Map)['id'], 'ok');
+    expect((tls['trust'] as Map)['public'], 'yes');
+    expect(((tls['chain'] as List).first as Map)['not_after'], '2027-01-18');
+    final leaf = (tls['chain'] as List).first as Map;
+    expect((leaf['scts'] as List).length, 2);
+    expect((tls['ocsp'] as Map)['status'], 'good');
+    expect((tls['ocsp'] as Map)['next_update'], '2026-12-22');
+    expect(HistoryStore.instance.entries.first.tool, 'tls');
+  }, variant: both);
+
+  testWidgets(
+    'TLS check: interception, a self-signed router, STARTTLS, errors',
+    (tester) async {
+      final engine = FakeNetEngine();
+      await openTool(tester, 'TLS check', engine: engine);
+      Future<void> check(String target) async {
+        if (field.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            field,
+            -200,
+            scrollable: find.byType(Scrollable).hitTestable().first,
+          );
+        }
+        await tester.enterText(field, target);
+        await tester.testTextInput.receiveAction(TextInputAction.go);
+        await tester.pumpAndSettle();
+      }
+
+      await check('intercepted.test');
+      expect(find.text('Intercepted by Kaspersky'), findsOneWidget);
+      expect(find.text('No: unknown issuer'), findsOneWidget);
+
+      await check('192.168.1.1');
+      expect(find.text('Not trusted'), findsOneWidget);
+      expect(find.text('OpenWrt (self-signed)'), findsOneWidget);
+
+      await check('revoked.test');
+      expect(find.text('The certificate is revoked'), findsOneWidget);
+      await scrollTo(tester, find.text('Revoked on 1 Dec 2026'));
+      expect(find.text('Revoked on 1 Dec 2026'), findsOneWidget);
+
+      // A URL's scheme reaches the core as typed (it picks the port and
+      // STARTTLS there).
+      await check('smtp://mx.example.com');
+      expect(engine.tlsChecked.last.$1, 'smtp://mx.example.com');
+
+      await check('expiring.test');
+      expect(find.text('The certificate expires in 10 days'), findsOneWidget);
+
+      await check('mail.example.com:587');
+      expect(engine.tlsChecked.last.$1, 'mail.example.com:587');
+      await scrollTo(tester, find.text('Greeting'));
+      expect(find.text('SMTP'), findsOneWidget);
+      expect(find.text('mx.example.com ESMTP Postfix (Debian/GNU)'), findsOne);
+
+      await check('closed.test');
+      expect(find.text('TLS check failed'), findsOneWidget);
+      expect(
+        find.textContaining('closed.test refused the connection on port 443'),
+        findsOneWidget,
+      );
+      expect(find.text('Valid certificate'), findsNothing);
+    },
+    variant: both,
+  );
+
+  testWidgets('target: the Ports tab opens the TLS check of the target', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await pumpApp(tester, engine);
+    await tester.enterText(field, 'example.com');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    await tapChoice(tester, 'Ports');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TLS check'));
+    await tester.pumpAndSettle();
+    expect(engine.tlsChecked.single.$1, 'example.com');
+    expect(find.text('Valid certificate'), findsOneWidget);
+
+    // Another port, typed in the field.
+    await tester.enterText(field.last, 'example.com:993');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(engine.tlsChecked.last.$1, 'example.com:993');
+    expect(find.text('93.184.215.14:993 · TLS 1.3 · 31 days left'), findsOne);
   }, variant: both);
 
   testWidgets('port scan: a custom list is checked', (tester) async {
@@ -1756,7 +1924,7 @@ void main() {
     await shareAs(tester, 'Text');
     expect(
       shared.texts.single,
-      startsWith('HopLens 0.54.0 · Ping · example.com'),
+      startsWith('HopLens 0.64.0 · Ping · example.com'),
     );
     expect(
       shared.texts.single,
@@ -2081,7 +2249,7 @@ void main() {
     final text = shared.texts.single;
     expect(
       text,
-      startsWith('HopLens 0.54.0 · Ping comparison · example.com\n'),
+      startsWith('HopLens 0.64.0 · Ping comparison · example.com\n'),
     );
     expect(text, contains('Result   Later run: Slower.'));
     expect(text, matches(RegExp(r'\n  Avg +12 ms +40 ms +worse\n')));
@@ -2199,7 +2367,7 @@ void main() {
 
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.54.0 · Ping · example.com\n'));
+    expect(text, startsWith('HopLens 0.64.0 · Ping · example.com\n'));
     expect(text, contains('Address                93.184.215.14'));
     expect(text, contains('Loss                   20.0%'));
     expect(text, contains('timeout'));
@@ -2958,7 +3126,7 @@ void main() {
     // Share → Text: an mtr-style table.
     await shareAs(tester, 'Text');
     final text = shared.texts.single;
-    expect(text, startsWith('HopLens 0.54.0 · Path monitor · example.com'));
+    expect(text, startsWith('HopLens 0.64.0 · Path monitor · example.com'));
     expect(text, matches(RegExp(r'#  Host .* AS .* Loss  Snt  Last')));
     expect(text, contains('192.168.1.1'));
     expect(

@@ -9,6 +9,7 @@ import '../share/report.dart';
 import '../share/report_image.dart';
 import '../share/share_report.dart';
 import '../target/target_screen.dart';
+import '../tls/tls_screen.dart';
 import '../ui/adaptive.dart';
 import '../ui/list_detail.dart';
 import 'compare.dart';
@@ -327,6 +328,16 @@ class HistoryDetail extends StatelessWidget {
     };
     if (tool != null) {
       openTarget(context, engine: engine, host: entry.target, tool: tool);
+    } else if (entry.tool == 'tls') {
+      pushPage(
+        context,
+        title: 'TLS check',
+        builder: (_) => TlsCheckScreen(
+          engine: engine,
+          initialTarget: entry.target,
+          autoStart: true,
+        ),
+      );
     } else if (entry.tool == 'lan') {
       pushPage(
         context,
@@ -365,6 +376,7 @@ AdaptiveIcon _icon(String tool) => switch (tool) {
     CupertinoIcons.chart_bar_alt_fill,
   ),
   'ports' => const AdaptiveIcon(Icons.radar, CupertinoIcons.scope),
+  'tls' => const AdaptiveIcon(Icons.verified_user, CupertinoIcons.lock_shield),
   'lan' => const AdaptiveIcon(Icons.lan_outlined, CupertinoIcons.wifi),
   'bandwidth' => const AdaptiveIcon(Icons.speed, CupertinoIcons.speedometer),
   _ => const AdaptiveIcon(Icons.history, CupertinoIcons.clock),

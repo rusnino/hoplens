@@ -10,6 +10,7 @@ import 'api/monitor.dart';
 import 'api/netinfo.dart';
 import 'api/probe.dart';
 import 'api/scan.dart';
+import 'api/tls.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -75,7 +76,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -607867163;
+  int get rustContentHash => -1346584779;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -173,10 +174,16 @@ abstract class RustLibApi extends BaseApi {
 
   Stream<PortScanEvent> crateApiScanScanPorts({
     required String target,
+    String? host,
     required List<int> ports,
   });
 
   PingSummary crateApiProbeSummarize({required List<double?> rttsMs});
+
+  Future<TlsReport> crateApiTlsTlsCheck({
+    required String target,
+    required IpFamily family,
+  });
 
   Future<TraceHop> crateApiProbeTraceHop({
     required String target,
@@ -962,6 +969,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Stream<PortScanEvent> crateApiScanScanPorts({
     required String target,
+    String? host,
     required List<int> ports,
   }) {
     final events = RustStreamSink<PortScanEvent>();
@@ -971,6 +979,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           callFfi: (port_) {
             final serializer = SseSerializer(generalizedFrbRustBinding);
             sse_encode_String(target, serializer);
+            sse_encode_opt_String(host, serializer);
             sse_encode_list_prim_u_16_loose(ports, serializer);
             sse_encode_StreamSink_port_scan_event_Sse(events, serializer);
             pdeCallFfi(
@@ -985,7 +994,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             decodeErrorData: sse_decode_AnyhowException,
           ),
           constMeta: kCrateApiScanScanPortsConstMeta,
-          argValues: [target, ports, events],
+          argValues: [target, host, ports, events],
           apiImpl: this,
         ),
       ),
@@ -995,7 +1004,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiScanScanPortsConstMeta => const TaskConstMeta(
     debugName: "scan_ports",
-    argNames: ["target", "ports", "events"],
+    argNames: ["target", "host", "ports", "events"],
   );
 
   @override
@@ -1022,6 +1031,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "summarize", argNames: ["rttsMs"]);
 
   @override
+  Future<TlsReport> crateApiTlsTlsCheck({
+    required String target,
+    required IpFamily family,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(target, serializer);
+          sse_encode_ip_family(family, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tls_report,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTlsTlsCheckConstMeta,
+        argValues: [target, family],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTlsTlsCheckConstMeta => const TaskConstMeta(
+    debugName: "tls_check",
+    argNames: ["target", "family"],
+  );
+
+  @override
   Future<TraceHop> crateApiProbeTraceHop({
     required String target,
     required int ttl,
@@ -1045,7 +1088,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1095,7 +1138,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1129,7 +1172,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1155,7 +1198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1341,6 +1384,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
   BwProgress dco_decode_box_autoadd_bw_progress(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_bw_progress(raw);
@@ -1356,6 +1405,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double dco_decode_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
   }
 
   @protected
@@ -1380,6 +1435,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PathMtu dco_decode_box_autoadd_path_mtu(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_path_mtu(raw);
+  }
+
+  @protected
+  PortWeb dco_decode_box_autoadd_port_web(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_port_web(raw);
+  }
+
+  @protected
+  TlsHttp dco_decode_box_autoadd_tls_http(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tls_http(raw);
+  }
+
+  @protected
+  TlsOcsp dco_decode_box_autoadd_tls_ocsp(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tls_ocsp(raw);
+  }
+
+  @protected
+  TlsReport dco_decode_box_autoadd_tls_report(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tls_report(raw);
   }
 
   @protected
@@ -1524,6 +1603,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_i_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
   }
 
   @protected
@@ -1706,6 +1791,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TlsCert> dco_decode_list_tls_cert(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tls_cert).toList();
+  }
+
+  @protected
+  List<TlsSct> dco_decode_list_tls_sct(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tls_sct).toList();
+  }
+
+  @protected
   List<WhoisPart> dco_decode_list_whois_part(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_whois_part).toList();
@@ -1871,6 +1968,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_bool(raw);
+  }
+
+  @protected
   BwProgress? dco_decode_opt_box_autoadd_bw_progress(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bw_progress(raw);
@@ -1886,6 +1989,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_f_64(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
   }
 
   @protected
@@ -1910,6 +2019,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PathMtu? dco_decode_opt_box_autoadd_path_mtu(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_path_mtu(raw);
+  }
+
+  @protected
+  PortWeb? dco_decode_opt_box_autoadd_port_web(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_port_web(raw);
+  }
+
+  @protected
+  TlsHttp? dco_decode_opt_box_autoadd_tls_http(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tls_http(raw);
+  }
+
+  @protected
+  TlsOcsp? dco_decode_opt_box_autoadd_tls_ocsp(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tls_ocsp(raw);
+  }
+
+  @protected
+  TlsReport? dco_decode_opt_box_autoadd_tls_report(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_tls_report(raw);
   }
 
   @protected
@@ -1994,8 +2127,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PortScanEvent dco_decode_port_scan_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return PortScanEvent(
       done: dco_decode_u_32(arr[0]),
       total: dco_decode_u_32(arr[1]),
@@ -2004,6 +2137,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       filtered: dco_decode_u_32(arr[4]),
       unreachable: dco_decode_u_32(arr[5]),
       openPort: dco_decode_opt_box_autoadd_open_port(arr[6]),
+      webPending: dco_decode_u_32(arr[7]),
+      web: dco_decode_opt_box_autoadd_port_web(arr[8]),
+    );
+  }
+
+  @protected
+  PortWeb dco_decode_port_web(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return PortWeb(
+      port: dco_decode_u_16(arr[0]),
+      status: dco_decode_opt_box_autoadd_u_16(arr[1]),
+      server: dco_decode_opt_String(arr[2]),
+      location: dco_decode_opt_String(arr[3]),
+      tls: dco_decode_opt_box_autoadd_tls_report(arr[4]),
     );
   }
 
@@ -2037,6 +2187,102 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return PublicIp(
       ip: dco_decode_String(arr[0]),
       asn: dco_decode_opt_box_autoadd_asn_result(arr[1]),
+    );
+  }
+
+  @protected
+  TlsCert dco_decode_tls_cert(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return TlsCert(
+      subject: dco_decode_String(arr[0]),
+      issuer: dco_decode_String(arr[1]),
+      names: dco_decode_list_String(arr[2]),
+      notBefore: dco_decode_i_64(arr[3]),
+      notAfter: dco_decode_i_64(arr[4]),
+      key: dco_decode_String(arr[5]),
+      selfSigned: dco_decode_bool(arr[6]),
+      sha256: dco_decode_String(arr[7]),
+      scts: dco_decode_list_tls_sct(arr[8]),
+    );
+  }
+
+  @protected
+  TlsHttp dco_decode_tls_http(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TlsHttp(
+      status: dco_decode_u_16(arr[0]),
+      server: dco_decode_opt_String(arr[1]),
+      location: dco_decode_opt_String(arr[2]),
+    );
+  }
+
+  @protected
+  TlsOcsp dco_decode_tls_ocsp(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return TlsOcsp(
+      status: dco_decode_String(arr[0]),
+      revoked: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      produced: dco_decode_opt_box_autoadd_i_64(arr[2]),
+      thisUpdate: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      nextUpdate: dco_decode_opt_box_autoadd_i_64(arr[4]),
+    );
+  }
+
+  @protected
+  TlsReport dco_decode_tls_report(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
+    return TlsReport(
+      host: dco_decode_String(arr[0]),
+      sni: dco_decode_String(arr[1]),
+      address: dco_decode_String(arr[2]),
+      port: dco_decode_u_16(arr[3]),
+      dnsMs: dco_decode_opt_box_autoadd_f_64(arr[4]),
+      tcpMs: dco_decode_f_64(arr[5]),
+      starttlsMs: dco_decode_opt_box_autoadd_f_64(arr[6]),
+      tlsMs: dco_decode_opt_box_autoadd_f_64(arr[7]),
+      firstByteMs: dco_decode_opt_box_autoadd_f_64(arr[8]),
+      version: dco_decode_opt_String(arr[9]),
+      cipher: dco_decode_opt_String(arr[10]),
+      keyExchange: dco_decode_opt_String(arr[11]),
+      alpn: dco_decode_opt_String(arr[12]),
+      chain: dco_decode_list_tls_cert(arr[13]),
+      publicTrusted: dco_decode_opt_box_autoadd_bool(arr[14]),
+      publicTrust: dco_decode_opt_String(arr[15]),
+      publicProblem: dco_decode_opt_String(arr[16]),
+      http: dco_decode_opt_box_autoadd_tls_http(arr[17]),
+      starttls: dco_decode_opt_String(arr[18]),
+      starttlsId: dco_decode_opt_String(arr[19]),
+      starttlsBanner: dco_decode_opt_String(arr[20]),
+      ocsp: dco_decode_opt_box_autoadd_tls_ocsp(arr[21]),
+      verdict: dco_decode_String(arr[22]),
+      summary: dco_decode_String(arr[23]),
+      interceptor: dco_decode_opt_String(arr[24]),
+      daysLeft: dco_decode_opt_box_autoadd_i_64(arr[25]),
+      rootIssuer: dco_decode_opt_String(arr[26]),
+    );
+  }
+
+  @protected
+  TlsSct dco_decode_tls_sct(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TlsSct(
+      logId: dco_decode_String(arr[0]),
+      logged: dco_decode_i_64(arr[1]),
     );
   }
 
@@ -2299,6 +2545,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_bool(deserializer));
+  }
+
+  @protected
   BwProgress sse_decode_box_autoadd_bw_progress(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_bw_progress(deserializer));
@@ -2314,6 +2566,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_f_64(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
   }
 
   @protected
@@ -2338,6 +2596,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PathMtu sse_decode_box_autoadd_path_mtu(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_path_mtu(deserializer));
+  }
+
+  @protected
+  PortWeb sse_decode_box_autoadd_port_web(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_port_web(deserializer));
+  }
+
+  @protected
+  TlsHttp sse_decode_box_autoadd_tls_http(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tls_http(deserializer));
+  }
+
+  @protected
+  TlsOcsp sse_decode_box_autoadd_tls_ocsp(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tls_ocsp(deserializer));
+  }
+
+  @protected
+  TlsReport sse_decode_box_autoadd_tls_report(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tls_report(deserializer));
   }
 
   @protected
@@ -2491,6 +2773,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
   }
 
   @protected
@@ -2776,6 +3064,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TlsCert> sse_decode_list_tls_cert(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TlsCert>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tls_cert(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TlsSct> sse_decode_list_tls_sct(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TlsSct>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tls_sct(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<WhoisPart> sse_decode_list_whois_part(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -2979,6 +3291,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_bool(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BwProgress? sse_decode_opt_box_autoadd_bw_progress(
     SseDeserializer deserializer,
   ) {
@@ -3010,6 +3333,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_f_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
     } else {
       return null;
     }
@@ -3054,6 +3388,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_path_mtu(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PortWeb? sse_decode_opt_box_autoadd_port_web(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_port_web(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TlsHttp? sse_decode_opt_box_autoadd_tls_http(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tls_http(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TlsOcsp? sse_decode_opt_box_autoadd_tls_ocsp(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tls_ocsp(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  TlsReport? sse_decode_opt_box_autoadd_tls_report(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_tls_report(deserializer));
     } else {
       return null;
     }
@@ -3184,6 +3564,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_filtered = sse_decode_u_32(deserializer);
     var var_unreachable = sse_decode_u_32(deserializer);
     var var_openPort = sse_decode_opt_box_autoadd_open_port(deserializer);
+    var var_webPending = sse_decode_u_32(deserializer);
+    var var_web = sse_decode_opt_box_autoadd_port_web(deserializer);
     return PortScanEvent(
       done: var_done,
       total: var_total,
@@ -3192,6 +3574,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       filtered: var_filtered,
       unreachable: var_unreachable,
       openPort: var_openPort,
+      webPending: var_webPending,
+      web: var_web,
+    );
+  }
+
+  @protected
+  PortWeb sse_decode_port_web(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_port = sse_decode_u_16(deserializer);
+    var var_status = sse_decode_opt_box_autoadd_u_16(deserializer);
+    var var_server = sse_decode_opt_String(deserializer);
+    var var_location = sse_decode_opt_String(deserializer);
+    var var_tls = sse_decode_opt_box_autoadd_tls_report(deserializer);
+    return PortWeb(
+      port: var_port,
+      status: var_status,
+      server: var_server,
+      location: var_location,
+      tls: var_tls,
     );
   }
 
@@ -3225,6 +3626,130 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_ip = sse_decode_String(deserializer);
     var var_asn = sse_decode_opt_box_autoadd_asn_result(deserializer);
     return PublicIp(ip: var_ip, asn: var_asn);
+  }
+
+  @protected
+  TlsCert sse_decode_tls_cert(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_subject = sse_decode_String(deserializer);
+    var var_issuer = sse_decode_String(deserializer);
+    var var_names = sse_decode_list_String(deserializer);
+    var var_notBefore = sse_decode_i_64(deserializer);
+    var var_notAfter = sse_decode_i_64(deserializer);
+    var var_key = sse_decode_String(deserializer);
+    var var_selfSigned = sse_decode_bool(deserializer);
+    var var_sha256 = sse_decode_String(deserializer);
+    var var_scts = sse_decode_list_tls_sct(deserializer);
+    return TlsCert(
+      subject: var_subject,
+      issuer: var_issuer,
+      names: var_names,
+      notBefore: var_notBefore,
+      notAfter: var_notAfter,
+      key: var_key,
+      selfSigned: var_selfSigned,
+      sha256: var_sha256,
+      scts: var_scts,
+    );
+  }
+
+  @protected
+  TlsHttp sse_decode_tls_http(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_status = sse_decode_u_16(deserializer);
+    var var_server = sse_decode_opt_String(deserializer);
+    var var_location = sse_decode_opt_String(deserializer);
+    return TlsHttp(
+      status: var_status,
+      server: var_server,
+      location: var_location,
+    );
+  }
+
+  @protected
+  TlsOcsp sse_decode_tls_ocsp(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_status = sse_decode_String(deserializer);
+    var var_revoked = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_produced = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_thisUpdate = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_nextUpdate = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return TlsOcsp(
+      status: var_status,
+      revoked: var_revoked,
+      produced: var_produced,
+      thisUpdate: var_thisUpdate,
+      nextUpdate: var_nextUpdate,
+    );
+  }
+
+  @protected
+  TlsReport sse_decode_tls_report(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_host = sse_decode_String(deserializer);
+    var var_sni = sse_decode_String(deserializer);
+    var var_address = sse_decode_String(deserializer);
+    var var_port = sse_decode_u_16(deserializer);
+    var var_dnsMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_tcpMs = sse_decode_f_64(deserializer);
+    var var_starttlsMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_tlsMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_firstByteMs = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_version = sse_decode_opt_String(deserializer);
+    var var_cipher = sse_decode_opt_String(deserializer);
+    var var_keyExchange = sse_decode_opt_String(deserializer);
+    var var_alpn = sse_decode_opt_String(deserializer);
+    var var_chain = sse_decode_list_tls_cert(deserializer);
+    var var_publicTrusted = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_publicTrust = sse_decode_opt_String(deserializer);
+    var var_publicProblem = sse_decode_opt_String(deserializer);
+    var var_http = sse_decode_opt_box_autoadd_tls_http(deserializer);
+    var var_starttls = sse_decode_opt_String(deserializer);
+    var var_starttlsId = sse_decode_opt_String(deserializer);
+    var var_starttlsBanner = sse_decode_opt_String(deserializer);
+    var var_ocsp = sse_decode_opt_box_autoadd_tls_ocsp(deserializer);
+    var var_verdict = sse_decode_String(deserializer);
+    var var_summary = sse_decode_String(deserializer);
+    var var_interceptor = sse_decode_opt_String(deserializer);
+    var var_daysLeft = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_rootIssuer = sse_decode_opt_String(deserializer);
+    return TlsReport(
+      host: var_host,
+      sni: var_sni,
+      address: var_address,
+      port: var_port,
+      dnsMs: var_dnsMs,
+      tcpMs: var_tcpMs,
+      starttlsMs: var_starttlsMs,
+      tlsMs: var_tlsMs,
+      firstByteMs: var_firstByteMs,
+      version: var_version,
+      cipher: var_cipher,
+      keyExchange: var_keyExchange,
+      alpn: var_alpn,
+      chain: var_chain,
+      publicTrusted: var_publicTrusted,
+      publicTrust: var_publicTrust,
+      publicProblem: var_publicProblem,
+      http: var_http,
+      starttls: var_starttls,
+      starttlsId: var_starttlsId,
+      starttlsBanner: var_starttlsBanner,
+      ocsp: var_ocsp,
+      verdict: var_verdict,
+      summary: var_summary,
+      interceptor: var_interceptor,
+      daysLeft: var_daysLeft,
+      rootIssuer: var_rootIssuer,
+    );
+  }
+
+  @protected
+  TlsSct sse_decode_tls_sct(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_logId = sse_decode_String(deserializer);
+    var var_logged = sse_decode_i_64(deserializer);
+    return TlsSct(logId: var_logId, logged: var_logged);
   }
 
   @protected
@@ -3520,6 +4045,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_bw_progress(
     BwProgress self,
     SseSerializer serializer,
@@ -3541,6 +4072,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_f_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
   }
 
   @protected
@@ -3571,6 +4111,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_path_mtu(PathMtu self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_path_mtu(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_port_web(PortWeb self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_port_web(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tls_http(TlsHttp self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tls_http(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tls_ocsp(TlsOcsp self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tls_ocsp(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tls_report(
+    TlsReport self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tls_report(self, serializer);
   }
 
   @protected
@@ -3685,6 +4252,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
   }
 
   @protected
@@ -3937,6 +4510,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_tls_cert(List<TlsCert> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tls_cert(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_tls_sct(List<TlsSct> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tls_sct(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_whois_part(
     List<WhoisPart> self,
     SseSerializer serializer,
@@ -4084,6 +4675,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_bool(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bw_progress(
     BwProgress? self,
     SseSerializer serializer,
@@ -4116,6 +4717,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_f_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
     }
   }
 
@@ -4168,6 +4782,58 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_path_mtu(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_port_web(
+    PortWeb? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_port_web(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tls_http(
+    TlsHttp? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tls_http(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tls_ocsp(
+    TlsOcsp? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tls_ocsp(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_tls_report(
+    TlsReport? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_tls_report(self, serializer);
     }
   }
 
@@ -4263,6 +4929,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.filtered, serializer);
     sse_encode_u_32(self.unreachable, serializer);
     sse_encode_opt_box_autoadd_open_port(self.openPort, serializer);
+    sse_encode_u_32(self.webPending, serializer);
+    sse_encode_opt_box_autoadd_port_web(self.web, serializer);
+  }
+
+  @protected
+  void sse_encode_port_web(PortWeb self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self.port, serializer);
+    sse_encode_opt_box_autoadd_u_16(self.status, serializer);
+    sse_encode_opt_String(self.server, serializer);
+    sse_encode_opt_String(self.location, serializer);
+    sse_encode_opt_box_autoadd_tls_report(self.tls, serializer);
   }
 
   @protected
@@ -4286,6 +4964,77 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.ip, serializer);
     sse_encode_opt_box_autoadd_asn_result(self.asn, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_cert(TlsCert self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.subject, serializer);
+    sse_encode_String(self.issuer, serializer);
+    sse_encode_list_String(self.names, serializer);
+    sse_encode_i_64(self.notBefore, serializer);
+    sse_encode_i_64(self.notAfter, serializer);
+    sse_encode_String(self.key, serializer);
+    sse_encode_bool(self.selfSigned, serializer);
+    sse_encode_String(self.sha256, serializer);
+    sse_encode_list_tls_sct(self.scts, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_http(TlsHttp self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_16(self.status, serializer);
+    sse_encode_opt_String(self.server, serializer);
+    sse_encode_opt_String(self.location, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_ocsp(TlsOcsp self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.status, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.revoked, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.produced, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.thisUpdate, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.nextUpdate, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_report(TlsReport self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.host, serializer);
+    sse_encode_String(self.sni, serializer);
+    sse_encode_String(self.address, serializer);
+    sse_encode_u_16(self.port, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.dnsMs, serializer);
+    sse_encode_f_64(self.tcpMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.starttlsMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.tlsMs, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.firstByteMs, serializer);
+    sse_encode_opt_String(self.version, serializer);
+    sse_encode_opt_String(self.cipher, serializer);
+    sse_encode_opt_String(self.keyExchange, serializer);
+    sse_encode_opt_String(self.alpn, serializer);
+    sse_encode_list_tls_cert(self.chain, serializer);
+    sse_encode_opt_box_autoadd_bool(self.publicTrusted, serializer);
+    sse_encode_opt_String(self.publicTrust, serializer);
+    sse_encode_opt_String(self.publicProblem, serializer);
+    sse_encode_opt_box_autoadd_tls_http(self.http, serializer);
+    sse_encode_opt_String(self.starttls, serializer);
+    sse_encode_opt_String(self.starttlsId, serializer);
+    sse_encode_opt_String(self.starttlsBanner, serializer);
+    sse_encode_opt_box_autoadd_tls_ocsp(self.ocsp, serializer);
+    sse_encode_String(self.verdict, serializer);
+    sse_encode_String(self.summary, serializer);
+    sse_encode_opt_String(self.interceptor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.daysLeft, serializer);
+    sse_encode_opt_String(self.rootIssuer, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_sct(TlsSct self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.logId, serializer);
+    sse_encode_i_64(self.logged, serializer);
   }
 
   @protected

@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use clap::Args;
 use hoplens_tls::{
-    CertInfo, IpVersion, Ocsp, OcspStatus, Options, Report, StartTls, Trusted, Verdict,
+    CertInfo, IpVersion, Mode, Ocsp, OcspStatus, Options, Report, StartTls, Target, Trusted,
+    Verdict,
 };
 use serde::Serialize;
 
-use crate::doctor::parse_target;
 use crate::target::seconds;
 use crate::text::ms;
 
@@ -72,111 +72,9 @@ fn starttls_for(asked: Option<&str>, port: u16) -> Option<StartTls> {
     }
 }
 
-/// What the command line names: where, and, from a URL, how.
-#[derive(Debug, PartialEq, Eq)]
-struct Target {
-    host: String,
-    port: u16,
-    /// `None`: by the port and `--starttls`.
-    mode: Option<Mode>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Mode {
-    /// `https://`: TLS, then a GET of this path.
-    Web(String),
-    /// `smtps://`, `imaps://`, `ldaps://`…: TLS from the first byte.
-    Direct,
-    /// `smtp://`, `imap://`, `ldap://`…: STARTTLS first.
-    StartTls(StartTls),
-}
-
-/// The URL schemes besides https: their port, and STARTTLS or TLS from the
-/// first byte.
-const SCHEMES: &[(&str, u16, Option<StartTls>)] = &[
-    ("smtp", 25, Some(StartTls::Smtp)),
-    ("smtps", 465, None),
-    ("imap", 143, Some(StartTls::Imap)),
-    ("imaps", 993, None),
-    ("pop3", 110, Some(StartTls::Pop3)),
-    ("pop3s", 995, None),
-    ("ldap", 389, Some(StartTls::Ldap)),
-    ("ldaps", 636, None),
-    ("ftp", 21, Some(StartTls::Ftp)),
-    ("ftps", 990, None),
-    ("postgres", 5432, Some(StartTls::Postgres)),
-    ("postgresql", 5432, Some(StartTls::Postgres)),
-    ("mysql", 3306, Some(StartTls::Mysql)),
-];
-
-/// Whether `authority` names a port: `host:port` or `[v6]:port`, not a bare
-/// IPv6 address.
-fn has_port(authority: &str) -> bool {
-    match authority.strip_prefix('[') {
-        Some(rest) => rest.contains("]:"),
-        None => authority.matches(':').count() == 1,
-    }
-}
-
-/// `host[:port]` or a URL.
+/// `host[:port]` or a URL, read as the app reads it ([`Target::parse`]).
 fn parse(s: &str) -> anyhow::Result<Target> {
-    let s = s.trim();
-    let Some((scheme, rest)) = s.split_once("://") else {
-        let t = parse_target(s)?;
-        return Ok(Target {
-            host: t.host,
-            port: t.port,
-            mode: None,
-        });
-    };
-    let scheme = scheme.to_ascii_lowercase();
-    let (authority, path) = match rest.find(['/', '?', '#']) {
-        Some(i) => (&rest[..i], &rest[i..]),
-        None => (rest, ""),
-    };
-    // user:password@ in an ldap:// or postgres:// URL: dropped, never shown.
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, a)| a);
-    let (default, mode) = match scheme.as_str() {
-        "http" => anyhow::bail!("{s}: plain HTTP has no TLS; use https:// or a host name"),
-        "https" => {
-            let path = if path.is_empty() || path.starts_with('#') {
-                "/".to_owned()
-            } else if path.starts_with('?') {
-                format!("/{path}")
-            } else {
-                path.split('#').next().unwrap_or("/").to_owned()
-            };
-            (443, Mode::Web(path))
-        }
-        _ => match SCHEMES.iter().find(|(name, ..)| *name == scheme) {
-            Some((_, port, Some(p))) => (*port, Mode::StartTls(*p)),
-            Some((_, port, None)) => (*port, Mode::Direct),
-            None => anyhow::bail!(
-                "{scheme}://: not a scheme hoplens checks (https, {})",
-                SCHEMES
-                    .iter()
-                    .map(|(n, ..)| *n)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        },
-    };
-    let t = if has_port(authority) {
-        parse_target(authority)?
-    } else {
-        let bare = authority.trim_start_matches('[').trim_end_matches(']');
-        let with_port = if bare.contains(':') {
-            format!("[{bare}]:{default}")
-        } else {
-            format!("{bare}:{default}")
-        };
-        parse_target(&with_port)?
-    };
-    Ok(Target {
-        host: t.host,
-        port: t.port,
-        mode: Some(mode),
-    })
+    Target::parse(s).map_err(anyhow::Error::msg)
 }
 
 pub fn run(args: &TlsArgs, json: bool) -> anyhow::Result<ExitCode> {
@@ -672,7 +570,6 @@ mod tests {
             e.starts_with("gopher://: not a scheme hoplens checks (https, smtp, smtps"),
             "{e}"
         );
-        assert!(has_port("a:1") && has_port("[::1]:5") && !has_port("::1") && !has_port("[::1]"));
     }
 
     #[test]

@@ -39,10 +39,12 @@ mod cert;
 mod der;
 mod ocsp;
 mod starttls;
+mod target;
 
 pub use cert::{CertInfo, Sct};
 pub use ocsp::{Ocsp, OcspStatus};
 pub use starttls::StartTls;
+pub use target::{Mode, Target, SCHEMES};
 
 /// Days before expiry that count as soon (Let's Encrypt renews at 30).
 pub const EXPIRES_SOON_DAYS: i64 = 14;
@@ -109,7 +111,31 @@ pub enum Problem {
     Other(String),
 }
 
+impl Trusted {
+    /// "yes", or the problem's id.
+    pub fn id(&self) -> &'static str {
+        match self {
+            Trusted::Yes => "yes",
+            Trusted::No(p) => p.id(),
+        }
+    }
+}
+
 impl Problem {
+    /// unknown_issuer, expired, not_yet_valid, wrong_name, bad_signature,
+    /// wrong_purpose, other: `hoplens-tls/1`'s trust values.
+    pub fn id(&self) -> &'static str {
+        match self {
+            Problem::UnknownIssuer => "unknown_issuer",
+            Problem::Expired => "expired",
+            Problem::NotYetValid => "not_yet_valid",
+            Problem::WrongName => "wrong_name",
+            Problem::BadSignature => "bad_signature",
+            Problem::WrongPurpose => "wrong_purpose",
+            Problem::Other(_) => "other",
+        }
+    }
+
     pub fn text(&self) -> String {
         match self {
             Problem::UnknownIssuer => "unknown issuer".into(),
@@ -190,6 +216,12 @@ impl Verdict {
     /// Nothing to look at.
     pub fn is_ok(&self) -> bool {
         matches!(self, Verdict::Ok)
+    }
+
+    /// The handshake was answered in plain text: no TLS on that port (a
+    /// web server without it, a service that upgrades with STARTTLS).
+    pub fn is_plain_text(&self) -> bool {
+        matches!(self, Verdict::HandshakeFailed(e) if e == PLAIN_TEXT)
     }
 
     pub fn id(&self) -> &'static str {
@@ -370,11 +402,61 @@ impl Trust {
     }
 }
 
+#[cfg(feature = "system-trust")]
 fn system_roots() -> Option<RootCertStore> {
     let found = rustls_native_certs::load_native_certs();
     let mut store = RootCertStore::empty();
     let (added, _) = store.add_parsable_certificates(found.certs);
     (added > 0).then_some(store)
+}
+
+/// Built without `system-trust` (the app: phones do not let it read theirs).
+#[cfg(not(feature = "system-trust"))]
+fn system_roots() -> Option<RootCertStore> {
+    None
+}
+
+/// Ports where TLS carries HTTP, so the check asks for `/` too.
+pub fn is_https_port(port: u16) -> bool {
+    matches!(port, 443 | 4443 | 5001 | 6443 | 8443 | 9443)
+}
+
+/// `GET path` over plain HTTP/1.1 to `addr`, with `host` in the `Host`
+/// header: the status, `Server` and `Location`. What an open web port says
+/// about itself; the body is not read.
+pub fn http_get(
+    addr: SocketAddr,
+    host: &str,
+    path: &str,
+    timeout: Duration,
+) -> io::Result<HttpAnswer> {
+    let mut sock = TcpStream::connect_timeout(&addr, timeout)?;
+    sock.set_read_timeout(Some(timeout))?;
+    sock.set_write_timeout(Some(timeout))?;
+    let _ = sock.set_nodelay(true);
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {}\r\nUser-Agent: hoplens/{}\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+        host_header(host, addr.port(), 80),
+        env!("CARGO_PKG_VERSION")
+    );
+    sock.write_all(request.as_bytes())?;
+    let (_, answer) = read_head(&mut sock, Instant::now())?;
+    answer.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "not an HTTP answer"))
+}
+
+/// The `Host` header: brackets around an IPv6 address, the port unless it
+/// is the scheme's own.
+fn host_header(host: &str, port: u16, default: u16) -> String {
+    let host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    };
+    if port == default {
+        host
+    } else {
+        format!("{host}:{port}")
+    }
 }
 
 /// Resolves `host` with the system resolver, connects to `port` (trying up
@@ -547,12 +629,9 @@ pub fn check_addr(
 
     if let Some(path) = http {
         let mut tls = rustls::Stream::new(&mut conn, &mut sock);
-        let host_header = match addr.port() {
-            443 => sni.clone(),
-            p => format!("{sni}:{p}"),
-        };
         let request = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host_header}\r\nUser-Agent: hoplens/{}\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+            "GET {path} HTTP/1.1\r\nHost: {}\r\nUser-Agent: hoplens/{}\r\nAccept: */*\r\nConnection: close\r\n\r\n",
+            host_header(&sni, addr.port(), 443),
             env!("CARGO_PKG_VERSION")
         );
         let sent = Instant::now();

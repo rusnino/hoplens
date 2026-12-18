@@ -7,7 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clone_counts`, `first_host`, `lan_scan_to`, `ms`, `scan_ports_to`, `to_host`, `unreachable_errno`
+import 'tls.dart';
+
+// These functions are ignored because they are not marked as `pub`: `ask_web_ports`, `clone_counts`, `first_host`, `lan_scan_to`, `ms`, `scan_ports_to`, `to_host`, `unreachable_errno`
 
 /// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
 /// interfaces, then VPN subnets (private or 100.64.0.0/10). Cellular and
@@ -30,12 +32,18 @@ Future<Uint16List> parsePorts({required String spec}) =>
     RustLib.instance.api.crateApiScanParsePorts(spec: spec);
 
 /// TCP connect scan of `ports` on `target` (an IP address): at most 64
-/// connections at once and 250 new ones a second. Stops when the Dart side
-/// stops listening.
+/// connections at once and 250 new ones a second. Then the open web and TLS
+/// ports are asked what they are (`GET /`, a TLS check), as `host` when the
+/// user gave a name. Stops when the Dart side stops listening.
 Stream<PortScanEvent> scanPorts({
   required String target,
+  String? host,
   required List<int> ports,
-}) => RustLib.instance.api.crateApiScanScanPorts(target: target, ports: ports);
+}) => RustLib.instance.api.crateApiScanScanPorts(
+  target: target,
+  host: host,
+  ports: ports,
+);
 
 /// Progress of a LAN scan: `done` of `total` steps of `phase` (addresses
 /// while pinging and in TCP, devices after). `host`: a device found, or more
@@ -235,7 +243,8 @@ class OpenPort {
           rttMs == other.rttMs;
 }
 
-/// Progress of a port scan; `open_port` is set once for each open port.
+/// Progress of a port scan; `open_port` is set once for each open port,
+/// `web` once for each web or TLS port that answered.
 class PortScanEvent {
   final int done;
   final int total;
@@ -251,6 +260,10 @@ class PortScanEvent {
   final int unreachable;
   final OpenPort? openPort;
 
+  /// Web and TLS ports still being asked, after the scan.
+  final int webPending;
+  final PortWeb? web;
+
   const PortScanEvent({
     required this.done,
     required this.total,
@@ -259,6 +272,8 @@ class PortScanEvent {
     required this.filtered,
     required this.unreachable,
     this.openPort,
+    required this.webPending,
+    this.web,
   });
 
   @override
@@ -269,7 +284,9 @@ class PortScanEvent {
       closed.hashCode ^
       filtered.hashCode ^
       unreachable.hashCode ^
-      openPort.hashCode;
+      openPort.hashCode ^
+      webPending.hashCode ^
+      web.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -282,5 +299,51 @@ class PortScanEvent {
           closed == other.closed &&
           filtered == other.filtered &&
           unreachable == other.unreachable &&
-          openPort == other.openPort;
+          openPort == other.openPort &&
+          webPending == other.webPending &&
+          web == other.web;
+}
+
+/// What an open web or TLS port answered, asked after the scan.
+class PortWeb {
+  final int port;
+
+  /// The HTTP status of `GET /`.
+  final int? status;
+
+  /// The `Server` header.
+  final String? server;
+
+  /// Where a redirect points.
+  final String? location;
+
+  /// The TLS check of the port (HTTPS, IMAPS…).
+  final TlsReport? tls;
+
+  const PortWeb({
+    required this.port,
+    this.status,
+    this.server,
+    this.location,
+    this.tls,
+  });
+
+  @override
+  int get hashCode =>
+      port.hashCode ^
+      status.hashCode ^
+      server.hashCode ^
+      location.hashCode ^
+      tls.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PortWeb &&
+          runtimeType == other.runtimeType &&
+          port == other.port &&
+          status == other.status &&
+          server == other.server &&
+          location == other.location &&
+          tls == other.tls;
 }

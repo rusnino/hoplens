@@ -259,6 +259,141 @@ fn a_plain_text_server_on_a_tls_check() {
 }
 
 #[test]
+fn plain_text_is_told_apart() {
+    assert!(Verdict::HandshakeFailed(PLAIN_TEXT.into()).is_plain_text());
+    assert!(!Verdict::HandshakeFailed("no answer to the handshake".into()).is_plain_text());
+    assert!(!Verdict::Ok.is_plain_text());
+}
+
+#[test]
+fn targets_and_urls() {
+    let t = |s: &str| Target::parse(s);
+    let at = |host: &str, port, mode| {
+        Ok(Target {
+            host: host.into(),
+            port,
+            mode,
+        })
+    };
+    assert_eq!(t("example.com"), at("example.com", 443, None));
+    assert_eq!(
+        t(" mail.example.com:993 "),
+        at("mail.example.com", 993, None)
+    );
+    assert_eq!(t("[2001:db8::1]:8443"), at("2001:db8::1", 8443, None));
+    assert_eq!(t("2001:db8::1"), at("2001:db8::1", 443, None));
+    assert_eq!(
+        t("https://example.com/a/b?c=1#frag"),
+        at("example.com", 443, Some(Mode::Web("/a/b?c=1".into())))
+    );
+    assert_eq!(
+        t("https://example.com:8443"),
+        at("example.com", 8443, Some(Mode::Web("/".into())))
+    );
+    assert_eq!(
+        t("SMTP://mx.example.com:587"),
+        at("mx.example.com", 587, Some(Mode::StartTls(StartTls::Smtp)))
+    );
+    assert_eq!(
+        t("ldap://cn=admin:secret@dc1/dc=corp,dc=example"),
+        at("dc1", 389, Some(Mode::StartTls(StartTls::Ldap))),
+        "the credentials are dropped"
+    );
+    assert_eq!(
+        t("postgresql://app:pw@[2001:db8::5]/orders?sslmode=require"),
+        at(
+            "2001:db8::5",
+            5432,
+            Some(Mode::StartTls(StartTls::Postgres))
+        )
+    );
+    assert_eq!(
+        t("imaps://[2001:db8::1]"),
+        at("2001:db8::1", 993, Some(Mode::Direct))
+    );
+    let e = t("gopher://example.com").unwrap_err();
+    assert!(
+        e.starts_with("gopher://: not a scheme hoplens checks (https, smtp, smtps"),
+        "{e}"
+    );
+    assert!(t("http://example.com").is_err());
+    assert!(t("example.com:0").is_err());
+    assert!(t("example.com:https").is_err());
+    assert_eq!(t(""), Err("Enter a host name or an address".into()));
+    // A bare IPv6 address takes the scheme's port; brackets with one keep it.
+    assert_eq!(
+        t("ldaps://2001:db8::7"),
+        at("2001:db8::7", 636, Some(Mode::Direct))
+    );
+    assert_eq!(
+        t("ldaps://[2001:db8::7]:3269"),
+        at("2001:db8::7", 3269, Some(Mode::Direct))
+    );
+}
+
+#[test]
+fn options_follow_the_port_or_the_scheme() {
+    let opts = |s: &str| {
+        Target::parse(s)
+            .unwrap()
+            .options(Duration::from_secs(5), IpVersion::Any)
+    };
+    let web = opts("example.com");
+    assert_eq!((web.http.as_deref(), web.starttls), (Some("/"), None));
+    let mail = opts("mail.example.com:587");
+    assert_eq!((mail.http, mail.starttls), (None, Some(StartTls::Smtp)));
+    let imaps = opts("mail.example.com:993");
+    assert_eq!((imaps.http, imaps.starttls), (None, None));
+    // A URL is HTTPS from the first byte, whatever its port.
+    let url = opts("https://example.com:25/x");
+    assert_eq!((url.http.as_deref(), url.starttls), (Some("/x"), None));
+    // The scheme decides, not the port.
+    let smtps = opts("smtps://mx.example.com:587");
+    assert_eq!((smtps.http, smtps.starttls), (None, None));
+    let xmpp = opts("chat.example.com:5222");
+    assert_eq!(xmpp.starttls, Some(StartTls::Xmpp));
+}
+
+#[test]
+fn a_plain_web_server_says_who_it_is() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let asked = thread::spawn(move || {
+        let (mut sock, _) = listener.accept().unwrap();
+        let mut request = Vec::new();
+        let mut buf = [0u8; 512];
+        while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+            let n = sock.read(&mut buf).unwrap();
+            if n == 0 {
+                break;
+            }
+            request.extend_from_slice(&buf[..n]);
+        }
+        sock.write_all(b"HTTP/1.1 302 Found\r\nServer: lighttpd/1.4.76\r\nLocation: /login\r\nContent-Length: 0\r\n\r\n")
+            .unwrap();
+        String::from_utf8(request).unwrap()
+    });
+    let a = http_get(addr, "192.0.2.1", "/", Duration::from_secs(2)).unwrap();
+    assert_eq!(a.status, 302);
+    assert_eq!(a.server.as_deref(), Some("lighttpd/1.4.76"));
+    assert_eq!(a.location.as_deref(), Some("/login"));
+    let request = asked.join().unwrap();
+    assert!(request.starts_with("GET / HTTP/1.1\r\n"), "{request}");
+    assert!(
+        request.contains(&format!("Host: 192.0.2.1:{}\r\n", addr.port())),
+        "{request}"
+    );
+}
+
+#[test]
+fn host_headers() {
+    assert_eq!(host_header("example.com", 443, 443), "example.com");
+    assert_eq!(host_header("example.com", 8443, 443), "example.com:8443");
+    assert_eq!(host_header("2001:db8::1", 80, 80), "[2001:db8::1]");
+    assert_eq!(host_header("2001:db8::1", 8080, 80), "[2001:db8::1]:8080");
+}
+
+#[test]
 fn nothing_listening_is_an_error() {
     let addr = TcpListener::bind("127.0.0.1:0")
         .unwrap()

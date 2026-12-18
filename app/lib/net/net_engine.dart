@@ -10,6 +10,7 @@ import '../src/rust/api/monitor.dart' as monitor;
 import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
 import '../src/rust/api/scan.dart' as scan;
+import '../src/rust/api/tls.dart' as tls;
 import 'nearby.dart';
 
 export '../src/rust/api/bandwidth.dart'
@@ -21,7 +22,16 @@ export '../src/rust/api/monitor.dart'
 export '../src/rust/api/netinfo.dart' show IfAddress, NetInterface, PublicIp;
 export 'nearby.dart';
 export '../src/rust/api/scan.dart'
-    show LanEvent, LanHost, LanNetwork, LanPhase, OpenPort, PortScanEvent;
+    show
+        LanEvent,
+        LanHost,
+        LanNetwork,
+        LanPhase,
+        OpenPort,
+        PortScanEvent,
+        PortWeb;
+export '../src/rust/api/tls.dart'
+    show TlsCert, TlsHttp, TlsOcsp, TlsReport, TlsSct;
 export '../src/rust/api/probe.dart'
     show
         BlackHoleHops,
@@ -118,8 +128,22 @@ abstract class NetEngine {
   /// Parse "22, 80, 8000-8100"; throws with an explanation when invalid.
   Future<List<int>> parsePorts(String spec);
 
-  /// TCP connect scan of [ports] on [ip]. Cancelling stops the scan.
-  Stream<scan.PortScanEvent> scanPorts(String ip, List<int> ports);
+  /// TCP connect scan of [ports] on [ip]. Cancelling stops the scan. The
+  /// open web and TLS ports are asked what they are afterwards (`GET /`, a
+  /// TLS check), as [host] when the user typed a name.
+  Stream<scan.PortScanEvent> scanPorts(
+    String ip,
+    List<int> ports, {
+    String? host,
+  });
+
+  /// TLS check of [target]: "host", "host:port", "[v6]:port" or an
+  /// `https://` address (port 443 by default). A certificate problem is in
+  /// the report's verdict; it throws only when no connection is made.
+  Future<tls.TlsReport> tlsCheck(
+    String target, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  });
 
   /// The app version, e.g. `0.6.0`.
   String get appVersion;
@@ -329,8 +353,18 @@ class RustNetEngine implements NetEngine {
   Future<List<int>> parsePorts(String spec) => scan.parsePorts(spec: spec);
 
   @override
-  Stream<scan.PortScanEvent> scanPorts(String ip, List<int> ports) =>
-      scan.scanPorts(target: ip, ports: Uint16List.fromList(ports));
+  Stream<scan.PortScanEvent> scanPorts(
+    String ip,
+    List<int> ports, {
+    String? host,
+  }) =>
+      scan.scanPorts(target: ip, host: host, ports: Uint16List.fromList(ports));
+
+  @override
+  Future<tls.TlsReport> tlsCheck(
+    String target, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  }) => tls.tlsCheck(target: target, family: family);
 
   @override
   String get appVersion => app.appVersion();

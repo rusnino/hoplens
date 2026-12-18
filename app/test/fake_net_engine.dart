@@ -727,7 +727,11 @@ class FakeNetEngine implements NetEngine {
   }
 
   @override
-  Stream<PortScanEvent> scanPorts(String ip, List<int> ports) async* {
+  Stream<PortScanEvent> scanPorts(
+    String ip,
+    List<int> ports, {
+    String? host,
+  }) async* {
     _checkRoute(ip);
     final banners = ip == '192.168.1.1'
         ? {22: 'SSH-2.0-dropbear_2022.83', 53: null, 80: null, 443: null}
@@ -759,13 +763,317 @@ class FakeNetEngine implements NetEngine {
           filtered: quiet,
           unreachable: 0,
           openPort: found,
+          webPending: 0,
         );
       }
     }
+    // Then the open web and TLS ports, as the core asks them.
+    final web = [
+      for (final p in ports)
+        if (banners.containsKey(p) && (p == 80 || p == 443)) p,
+    ];
+    if (web.isEmpty) return;
+    PortScanEvent counts(int pending, [PortWeb? answer]) => PortScanEvent(
+      done: done,
+      total: ports.length,
+      open: open,
+      closed: closed,
+      filtered: quiet,
+      unreachable: 0,
+      webPending: pending,
+      web: answer,
+    );
+    yield counts(web.length);
+    final router = ip == '192.168.1.1';
+    final name = host ?? ip;
+    for (final (i, port) in web.indexed) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      yield counts(
+        web.length - i - 1,
+        port == 80
+            ? PortWeb(
+                port: 80,
+                status: router ? 302 : 301,
+                server: router ? 'lighttpd/1.4.76' : 'nginx/1.26.2',
+                location: router ? '/cgi-bin/luci/' : 'https://$name/',
+              )
+            : PortWeb(
+                port: 443,
+                status: router ? 403 : 200,
+                server: router ? 'lighttpd/1.4.76' : 'nginx/1.26.2',
+                tls: router ? _routerTls(ip) : _exampleTls(name, ip, port: 443),
+              ),
+      );
+    }
+    yield counts(0);
+  }
+
+  /// Every [tlsCheck] call: target and IP version, in order.
+  final tlsChecked = <(String, IpFamily)>[];
+
+  /// 2026-12-18, the fake world's today, as Unix seconds.
+  static const tlsNow = 1797552000;
+
+  @override
+  Future<TlsReport> tlsCheck(
+    String target, {
+    IpFamily family = IpFamily.auto,
+  }) async {
+    tlsChecked.add((target, family));
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    var t = target.trim();
+    if (t.isEmpty) throw Exception('Enter a host name or an address');
+    if (t.startsWith('http://')) {
+      throw Exception('$t: plain HTTP has no TLS; use https:// or a host name');
+    }
+    t = t.replaceFirst(RegExp(r'^[a-z0-9]+://'), '').split('/').first;
+    var host = t;
+    var port = 443;
+    final colon = t.lastIndexOf(':');
+    if (colon > 0 && !t.substring(0, colon).contains(':')) {
+      host = t.substring(0, colon);
+      port = int.tryParse(t.substring(colon + 1)) ?? 0;
+      if (port < 1 || port > 65535) {
+        throw Exception('"${t.substring(colon + 1)}" is not a port');
+      }
+    }
+    if (host == 'closed.test') {
+      throw Exception(
+        'closed.test refused the connection on port $port: nothing listens there',
+      );
+    }
+    final ip = host == '192.168.1.1' ? host : exampleV4;
+    if (host == '192.168.1.1') return _routerTls(ip);
+    if (port == 587 || port == 25) return _mailTls(host, ip, port);
+    return switch (host) {
+      'expiring.test' => _exampleTls(
+        host,
+        ip,
+        port: port,
+        notAfter: 1798416000,
+        verdict: 'expires_soon',
+        summary: 'valid, but it expires in 10 days (2026-12-28)',
+      ),
+      'expired.test' => _exampleTls(
+        host,
+        ip,
+        port: port,
+        notBefore: 1789430400,
+        notAfter: 1796860800,
+        verdict: 'expired',
+        trusted: false,
+        problem: 'expired',
+        summary: "the certificate expired on 2026-12-10 (or this device's clock is wrong)",
+      ),
+      'intercepted.test' => _interceptedTls(host, ip, port),
+      'revoked.test' => _exampleTls(
+        host,
+        ip,
+        port: port,
+        verdict: 'revoked',
+        summary:
+            'revoked: the OCSP answer the server staples says its '
+            'certificate was revoked on 2026-12-01',
+      ),
+      _ => _exampleTls(host, ip, port: port),
+    };
+  }
+
+  static int _daysLeft(int notAfter) => ((notAfter - tlsNow) / 86400).floor();
+
+  /// A Let's Encrypt certificate, publicly trusted unless told otherwise.
+  static TlsReport _exampleTls(
+    String host,
+    String ip, {
+    required int port,
+    int notBefore = 1792454400,
+    int notAfter = 1800230400,
+    String verdict = 'ok',
+    bool trusted = true,
+    String? problem,
+    String? summary,
+  }) => TlsReport(
+    host: host,
+    sni: host,
+    address: ip,
+    port: port,
+    dnsMs: 14.2,
+    tcpMs: 21.6,
+    tlsMs: 44.9,
+    firstByteMs: port == 443 ? 68.3 : null,
+    version: 'TLS 1.3',
+    cipher: 'TLS13_AES_128_GCM_SHA256',
+    keyExchange: 'X25519',
+    alpn: port == 443 ? 'http/1.1' : null,
+    chain: [
+      TlsCert(
+        subject: host,
+        issuer: 'R11',
+        names: [host, if (!host.startsWith('www.')) 'www.$host'],
+        notBefore: notBefore,
+        notAfter: notAfter,
+        key: 'EC 256-bit',
+        selfSigned: false,
+        sha256:
+            '6f1c0e3b9a4d27e58c13f0a2b7d9e4c6a1f3b5d7e9c2a4f6b8d0e2c4a6f8b1d3',
+        scts: [
+          TlsSct(
+            logId: 'DleUvPOuqT4zGyyZB7P3kN+bwj1xMiXdIaklrGHFTiE=',
+            logged: notBefore,
+          ),
+          TlsSct(
+            logId: 'GZgQcQnw1lIuMIDSnj9ku4NuKMz5D1KO7t/OSj8WtMo=',
+            logged: notBefore,
+          ),
+        ],
+      ),
+      TlsCert(
+        subject: 'R11',
+        issuer: 'ISRG Root X1',
+        names: const [],
+        notBefore: 1710201600,
+        notAfter: 1805500800,
+        key: 'RSA 2048-bit',
+        selfSigned: false,
+        sha256:
+            '591e9ce6c863d3a079e9fabe1478c7339a26b21269dde795211361024ae31a44',
+        scts: const [],
+      ),
+    ],
+    publicTrusted: trusted,
+    ocsp: TlsOcsp(
+      status: verdict == 'revoked' ? 'revoked' : 'good',
+      revoked: verdict == 'revoked' ? 1796083200 : null,
+      thisUpdate: 1797292800,
+      nextUpdate: 1797897600,
+    ),
+    publicTrust: trusted
+        ? 'yes'
+        : (problem ?? 'unknown issuer').replaceAll(' ', '_'),
+    publicProblem: problem,
+    http: port == 443
+        ? const TlsHttp(status: 200, server: 'nginx/1.26.2')
+        : null,
+    verdict: verdict,
+    summary:
+        summary ??
+        'a valid certificate for $host, from ISRG Root X1 (publicly trusted)',
+    daysLeft: _daysLeft(notAfter),
+    rootIssuer: 'ISRG Root X1',
+  );
+
+  /// A home router's self-signed certificate.
+  static TlsReport _routerTls(String ip) => TlsReport(
+    host: ip,
+    sni: ip,
+    address: ip,
+    port: 443,
+    tcpMs: 2.1,
+    tlsMs: 31.8,
+    firstByteMs: 12.4,
+    version: 'TLS 1.2',
+    cipher: 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256',
+    keyExchange: 'secp256r1',
+    alpn: 'http/1.1',
+    chain: [
+      const TlsCert(
+        subject: 'OpenWrt',
+        issuer: 'OpenWrt',
+        names: ['OpenWrt'],
+        notBefore: 1710201600,
+        notAfter: 2088720000,
+        key: 'EC 256-bit',
+        selfSigned: true,
+        sha256:
+            'b4a2c9d1e7f3a5c8b0d2e4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8',
+        scts: [],
+      ),
+    ],
+    publicTrusted: false,
+    publicTrust: 'unknown_issuer',
+    publicProblem: 'unknown issuer',
+    http: const TlsHttp(status: 403, server: 'lighttpd/1.4.76'),
+    verdict: 'untrusted',
+    summary:
+        'not trusted: issued by OpenWrt, which the public web does not trust '
+        '(self-signed, a private CA or a captive portal)',
+    daysLeft: _daysLeft(2088720000),
+    rootIssuer: 'OpenWrt',
+  );
+
+  static TlsReport _interceptedTls(
+    String host,
+    String ip,
+    int port,
+  ) => TlsReport(
+    host: host,
+    sni: host,
+    address: ip,
+    port: port,
+    dnsMs: 12.0,
+    tcpMs: 19.7,
+    tlsMs: 57.3,
+    firstByteMs: 90.1,
+    version: 'TLS 1.3',
+    cipher: 'TLS13_AES_256_GCM_SHA384',
+    keyExchange: 'X25519',
+    alpn: 'http/1.1',
+    chain: [
+      TlsCert(
+        subject: host,
+        issuer: 'Kaspersky Anti-Virus Personal Root Certificate',
+        names: [host],
+        notBefore: 1792454400,
+        notAfter: 1820966400,
+        key: 'RSA 2048-bit',
+        selfSigned: false,
+        sha256:
+            'c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5',
+        scts: const [],
+      ),
+    ],
+    publicTrusted: false,
+    publicProblem: 'unknown issuer',
+    http: const TlsHttp(status: 200, server: 'nginx'),
+    verdict: 'intercepted',
+    summary:
+        'intercepted: the certificate comes from Kaspersky (Kaspersky '
+        'Anti-Virus Personal Root Certificate), not from the site: HTTPS '
+        'scanning by an antivirus or a TLS-inspecting proxy',
+    interceptor: 'Kaspersky',
+    daysLeft: _daysLeft(1820966400),
+    rootIssuer: 'Kaspersky Anti-Virus Personal Root Certificate',
+  );
+
+  static TlsReport _mailTls(String host, String ip, int port) {
+    final r = _exampleTls(host, ip, port: port);
+    return TlsReport(
+      host: r.host,
+      sni: r.sni,
+      address: r.address,
+      port: port,
+      dnsMs: r.dnsMs,
+      tcpMs: r.tcpMs,
+      starttlsMs: 38.5,
+      tlsMs: r.tlsMs,
+      version: r.version,
+      cipher: 'TLS13_AES_256_GCM_SHA384',
+      keyExchange: r.keyExchange,
+      chain: r.chain,
+      publicTrusted: true,
+      publicTrust: 'yes',
+      starttls: 'SMTP',
+      starttlsId: 'smtp',
+      starttlsBanner: 'mx.example.com ESMTP Postfix (Debian/GNU)',
+      verdict: 'ok',
+      summary: r.summary,
+      daysLeft: r.daysLeft,
+      rootIssuer: r.rootIssuer,
+    );
   }
 
   @override
-  String get appVersion => '0.54.0';
+  String get appVersion => '0.64.0';
 
   @override
   List<String> get dnsRecordTypes => const [

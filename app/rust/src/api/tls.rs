@@ -1,0 +1,227 @@
+//! TLS check API for Dart — an adapter over `hoplens-tls`.
+
+use std::io;
+use std::net::{IpAddr, SocketAddr};
+use std::time::{Duration, Instant};
+
+use anyhow::anyhow;
+use hoplens_tls as tls;
+
+use super::probe::{probe_error, IpFamily};
+
+/// For each step: connecting, the handshake, the HTTP answer.
+const TIMEOUT: Duration = Duration::from_secs(5);
+
+/// One certificate, as the server sent it.
+pub struct TlsCert {
+    /// Its common name, else its organization.
+    pub subject: String,
+    pub issuer: String,
+    /// Subject alternative names: DNS names and IP addresses.
+    pub names: Vec<String>,
+    /// Unix times, in seconds.
+    pub not_before: i64,
+    pub not_after: i64,
+    /// "EC 256-bit", "RSA 2048-bit", "Ed25519".
+    pub key: String,
+    pub self_signed: bool,
+    /// SHA-256 of the certificate, lowercase hex.
+    pub sha256: String,
+    /// Embedded Certificate Transparency timestamps (signatures not
+    /// checked).
+    pub scts: Vec<TlsSct>,
+}
+
+/// A log's promise to publish the certificate.
+pub struct TlsSct {
+    /// The log's ID (SHA-256 of its key), base64.
+    pub log_id: String,
+    /// When the log saw it, Unix seconds.
+    pub logged: i64,
+}
+
+/// The OCSP answer the server stapled to the handshake (signature not
+/// checked).
+pub struct TlsOcsp {
+    /// "good", "revoked", "unknown", "unreadable".
+    pub status: String,
+    /// When it was revoked, Unix seconds.
+    pub revoked: Option<i64>,
+    pub produced: Option<i64>,
+    pub this_update: Option<i64>,
+    pub next_update: Option<i64>,
+}
+
+/// The answer to `GET /` over the connection.
+pub struct TlsHttp {
+    pub status: u16,
+    pub server: Option<String>,
+    pub location: Option<String>,
+}
+
+/// What a TLS check found.
+pub struct TlsReport {
+    pub host: String,
+    /// The name sent and checked.
+    pub sni: String,
+    pub address: String,
+    pub port: u16,
+    /// Name lookup; none for an address.
+    pub dns_ms: Option<f64>,
+    pub tcp_ms: f64,
+    pub starttls_ms: Option<f64>,
+    pub tls_ms: Option<f64>,
+    /// From the HTTP request to the answer's first byte.
+    pub first_byte_ms: Option<f64>,
+    /// "TLS 1.3".
+    pub version: Option<String>,
+    pub cipher: Option<String>,
+    pub key_exchange: Option<String>,
+    pub alpn: Option<String>,
+    /// The server's own certificate first.
+    pub chain: Vec<TlsCert>,
+    /// Valid for the public web (Mozilla's roots); none without a
+    /// certificate.
+    pub public_trusted: Option<bool>,
+    /// "yes", or why not: "unknown_issuer", "expired", "wrong_name"…
+    pub public_trust: Option<String>,
+    /// Why not, for a person: "unknown issuer", "issued for another name"…
+    pub public_problem: Option<String>,
+    pub http: Option<TlsHttp>,
+    /// "SMTP", when the connection was upgraded with STARTTLS.
+    pub starttls: Option<String>,
+    /// "smtp", "imap", "pop3", "ldap", "ftp", "postgres".
+    pub starttls_id: Option<String>,
+    /// The server's plain-text greeting before the upgrade.
+    pub starttls_banner: Option<String>,
+    /// None when the server staples no OCSP answer.
+    pub ocsp: Option<TlsOcsp>,
+    /// "ok", "expires_soon", "intercepted", "untrusted", "expired",
+    /// "not_yet_valid", "wrong_name", "invalid", "handshake_failed",
+    /// "revoked", "starttls_refused", "starttls_stripped", "starttls_failed".
+    pub verdict: String,
+    /// The verdict in a sentence, lowercase first.
+    pub summary: String,
+    /// The product that intercepts, for "intercepted".
+    pub interceptor: Option<String>,
+    /// Whole days until the server's certificate expires (negative: since).
+    pub days_left: Option<i64>,
+    /// The CA at the top of the chain as sent.
+    pub root_issuer: Option<String>,
+}
+
+/// Check TLS to `target`: "host", "host:port", "[v6]:port" or a URL —
+/// `https://host[:port][/path]`, `smtp://`, `imaps://`, `ldaps://`,
+/// `postgres://`… (`hoplens_tls::Target`; port 443 by default). Mail,
+/// LDAP, FTP, XMPP, PostgreSQL and MySQL ports upgrade with STARTTLS first;
+/// HTTPS ports and URLs get their `GET` answer. A certificate problem is a verdict, not an error;
+/// an error means no TCP connection.
+pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> {
+    let t = tls::Target::parse(&target).map_err(|e| anyhow!(e))?;
+    let chosen = match family {
+        IpFamily::Auto => hoplens_probe::Family::Auto,
+        IpFamily::V4 => hoplens_probe::Family::V4,
+        IpFamily::V6 => hoplens_probe::Family::V6,
+    };
+    let looked_up = Instant::now();
+    let ip = hoplens_probe::resolve_with(&t.host, chosen)?;
+    let dns = t.host.parse::<IpAddr>().is_err().then(|| looked_up.elapsed());
+    let opts = t.options(TIMEOUT, tls::IpVersion::Any);
+    let mut r = tls::check_addr(SocketAddr::new(ip, t.port), &t.host, &opts, &tls::Trust::load())
+        .map_err(|e| connect_error(ip, &t, e))?;
+    r.timings.dns = dns;
+    Ok(tls_report(&r))
+}
+
+fn connect_error(ip: IpAddr, t: &tls::Target, e: io::Error) -> anyhow::Error {
+    let (host, port) = (&t.host, t.port);
+    match e.kind() {
+        io::ErrorKind::ConnectionRefused => {
+            anyhow!("{host} refused the connection on port {port}: nothing listens there")
+        }
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => anyhow!(
+            "No answer from {host} on port {port}: a firewall drops the connection, or the host is down"
+        ),
+        io::ErrorKind::InvalidInput => anyhow!("{e}"),
+        _ if e.raw_os_error().is_some() => probe_error(ip, e),
+        _ => anyhow!("Cannot connect to {host} port {port}: {e}"),
+    }
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+pub(crate) fn tls_report(r: &tls::Report) -> TlsReport {
+    let (public_trusted, public_problem) = match &r.public {
+        None => (None, None),
+        Some(tls::Trusted::Yes) => (Some(true), None),
+        Some(tls::Trusted::No(p)) => (Some(false), Some(p.text())),
+    };
+    TlsReport {
+        host: r.host.clone(),
+        sni: r.sni.clone(),
+        address: r.addr.ip().to_string(),
+        port: r.addr.port(),
+        dns_ms: r.timings.dns.map(ms),
+        tcp_ms: ms(r.timings.tcp),
+        starttls_ms: r.timings.starttls.map(ms),
+        tls_ms: r.timings.tls.map(ms),
+        first_byte_ms: r.timings.first_byte.map(ms),
+        version: r.version.clone(),
+        cipher: r.cipher.clone(),
+        key_exchange: r.key_exchange.clone(),
+        alpn: r.alpn.clone(),
+        chain: r
+            .chain
+            .iter()
+            .map(|c| TlsCert {
+                subject: c.subject.clone(),
+                issuer: c.issuer.clone(),
+                names: c.names.clone(),
+                not_before: c.not_before,
+                not_after: c.not_after,
+                key: c.key.clone(),
+                self_signed: c.self_signed,
+                sha256: c.sha256.clone(),
+                scts: c
+                    .scts
+                    .iter()
+                    .map(|t| TlsSct {
+                        log_id: t.log_id.clone(),
+                        logged: t.timestamp,
+                    })
+                    .collect(),
+            })
+            .collect(),
+        public_trusted,
+        public_trust: r.public.as_ref().map(|t| t.id().to_owned()),
+        public_problem,
+        http: r.http.as_ref().map(|h| TlsHttp {
+            status: h.status,
+            server: h.server.clone(),
+            location: h.location.clone(),
+        }),
+        starttls: r.starttls.as_ref().map(|s| s.protocol.name().to_owned()),
+        starttls_id: r.starttls.as_ref().map(|s| s.protocol.id().to_owned()),
+        starttls_banner: r.starttls.as_ref().and_then(|s| s.banner.clone()),
+        ocsp: r.ocsp.as_ref().map(|o| TlsOcsp {
+            status: o.status.id().to_owned(),
+            revoked: match o.status {
+                tls::OcspStatus::Revoked(at) => at,
+                _ => None,
+            },
+            produced: o.produced,
+            this_update: o.this_update,
+            next_update: o.next_update,
+        }),
+        verdict: r.verdict.id().to_owned(),
+        summary: r.summary(),
+        interceptor: match &r.verdict {
+            tls::Verdict::Intercepted { by } => Some(by.clone()),
+            _ => None,
+        },
+        days_left: r.days_left(),
+        root_issuer: r.root_issuer().map(str::to_owned),
+    }
+}

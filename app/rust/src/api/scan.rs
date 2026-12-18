@@ -8,6 +8,7 @@ use anyhow::{anyhow, Context};
 use hoplens_scan as scan;
 
 use super::probe::{parse_target, probe_error};
+use super::tls::{tls_report, TlsReport};
 use crate::frb_generated::StreamSink;
 use crate::stream::errors_to_stream;
 
@@ -195,7 +196,21 @@ pub fn parse_ports(spec: String) -> anyhow::Result<Vec<u16>> {
     scan::parse_ports(&spec).map_err(|e| anyhow!("{e}"))
 }
 
-/// Progress of a port scan; `open_port` is set once for each open port.
+/// What an open web or TLS port answered, asked after the scan.
+pub struct PortWeb {
+    pub port: u16,
+    /// The HTTP status of `GET /`.
+    pub status: Option<u16>,
+    /// The `Server` header.
+    pub server: Option<String>,
+    /// Where a redirect points.
+    pub location: Option<String>,
+    /// The TLS check of the port (HTTPS, IMAPS…).
+    pub tls: Option<TlsReport>,
+}
+
+/// Progress of a port scan; `open_port` is set once for each open port,
+/// `web` once for each web or TLS port that answered.
 pub struct PortScanEvent {
     pub done: u32,
     pub total: u32,
@@ -207,21 +222,27 @@ pub struct PortScanEvent {
     /// No route, the host is down, or refused locally.
     pub unreachable: u32,
     pub open_port: Option<OpenPort>,
+    /// Web and TLS ports still being asked, after the scan.
+    pub web_pending: u32,
+    pub web: Option<PortWeb>,
 }
 
 /// TCP connect scan of `ports` on `target` (an IP address): at most 64
-/// connections at once and 250 new ones a second. Stops when the Dart side
-/// stops listening.
+/// connections at once and 250 new ones a second. Then the open web and TLS
+/// ports are asked what they are (`GET /`, a TLS check), as `host` when the
+/// user gave a name. Stops when the Dart side stops listening.
 pub fn scan_ports(
     target: String,
+    host: Option<String>,
     ports: Vec<u16>,
     events: StreamSink<PortScanEvent>,
 ) -> anyhow::Result<()> {
-    errors_to_stream(&events, || scan_ports_to(target, ports, &events))
+    errors_to_stream(&events, || scan_ports_to(target, host, ports, &events))
 }
 
 fn scan_ports_to(
     target: String,
+    host: Option<String>,
     ports: Vec<u16>,
     events: &StreamSink<PortScanEvent>,
 ) -> anyhow::Result<()> {
@@ -242,14 +263,19 @@ fn scan_ports_to(
         filtered: 0,
         unreachable: 0,
         open_port: None,
+        web_pending: 0,
+        web: None,
     };
     let mut last = Instant::now();
+    let mut open = Vec::new();
+    let mut stopped = false;
     scan::scan_ports(ip, &ports, &scan::ScanOptions::for_target(ip), |r| {
         e.done += 1;
         let mut open_port = None;
         match &r.state {
             scan::PortState::Open { rtt, banner } => {
                 e.open += 1;
+                open.push(r.port);
                 open_port = Some(OpenPort {
                     port: r.port,
                     service: scan::service_name(r.port).map(str::to_string),
@@ -272,7 +298,10 @@ fn scan_ports_to(
         };
         match events.add(event) {
             Ok(()) => ControlFlow::Continue(()),
-            Err(_) => ControlFlow::Break(()),
+            Err(_) => {
+                stopped = true;
+                ControlFlow::Break(())
+            }
         }
     })
     .map_err(|err| probe_error(ip, err))?;
@@ -284,7 +313,51 @@ fn scan_ports_to(
             std::io::Error::from_raw_os_error(unreachable_errno()),
         ));
     }
+    if !stopped {
+        ask_web_ports(ip, host.as_deref(), &open, &mut e, events);
+    }
     Ok(())
+}
+
+/// The open web and TLS ports, asked what they are.
+fn ask_web_ports(
+    ip: IpAddr,
+    host: Option<&str>,
+    open: &[u16],
+    e: &mut PortScanEvent,
+    events: &StreamSink<PortScanEvent>,
+) {
+    let asked = open.iter().filter(|&&p| scan::web_kind(p).is_some()).count() as u32;
+    if asked == 0 {
+        return;
+    }
+    // A name only: an address is what the scan already has.
+    let host = host
+        .map(str::trim)
+        .filter(|h| !h.is_empty() && h.parse::<IpAddr>().is_err());
+    e.web_pending = asked;
+    if events.add(clone_counts(e)).is_err() {
+        return;
+    }
+    scan::web_answers(ip, host, open, scan::WEB_TIMEOUT, |a| {
+        e.web_pending = e.web_pending.saturating_sub(1);
+        let event = PortScanEvent {
+            web: Some(PortWeb {
+                port: a.port,
+                status: a.http.as_ref().map(|h| h.status),
+                server: a.http.as_ref().and_then(|h| h.server.clone()),
+                location: a.http.as_ref().and_then(|h| h.location.clone()),
+                tls: a.tls.as_ref().map(tls_report),
+            }),
+            ..clone_counts(e)
+        };
+        match events.add(event) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(()),
+        }
+    });
+    e.web_pending = 0;
+    let _ = events.add(clone_counts(e));
 }
 
 fn clone_counts(e: &PortScanEvent) -> PortScanEvent {
@@ -296,6 +369,8 @@ fn clone_counts(e: &PortScanEvent) -> PortScanEvent {
         filtered: e.filtered,
         unreachable: e.unreachable,
         open_port: None,
+        web_pending: e.web_pending,
+        web: None,
     }
 }
 

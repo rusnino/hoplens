@@ -75,6 +75,14 @@ plus Android APK and unsigned iOS builds on GitHub-hosted runners.
   Re-running a failed job and starting a workflow on your own branch are
   fine. Jobs of `main` may run on his Mac: keep secrets off the jobs that
   can go there.
+- Two sessions often work at once: one on the app (`app/`, the bridge
+  `app/rust`), one on the CLI and the desktop (`cli/`, `docs/desktop.md`).
+  `core/` is shared: keep changes there additive, say in the pull request
+  what else uses the code it touches, and move logic both need into
+  `core/` rather than writing it twice. A version number is taken when the
+  pull request is merged, not when it is opened: before asking for the
+  merge, rebase on `main` and renumber to the next free version (the three
+  version files, the release notes' file name, the ROADMAP row).
 - Never commit signing keys, keystores, provisioning profiles or API keys —
   they live in GitHub Actions secrets.
 - Commits: author Ruslan Fomin (`git commit --author="Ruslan Fomin

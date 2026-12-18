@@ -114,7 +114,12 @@ A TCP connect scan: `connect()` per port. Accepted = **open**, reset =
 local error = **unreachable** (no route, ARP failed, or refused by the
 system). Open ports show the service usually found there and, when the
 service speaks first (SSH, FTP, SMTP, POP3, IMAP, MySQL…), the first
-readable line it sent, read for 600 ms. Nothing is sent to the service.
+readable line it sent, read for 600 ms. Nothing is sent to the service
+during the scan. Once it is done (since v0.67), the open web and TLS ports
+are asked what they are: `GET /` on an HTTP port for the status and the
+`Server` header, a TLS check on a TLS port for the certificate and its
+verdict — [tls.md](tls.md#in-the-app). The scan's notice covers it: the
+host is one the user chose to scan.
 
 Limits, so a scan stays gentle on the target and within the app's file
 descriptors: at most 4096 ports per scan, 64 attempts in flight, 250 new
@@ -137,7 +142,9 @@ starts by itself (the Ports tab waits for Scan).
 
 - Unit tests: port lists and parsing, banners, device hints, subnet ranges
   (the wider one included), interface selection (VPNs after the local
-  networks, a carrier's 100.64.0.0/10 left out), loopback scans.
+  networks, a carrier's 100.64.0.0/10 left out), loopback scans; which open
+  ports are asked what they are, a local web server's `Server`, plain HTTP
+  on an HTTPS port, a silent port (`core/scan/src/web.rs`).
 - netns (`core/scan/tests/netns.rs`, Linux, CI): r1 holds a second address
   on the client's subnet that ignores ping but resets TCP (nftables), the
   server drops TCP port 81; the LAN scan must find the quiet address by TCP

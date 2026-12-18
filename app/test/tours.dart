@@ -16,13 +16,14 @@ const tourTools = [
   'Bandwidth',
   'DNS / WHOIS / ASN',
   'Network info',
+  'TLS check',
 ];
 
 /// Runs the tool's main action for a few seconds and stops it, so results
 /// (tables, charts, verdicts) are on screen.
 Future<void> runTool(WidgetTester tester, String tool) async {
   Finder? action;
-  for (final l in ['Start', 'Scan', 'Start test', 'Look up']) {
+  for (final l in ['Start', 'Scan', 'Start test', 'Look up', 'Check']) {
     if (find.text(l).evaluate().isNotEmpty) action = find.text(l);
   }
   if (action == null) return;
