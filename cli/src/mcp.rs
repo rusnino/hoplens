@@ -735,7 +735,7 @@ pub fn tools() -> Vec<Tool> {
                 "properties": {
                     "host": host_schema("Host, host:port (443 by default) or a URL — https://, smtp(s)://, imap(s)://, pop3(s)://, ldap(s)://, ftp(s)://, postgres://, mysql:// (the scheme sets port and STARTTLS): example.com, mail.example.com:993, https://example.com/login, ldap://dc1.corp.example.com"),
                     "sni": host_schema("The name to send and check the certificate against, if not the host's"),
-                    "http": { "type": "boolean", "description": "Send an HTTP request after the handshake (default true on ports 443 and 8443)" },
+                    "http": { "type": "boolean", "description": "Send an HTTP request after the handshake (default true on web ports: 443, 4443, 5001, 6443, 8443, 9443, and https:// URLs)" },
                     "starttls": { "type": "string", "enum": ["auto", "none", "smtp", "imap", "pop3", "ldap", "ftp", "postgres", "xmpp", "mysql"], "description": "Upgrade a plain connection first with this protocol; none for TLS from the first byte (default auto: by the port)" },
                     "ip_version": ip_version_schema()
                 },

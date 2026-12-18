@@ -73,7 +73,8 @@ Burp). The list is `INTERCEPTORS` in `core/tls/src/lib.rs`.
   agreed with hoplens, and ALPN when HTTP is asked (`http/1.1` is offered).
   ring has no post-quantum key exchange, so a server that would agree
   X25519MLKEM768 with a browser agrees X25519 with hoplens.
-- **HTTP** (ports 443 and 8443, or an `https://` URL; `--no-http` skips it):
+- **HTTP** (web ports — 443, 4443, 5001, 6443, 8443, 9443 — or an
+  `https://` URL; `--no-http` skips it):
   `GET path` over HTTP/1.1: the status, the `Server` header and a redirect's
   `Location`.
 - **Certificate**: the server's names (subject alternative names), validity,

@@ -9,8 +9,7 @@ use std::time::Duration;
 
 use clap::Args;
 use hoplens_tls::{
-    CertInfo, IpVersion, Mode, Ocsp, OcspStatus, Options, Report, StartTls, Target, Trusted,
-    Verdict,
+    CertInfo, IpVersion, Ocsp, OcspStatus, Options, Report, StartTls, Target, Trusted, Verdict,
 };
 use serde::Serialize;
 
@@ -28,8 +27,8 @@ pub struct TlsArgs {
     /// host's.
     #[arg(long, value_hint = clap::ValueHint::Hostname)]
     pub sni: Option<String>,
-    /// Handshake only, no HTTP request (on ports other than 443 and 8443
-    /// none is sent anyway, unless a URL is given).
+    /// Handshake only, no HTTP request (one goes only to web ports — 443,
+    /// 4443, 5001, 6443, 8443, 9443 — and https:// URLs anyway).
     #[arg(long = "no-http")]
     pub no_http: bool,
     /// Every certificate the server sent, with its dates, key and SHA-256.
@@ -78,35 +77,10 @@ fn parse(s: &str) -> anyhow::Result<Target> {
 }
 
 pub fn run(args: &TlsArgs, json: bool) -> anyhow::Result<ExitCode> {
-    let Target { host, port, mode } = parse(&args.target)?;
-    let asked = args.starttls.as_deref().filter(|a| *a != "auto");
-    let starttls = match (&mode, asked) {
-        (Some(_), Some(a)) => anyhow::bail!(
-            "{}: the URL's scheme says how to connect already; drop --starttls {a}",
-            args.target
-        ),
-        (Some(Mode::StartTls(p)), None) => Some(*p),
-        (Some(_), None) => None,
-        (None, _) => starttls_for(asked, port),
-    };
-    let by_port = mode.is_none();
-    let url_path = match mode {
-        Some(Mode::Web(path)) => Some(path),
-        _ => None,
-    };
-    let web = url_path.is_some() || (by_port && starttls.is_none() && matches!(port, 443 | 8443));
-    let opts = Options {
-        timeout: seconds(args.timeout, 0.1, "the timeout")?,
-        sni: args.sni.clone(),
-        http: (web && !args.no_http).then(|| url_path.unwrap_or_else(|| "/".to_owned())),
-        ip: match (args.ipv4, args.ipv6) {
-            (true, _) => IpVersion::V4,
-            (_, true) => IpVersion::V6,
-            _ => IpVersion::Any,
-        },
-        starttls,
-    };
-    let r = hoplens_tls::check(&host, port, &opts)
+    let target = parse(&args.target)?;
+    let opts = options(&target, args)?;
+    let (host, port) = (&target.host, target.port);
+    let r = hoplens_tls::check(host, port, &opts)
         .map_err(|e| anyhow::anyhow!("cannot connect to {host} port {port}: {e}"))?;
     if json {
         crate::print_json(&to_json(&r))?;
@@ -118,6 +92,34 @@ pub fn run(args: &TlsArgs, json: bool) -> anyhow::Result<ExitCode> {
     } else {
         ExitCode::from(1)
     })
+}
+
+/// What the app does with the same target (core's [`Target::options`]),
+/// then the command line's choices on top.
+fn options(target: &Target, args: &TlsArgs) -> anyhow::Result<Options> {
+    let ip = match (args.ipv4, args.ipv6) {
+        (true, _) => IpVersion::V4,
+        (_, true) => IpVersion::V6,
+        _ => IpVersion::Any,
+    };
+    let mut opts = target.options(seconds(args.timeout, 0.1, "the timeout")?, ip);
+    if let Some(a) = args.starttls.as_deref().filter(|a| *a != "auto") {
+        if target.mode.is_some() {
+            anyhow::bail!(
+                "{}: the URL's scheme says how to connect already; drop --starttls {a}",
+                args.target
+            );
+        }
+        opts.starttls = starttls_for(Some(a), target.port);
+        if opts.starttls.is_some() {
+            opts.http = None;
+        }
+    }
+    if args.no_http {
+        opts.http = None;
+    }
+    opts.sni.clone_from(&args.sni);
+    Ok(opts)
 }
 
 fn time(d: Option<Duration>) -> Option<String> {
@@ -492,6 +494,7 @@ fn to_json(r: &Report) -> Json<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hoplens_tls::Mode;
 
     fn target(host: &str, port: u16, mode: Option<Mode>) -> Target {
         Target {
@@ -590,6 +593,65 @@ mod tests {
             ..o
         };
         assert!(ocsp_text(&revoked).starts_with("stapled: REVOKED on 2026-12-01"));
+    }
+
+    fn args(target: &str, starttls: Option<&str>, no_http: bool) -> TlsArgs {
+        TlsArgs {
+            target: target.into(),
+            sni: None,
+            no_http,
+            chain: false,
+            starttls: starttls.map(str::to_owned),
+            ipv4: false,
+            ipv6: false,
+            timeout: 5.0,
+        }
+    }
+
+    /// The options for a command line: STARTTLS and the HTTP path.
+    fn chosen(
+        target: &str,
+        starttls: Option<&str>,
+        no_http: bool,
+    ) -> (Option<StartTls>, Option<String>) {
+        let a = args(target, starttls, no_http);
+        let o = options(&parse(target).unwrap(), &a).unwrap();
+        (o.starttls, o.http)
+    }
+
+    #[test]
+    fn options_as_the_app_chooses_them() {
+        let web = Some("/".to_owned());
+        // Every web port the app asks, not only 443 and 8443.
+        for port in [443, 4443, 5001, 6443, 8443, 9443] {
+            assert_eq!(
+                chosen(&format!("h:{port}"), None, false),
+                (None, web.clone()),
+                "{port}"
+            );
+        }
+        assert_eq!(chosen("h:993", None, false), (None, None));
+        assert_eq!(chosen("h:587", None, false), (Some(StartTls::Smtp), None));
+        assert_eq!(chosen("h:443", None, true), (None, None), "--no-http");
+        assert_eq!(
+            chosen("h:443", Some("smtp"), false),
+            (Some(StartTls::Smtp), None)
+        );
+        assert_eq!(chosen("h:25", Some("none"), false), (None, None));
+        assert_eq!(
+            chosen("h:25", Some("auto"), false),
+            (Some(StartTls::Smtp), None)
+        );
+        assert_eq!(
+            chosen("https://h/login?x=1", None, false),
+            (None, Some("/login?x=1".to_owned()))
+        );
+        assert_eq!(
+            chosen("ldap://dc1", None, false),
+            (Some(StartTls::Ldap), None)
+        );
+        let a = args("ldap://dc1", Some("none"), false);
+        assert!(options(&parse("ldap://dc1").unwrap(), &a).is_err());
     }
 
     #[test]
