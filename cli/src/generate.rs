@@ -181,7 +181,7 @@ fn main_sections() -> Roff {
     entry(
         &mut r,
         "1",
-        "The target never answered (ping, trace, mtu), no public address was found (myip), a layer failed (doctor), the TLS check found something (tls) or a service failed (check).",
+        "The target never answered (ping, trace, mtu), no public address was found (myip), a layer failed (doctor), the TLS check found something (tls), a service failed (check) or no socket matched (sockets).",
     );
     entry(&mut r, "2", "An error; the message is on standard error.");
     entry(
@@ -194,6 +194,11 @@ fn main_sections() -> Roff {
     r.text([roman(
         "No root and no setuid. ICMP goes through unprivileged datagram (\"ping\") sockets on Linux and macOS and through the IP Helper API on Windows; ports through plain connect(). Linux allows ping sockets only to the groups in ",
     ), bold("net.ipv4.ping_group_range"), roman("; where it is closed, hoplens says how to open it.")]);
+    r.control("PP", []);
+    r.text([
+        bold("hoplens sockets"),
+        roman(" shows what the system shows an ordinary user: on Linux every socket, but other users' processes unnamed; on macOS only the sockets of this user's processes; on Windows every socket and process. It says what it could not see; run it with sudo for the full picture. It never elevates itself."),
+    ]);
 
     heading(&mut r, "EXAMPLES");
     example(&mut r, "hoplens doctor -r", "Check every layer, from the interfaces to a host, and print a Markdown report for a ticket.");
@@ -239,6 +244,16 @@ fn main_sections() -> Roff {
     );
     example(
         &mut r,
+        "hoplens sockets -l -p 5432",
+        "Whether anything listens on port 5432, and which program.",
+    );
+    example(
+        &mut r,
+        "hoplens sockets 10.0.0.5",
+        "Which programs talk to 10.0.0.5 (an address, a network such as 10.0.0.0/8, or a host name).",
+    );
+    example(
+        &mut r,
         "hoplens dns example.com MX -s 9.9.9.9",
         "MX records from a chosen DNS server.",
     );
@@ -259,7 +274,18 @@ fn main_sections() -> Roff {
         .filter(|s| !s.is_hide_set() && s.get_name() != "help")
         .map(|s| format!("{BIN}-{}(1)", s.get_name()))
         .collect();
-    refs.extend(["ping(8)", "traceroute(8)", "mtr(8)", "dig(1)", "whois(1)"].map(String::from));
+    refs.extend(
+        [
+            "ping(8)",
+            "traceroute(8)",
+            "mtr(8)",
+            "dig(1)",
+            "whois(1)",
+            "ss(8)",
+            "lsof(8)",
+        ]
+        .map(String::from),
+    );
     r.text([roman(refs.join(", "))]);
     r.control("PP", []);
     r.text([
@@ -315,6 +341,7 @@ mod tests {
             for word in [
                 "doctor",
                 "trace",
+                "sockets",
                 "completions",
                 "hide-addresses",
                 "max-hops",

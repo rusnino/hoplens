@@ -115,7 +115,9 @@ WPAD); on Windows the one in Internet Settings (`ProxyServer` when enabled,
 fails with a proxy set, the network probably allows only the proxy.
 
 With a target, a line for it in the hosts file is shown under the host check
-(`hoplens hosts` explains the whole file).
+(`hoplens hosts` explains the whole file). For a port on this machine —
+nothing listens, or another program took it — `hoplens sockets -l -p <port>`
+names the process that holds it ([cli.md](cli.md#sockets)).
 
 ## Not yet
 

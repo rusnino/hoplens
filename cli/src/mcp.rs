@@ -37,9 +37,10 @@ const UNSUPPORTED_VERSION: i64 = -32022;
 
 const INSTRUCTIONS: &str = "Network diagnostics run from this machine (HopLens): ping, a traceroute report \
 (every hop for several rounds on one path), path MTU, DNS, WHOIS, ASN, the public IP, the local interfaces, \
-a TCP port scan, the hosts file and `doctor`, which checks interfaces, gateway, internet, DNS, captive portal, \
-IPv6 and path MTU in order and names the first layer that fails. Start with `doctor` when something does not \
-work. Results are JSON. No root is needed; on Linux ping and traceroute need unprivileged ICMP \
+a TCP port scan, the hosts file, this machine's own sockets with the process that holds each (who listens on a \
+port, which program talks to an address) and `doctor`, which checks interfaces, gateway, internet, DNS, captive \
+portal, IPv6 and path MTU in order and names the first layer that fails. Start with `doctor` when something does \
+not work. Results are JSON. No root is needed; on Linux ping and traceroute need unprivileged ICMP \
 (sysctl net.ipv4.ping_group_range).";
 
 /// Every protocol version served, newest first.
@@ -819,6 +820,68 @@ pub fn tools() -> Vec<Tool> {
                 Ok(Invocation { args, limit: secs(60) })
             },
         },
+        Tool {
+            name: "local_sockets",
+            title: "Local sockets and their processes",
+            description: "This machine's own TCP and UDP sockets — listening ports and connections — with the local and remote address, the TCP state and the process that holds each (PID, name, executable path): what listens on a port, which program talks to an address. Without filters, every socket. Without root, other users' processes stay unnamed (Linux) or their sockets are missing (macOS); `note` says so. Exit status 1 (a result, count 0) when nothing matches.",
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "address": host_schema("Only sockets with this address at either end: an IP address (10.0.0.5 or 10.0.0.5:443), a network (10.0.0.0/8) or a host name"),
+                    "ports": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 }, "maxItems": 20, "description": "Only sockets with one of these ports at either end" },
+                    "listening": { "type": "boolean", "description": "Only listening sockets: TCP in LISTEN, UDP not connected to one peer" },
+                    "protocol": { "type": "string", "enum": ["tcp", "udp"], "description": "Only this protocol (default both)" },
+                    "ip_version": { "type": "integer", "enum": [4, 6], "description": "Only IPv4 or only IPv6 sockets" },
+                    "process": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Only sockets of this process: a PID, or a name or part of one (case ignored)" }
+                },
+                "additionalProperties": false
+            }),
+            build: |a| {
+                let mut args = vec!["sockets".to_owned()];
+                if let Some(list) = a.get("ports") {
+                    let list = list.as_array().ok_or("ports: a list of port numbers")?;
+                    if list.len() > 20 {
+                        return Err("ports: at most 20".into());
+                    }
+                    let ports: Vec<String> = list
+                        .iter()
+                        .map(|p| {
+                            p.as_u64()
+                                .filter(|p| (1..=65535).contains(p))
+                                .map(|p| p.to_string())
+                                .ok_or_else(|| "ports: whole numbers from 1 to 65535".to_owned())
+                        })
+                        .collect::<Result<_, _>>()?;
+                    if !ports.is_empty() {
+                        args.extend(["-p".into(), ports.join(",")]);
+                    }
+                }
+                if bool_arg(a, "listening")? == Some(true) {
+                    args.push("--listen".into());
+                }
+                match a.get("protocol") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(p)) if p.eq_ignore_ascii_case("tcp") => args.push("--tcp".into()),
+                    Some(Value::String(p)) if p.eq_ignore_ascii_case("udp") => args.push("--udp".into()),
+                    Some(_) => return Err("protocol: tcp or udp".into()),
+                }
+                args.extend(ip_version(a)?);
+                match a.get("process") {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(p))
+                        if !p.trim().is_empty() && p.len() <= 100 && !p.chars().any(char::is_control) =>
+                    {
+                        // One argument: a value can never become an option.
+                        args.push(format!("--process={}", p.trim()));
+                    }
+                    Some(_) => return Err("process: a PID or a process name".into()),
+                }
+                if let Some(address) = text_arg(a, "address", 260)? {
+                    args.extend(["--".into(), address]);
+                }
+                Ok(Invocation { args, limit: secs(30) })
+            },
+        },
     ]
 }
 
@@ -974,7 +1037,8 @@ mod tests {
                 "port_scan",
                 "tls_check",
                 "service_check",
-                "hosts_file"
+                "hosts_file",
+                "local_sockets"
             ]
         );
         for t in r["result"]["tools"].as_array().unwrap() {
@@ -1096,6 +1160,31 @@ mod tests {
             )),
             ["check", "--", "/etc/hoplens/office.json"]
         );
+        assert_eq!(
+            argv(call(
+                "local_sockets",
+                json!({ "address": "10.0.0.5", "ports": [443, 8443], "listening": true, "protocol": "tcp", "ip_version": 4, "process": "Google Chrome" })
+            )),
+            [
+                "sockets",
+                "-p",
+                "443,8443",
+                "--listen",
+                "--tcp",
+                "-4",
+                "--process=Google Chrome",
+                "--",
+                "10.0.0.5"
+            ]
+        );
+        assert_eq!(argv(call("local_sockets", json!({}))), ["sockets"]);
+        assert_eq!(
+            argv(call(
+                "local_sockets",
+                json!({ "protocol": "udp", "listening": false, "process": "-1" })
+            )),
+            ["sockets", "--udp", "--process=-1"]
+        );
     }
 
     #[test]
@@ -1118,6 +1207,18 @@ mod tests {
             ("doctor", json!({ "baseline": 7 })),
             ("doctor", json!({ "baseline": "--hide-addresses" })),
             ("service_check", json!({})),
+            ("local_sockets", json!({ "address": "--all" })),
+            ("local_sockets", json!({ "ports": [0] })),
+            ("local_sockets", json!({ "ports": [70000] })),
+            ("local_sockets", json!({ "ports": "443" })),
+            (
+                "local_sockets",
+                json!({ "ports": (1..=21).collect::<Vec<u32>>() }),
+            ),
+            ("local_sockets", json!({ "protocol": "icmp" })),
+            ("local_sockets", json!({ "process": "" })),
+            ("local_sockets", json!({ "process": "a\nb" })),
+            ("local_sockets", json!({ "listening": "yes" })),
         ] {
             let r = reply_of(call(name, args.clone()));
             assert_eq!(r["result"]["isError"], true, "{name} {args}");

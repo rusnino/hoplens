@@ -234,7 +234,7 @@ fn public_dns(name: &str, v4: bool, cfg: &DnsConfig) -> DnsView {
 }
 
 /// The system resolver's addresses for `name` (it reads the hosts file too).
-fn system_addresses(name: &str) -> Vec<IpAddr> {
+pub(crate) fn system_addresses(name: &str) -> Vec<IpAddr> {
     let (tx, rx) = mpsc::channel();
     let name = name.to_owned();
     std::thread::spawn(move || {

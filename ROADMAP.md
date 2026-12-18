@@ -78,6 +78,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.63 ✅ | Service profiles: `hoplens check <profile.json>` — the services IT lists (`hoplens-profile/1`: hosts or `https://` pages with their ports) checked in parallel: the name through the system resolver, every port, TLS and STARTTLS certificates (a company CA is fine), a page's HTTP status, and the clock against the domain controller (LDAP root DSE `currentTime`; Kerberos fails past 5 minutes). `--example`, `--json` (`hoplens-check/1`); MCP tool `service_check` — [docs/profiles.md](docs/profiles.md) |
 | v0.64 ✅ | TLS check, next: URL targets (`smtp://`, `smtps://`, `imap(s)://`, `pop3(s)://`, `ldap(s)://`, `ftp(s)://`, `postgres://`, `mysql://` — the scheme sets the port and STARTTLS, credentials in it are dropped), STARTTLS for XMPP (5222, 5269) and MySQL / MariaDB (3306), the certificate's embedded Certificate Transparency timestamps, and a stapled OCSP answer (good / revoked / unknown, its dates; revoked is a finding) — [docs/tls.md](docs/tls.md) |
 | v0.65 | The doctor compared with when it worked: `hoplens doctor --save FILE` keeps a run, `--compare FILE` adds what changed since — interfaces (IPv4, IPv6 /64), VPN, gateway, DNS servers, proxy, provider (AS), public addresses, the clock, and every layer whose result changed (text, `-r` table, `--json` `changes`); MCP `doctor` takes `baseline` — [docs/doctor.md](docs/doctor.md#compared-with-when-it-worked) |
+| v0.66 | Which process holds a connection or port: `hoplens sockets` — this computer's TCP and UDP sockets, listening ones first, with the local and remote address, the TCP state and the process holding each (PID and name; `-v` the executable's path and the user); filters for an address, a network or a host name, `-p` ports, `-l` listening, `-t` / `-u`, `-4` / `-6`, `-P` a process; TIME_WAIT counted (`-a` lists it). No root: Linux reads /proc (other users' processes unnamed, their user shown), macOS libproc (other users' processes counted), Windows the IP Helper tables (every PID and name); it says what it could not see and suggests sudo. `--json` (`hoplens-sockets/1`), exit status 1 when nothing matches; MCP tool `local_sockets` — [docs/cli.md](docs/cli.md#sockets) |
 
 ## Backlog
 
@@ -225,9 +226,13 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       monitoring of several targets, history in SQLite, alerts (notification,
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
 - [ ] HelpDesk, the rest: which proxy a PAC file picks, and the doctor in
-      the app (with its comparison); which process holds a connection or
-      port — [docs/doctor.md](docs/doctor.md),
+      the app (with its comparison) — [docs/doctor.md](docs/doctor.md),
       [docs/desktop.md](docs/desktop.md)
+- [ ] `hoplens sockets`, next: on macOS the sockets of other users'
+      processes without sudo (the kernel's PCB list that netstat reads,
+      `net.inet.tcp.pcblist_n`, with each socket's last PID); the Windows
+      service behind a `svchost.exe` socket (`GetOwnerModuleFromTcpEntry`)
+      — [docs/cli.md](docs/cli.md#sockets)
 - [ ] Service profiles, next: plain `http://` pages, the proxy or PAC file
       for each service, a Kerberos ticket for a service, a profile fetched
       from a URL, a Markdown report for a ticket, profiles in the app (MDM

@@ -20,6 +20,7 @@ mod mtu;
 mod netinfo;
 mod ping;
 mod ports;
+mod sockets;
 mod target;
 mod text;
 mod tls;
@@ -65,6 +66,9 @@ enum Command {
     Netinfo,
     /// TCP connect scan of a host's ports.
     Ports(ports::PortsArgs),
+    /// This computer's TCP and UDP sockets and the process that holds each:
+    /// who listens on a port, which program talks to an address.
+    Sockets(sockets::SocketsArgs),
     /// What the hosts file does (blocks, overrides of DNS); for names given,
     /// the hosts file vs the system resolver vs public DNS.
     Hosts(hosts::HostsArgs),
@@ -111,6 +115,7 @@ fn main() -> ExitCode {
         Command::Myip(a) => lookups::myip(&a, json),
         Command::Netinfo => netinfo::run(json),
         Command::Ports(a) => ports::run(&a, json),
+        Command::Sockets(a) => sockets::run(&a, json),
         Command::Hosts(a) => hosts::run(&a, json),
         Command::Tls(a) => tls::run(&a, json),
         Command::Doctor(a) => doctor::run(&a, json),

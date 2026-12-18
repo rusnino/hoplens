@@ -36,15 +36,21 @@ serde = { version = "1", features = ["derive"] }
 # adds fields to the monitor's own export.
 serde_json = { version = "1", features = ["preserve_order"] }
 
-# Signals, host name, uname, local time (interrupt.rs, hosts.rs, doctor.rs).
+# Signals, host name, uname, local time (interrupt.rs, hosts.rs, doctor.rs);
+# libproc on macOS and user names on Linux (sockets/).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# The same on Windows: Ctrl-C handler, local time and time zone.
+# The same on Windows: Ctrl-C handler, local time and time zone; the socket
+# tables with their PIDs and the processes' names (sockets/windows.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
     "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_SystemInformation",
+    "Win32_System_Threading",
     "Win32_System_Time",
 ] }

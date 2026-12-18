@@ -66,7 +66,7 @@ fn a_legacy_client_session() {
     s.send(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
 
     let list = s.call(2, "tools/list", json!({}));
-    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 13);
+    assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 14);
 
     let r = s.call(
         3,
@@ -80,6 +80,25 @@ fn a_legacy_client_session() {
     );
     let text = r["result"]["content"][0]["text"].as_str().unwrap();
     assert!(serde_json::from_str::<Value>(text).is_ok());
+
+    // This test's own listener, found with its PID by the child.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let r = s.call(
+        6,
+        "tools/call",
+        json!({ "name": "local_sockets", "arguments": { "ports": [port], "listening": true, "protocol": "tcp" } }),
+    );
+    assert_eq!(r["result"]["isError"], false, "{r}");
+    let found = &r["result"]["structuredContent"];
+    assert_eq!(found["format"], "hoplens-sockets/1");
+    assert_eq!(found["count"], 1, "{found}");
+    assert_eq!(
+        found["sockets"][0]["processes"][0]["pid"],
+        std::process::id(),
+        "{found}"
+    );
+    drop(listener);
 
     // An option where a host should be: refused before anything runs.
     let r = s.call(

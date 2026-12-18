@@ -90,7 +90,8 @@ cache. Everything else works as on macOS and Linux: `netinfo` lists
 adapters by their names in *Network Connections*, `hosts` reads
 `C:\Windows\System32\drivers\etc\hosts`, `doctor` takes the DNS servers
 of the adapters and the system proxy from Internet Settings —
-[probing.md](probing.md#windows).
+[probing.md](probing.md#windows); `sockets` reads the IP Helper tables
+([sockets](#sockets)).
 
 From source: `cd core && cargo install --path ../cli` (the CLI is a member
 of the Rust workspace in `core/`).
@@ -107,6 +108,7 @@ hoplens asn <ip>         Origin AS, prefix, country and registry (Team Cymru)
 hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for one)
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
+hoplens sockets [addr]   This computer's TCP and UDP sockets and the process holding each; -l listening, -p port
 hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), CT, stapled OCSP, times; host:port or URL (https, smtp, ldaps…); STARTTLS on mail, LDAP, FTP, XMPP, database ports
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report; --save / --compare a run from when it worked
 hoplens check <profile>  A company's services from a profile: names, ports, certificates, clock (docs/profiles.md)
@@ -165,6 +167,64 @@ lines it cannot parse. With names, for each: the hosts file line, what the
 system resolver returns and what public DNS says, and which of them decides.
 `-n` skips public DNS; more than 20 blocks are counted (`-a` lists them).
 
+### sockets
+
+`hoplens sockets` answers "who holds port 443 here?", "is anything listening
+on 5432?" and "which program talks to 10.0.0.5?": this computer's TCP and
+UDP sockets with the local and remote address, the TCP state and the process
+that holds each (PID and name; `-v` adds the executable's path and, on
+Linux, the user). Filters combine:
+
+| Option | Keeps |
+|---|---|
+| `ADDRESS` | sockets with this address at either end: an IP address (`10.0.0.5`, `10.0.0.5:443` also sets the port), a network (`10.0.0.0/8`) or a host name (every address the system resolver gives). `10.0.0.5` also matches a dual-stack socket's `::ffff:10.0.0.5` |
+| `-p 80,443` | sockets with one of these ports at either end |
+| `-l` | listening sockets: TCP in LISTEN, UDP sockets not connected to one peer |
+| `-t` / `-u` | TCP / UDP only |
+| `-4` / `-6` | IPv4 / IPv6 sockets (`tcp6`, `udp6`; an IPv6 socket carrying IPv4 counts as IPv6) |
+| `-P nginx` or `-P 812` | sockets of processes with this PID or a name that contains it (case ignored) |
+
+Listening sockets come first, by port, then connections by their remote
+end. TIME_WAIT sockets — closed connections the system keeps a minute or
+two, held by no process — are counted under the table and listed with `-a`
+(always in `--json`). A socket that several processes share (a server
+forked into workers) shows the first PID and `+N`.
+
+```text
+$ hoplens sockets -l                # Linux, as an ordinary user
+Proto  Local           Remote  State    PID  Process
+tcp    0.0.0.0:22      *       LISTEN     -  (user root)
+tcp    127.0.0.53:53   *       LISTEN     -  (user systemd-resolve)
+tcp6   [::1]:631       *       LISTEN     -  (user root)
+udp    0.0.0.0:5353    *       -       2876  chrome
+tcp    127.0.0.1:5432  *       LISTEN     -  (user postgres)
+tcp    127.0.0.1:6463  *       LISTEN  4211  Discord
+6 sockets, 6 listening
+4 sockets belong to other users' processes, unnamed without root: run with sudo for the full picture.
+
+$ hoplens sockets 10.0.0.5
+Proto  Local               Remote         State          PID  Process
+tcp    192.168.1.20:50340  10.0.0.5:22    ESTABLISHED  51007  ssh
+tcp    192.168.1.20:50112  10.0.0.5:5432  ESTABLISHED  48211  DBeaver
+2 sockets, 0 listening
+```
+
+It needs no root and never elevates itself; what the system hides from an
+ordinary user is said under the table, with `sudo` as the way to the full
+picture:
+
+| System | Sockets | Processes |
+|---|---|---|
+| Linux | all of this network namespace (`/proc/net/tcp`, `tcp6`, `udp`, `udp6`), each with its owner's user | named from `/proc/<pid>/fd` and `comm`/`exe`: only this user's processes without root; others' sockets show their user (`owner_hidden` in JSON) |
+| macOS | the sockets of this user's processes (libproc: `proc_pidinfo` and `proc_pidfdinfo`, as `lsof`); other users' processes refuse (EPERM) and are counted | named with `proc_name` and `proc_pidpath` |
+| Windows | all (`GetExtendedTcpTable`, `GetExtendedUdpTable`) with the owner's PID | every process named (a Toolhelp snapshot); the path where the process may be opened (`QueryFullProcessImageNameW`). PID 4, `System`, is the kernel: HTTP.sys (IIS, WinRM, `netsh http show servicestate`) and SMB on 445 |
+
+UDP sockets on Windows have no remote end in the table, so all of them count
+as listening. Raw and Unix-domain sockets are not listed. Not yet (backlog in
+[ROADMAP.md](../ROADMAP.md)): on macOS the sockets of other users' processes
+without sudo (the kernel's PCB list that netstat reads has each socket's last
+PID), and the Windows service behind a socket of `svchost.exe`.
+
 ### JSON
 
 `--json` prints one JSON document on stdout instead of text, for scripts.
@@ -179,6 +239,7 @@ Each has a `format` key:
 | `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict`; with `--compare` also `baseline` (file, time) and `changes` (what, before, after) ([doctor.md](doctor.md)) |
 | `check` | `hoplens-check/1` — `services` (name, host, status, summary, details, advice, addresses, `ports` with status, open, connect_ms and `tls`), `clock` (skew_s, host, source: ldap / http), `verdict` ([profiles.md](profiles.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
+| `sockets` | `hoplens-sockets/1` — `filters` (address, addresses, ports, listen, protocol, ip_version, process), `count`, `listening`, `unnamed` (sockets matching the other filters whose process this user may not see), `unreadable_processes` (macOS: processes whose sockets are missing), `note`, `sockets` (protocol, ip_version, local_address, local_port, remote_address, remote_port, state: LISTEN / SYN_SENT / SYN_RECV / ESTABLISHED / FIN_WAIT1 / FIN_WAIT2 / CLOSE_WAIT / CLOSING / LAST_ACK / TIME_WAIT / CLOSED or null for UDP, listening, `processes` with pid, name, path, owner_hidden, uid, user) |
 | `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
 
 Latencies are in milliseconds, sizes in bytes (IP header included).
@@ -187,8 +248,9 @@ Latencies are in milliseconds, sizes in bytes (IP header included).
 
 0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`), no
 public address was found (`myip`), a layer failed (`doctor`), the TLS
-check found something (`tls`) or a service failed (`check`); 2 — an error
-(message on stderr); 130 — Ctrl-C before `trace` finished its first round.
+check found something (`tls`), a service failed (`check`) or no socket
+matched (`sockets`); 2 — an error (message on stderr); 130 — Ctrl-C before
+`trace` finished its first round.
 
 ## Permissions
 
@@ -205,6 +267,9 @@ datagram ("ping") sockets and ports through plain `connect()`
   from Terminal or over SSH; if another app starts `hoplens` (an IDE, a
   launch agent), probes to local devices need that app to have Local
   Network access (System Settings › Privacy & Security › Local Network).
+- `sockets` sees what the system shows an ordinary user (other users'
+  processes unnamed on Linux, their sockets missing on macOS) and says so;
+  `sudo hoplens sockets` shows everything ([sockets](#sockets)).
 
 What raw sockets would add (TCP SYN traceroute, LLDP/CDP) is not in the CLI
 yet; it would be a desktop-only option on top of the core, which stays free
