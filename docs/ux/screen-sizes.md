@@ -37,7 +37,12 @@ navigation rail instead of the bottom bar; from 840 wide (an iPad on its
 side, a 13" iPad, a wide Stage Manager window) iOS shows a sidebar named
 HopLens beside the open section, whose root page is then titled Overview,
 and pages opened in a section open beside the sidebar. Between 600 and 840
-iOS keeps the tab bar (iPad mini and 11" iPads upright). The section beside
+(iPad mini and 11" iPads upright) iOS had the tab bar at the bottom until
+v0.70; since then it is at the top, as iPadOS 18 has it: a capsule in the
+middle of the navigation bar's row over a section's first page, whose
+large title keeps its name (folded away, the bar's middle stays empty), and
+gone on the pages opened from it, as iPadOS 26 hides it there. Under 600
+the tab bar is at the bottom. The section beside
 a rail or a sidebar gets its own window size, so its pages lay out for the
 width they have. Lists, forms and notices stay in a column at most 720
 wide, centred; the iOS main button at the bottom and the target's tool
