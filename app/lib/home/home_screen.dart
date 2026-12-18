@@ -17,6 +17,7 @@ import '../netinfo/network_info_screen.dart';
 import '../ping/ping_screen.dart';
 import '../target/target_screen.dart';
 import '../trace/traceroute_screen.dart';
+import '../doctor/doctor_screen.dart';
 import '../history/history_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
@@ -1066,6 +1067,19 @@ class _OverviewScreenState extends State<OverviewScreen> {
             tool: TargetTool.monitor,
           ),
         ),
+        AdaptiveTile(
+          icon: const AdaptiveIcon(
+            Icons.health_and_safety_outlined,
+            CupertinoIcons.heart,
+          ),
+          title: 'Why doesn’t it work?',
+          subtitle: 'Every layer checked, the cause named',
+          onTap: () => pushPage(
+            context,
+            title: 'Network doctor',
+            builder: (_) => DoctorScreen(engine: e, autoStart: true),
+          ),
+        ),
       ],
     );
 
@@ -1410,6 +1424,13 @@ final tools = <Tool>[
     Icons.verified_user,
     CupertinoIcons.lock_shield,
     open: (engine) => TlsCheckScreen(engine: engine),
+  ),
+  Tool(
+    'Network doctor',
+    'Why it does not work, layer by layer',
+    Icons.health_and_safety_outlined,
+    CupertinoIcons.heart,
+    open: (engine) => DoctorScreen(engine: engine),
   ),
   Tool(
     'Subnet calculator',

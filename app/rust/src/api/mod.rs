@@ -1,5 +1,6 @@
 pub mod app;
 pub mod bandwidth;
+pub mod doctor;
 pub mod lookup;
 pub mod monitor;
 pub mod netinfo;

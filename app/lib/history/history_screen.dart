@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../doctor/doctor_screen.dart';
 import '../bandwidth/bandwidth_screen.dart';
 import '../net/net_engine.dart';
 import '../scan/lan_scan_screen.dart';
@@ -338,6 +339,16 @@ class HistoryDetail extends StatelessWidget {
           autoStart: true,
         ),
       );
+    } else if (entry.tool == 'doctor') {
+      pushPage(
+        context,
+        title: 'Network doctor',
+        builder: (_) => DoctorScreen(
+          engine: engine,
+          initialTarget: entry.target == 'this network' ? '' : entry.target,
+          autoStart: true,
+        ),
+      );
     } else if (entry.tool == 'lan') {
       pushPage(
         context,
@@ -377,6 +388,10 @@ AdaptiveIcon _icon(String tool) => switch (tool) {
   ),
   'ports' => const AdaptiveIcon(Icons.radar, CupertinoIcons.scope),
   'tls' => const AdaptiveIcon(Icons.verified_user, CupertinoIcons.lock_shield),
+  'doctor' => const AdaptiveIcon(
+    Icons.health_and_safety_outlined,
+    CupertinoIcons.heart,
+  ),
   'lan' => const AdaptiveIcon(Icons.lan_outlined, CupertinoIcons.wifi),
   'bandwidth' => const AdaptiveIcon(Icons.speed, CupertinoIcons.speedometer),
   _ => const AdaptiveIcon(Icons.history, CupertinoIcons.clock),

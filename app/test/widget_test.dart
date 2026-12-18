@@ -38,6 +38,7 @@ import 'package:hoplens/ui/links.dart';
 import 'package:hoplens/ui/live.dart';
 import 'package:hoplens/ui/notify.dart';
 import 'package:hoplens/wol/wake_devices.dart';
+import 'package:hoplens/doctor/doctor_baseline.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -300,6 +301,7 @@ void main() {
     SavedTargets.instance.reset();
     SavedServers.instance.reset();
     WakeDevices.instance.reset();
+    DoctorBaseline.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
@@ -871,6 +873,7 @@ void main() {
       'Bandwidth',
       'TLS check',
       'Subnet calculator',
+      'Network doctor',
     ]) {
       await scrollToolsTo(tester, t);
       expect(find.text(t), findsOneWidget);
@@ -1327,6 +1330,102 @@ void main() {
     expect(find.text('Not trusted'), findsOneWidget);
     expect(engine.tlsChecked.last.$1, '192.168.1.1:443');
   }, variant: both);
+
+  testWidgets('doctor: every layer, the verdict, a layer, sharing', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Network doctor', engine: engine);
+    expect(
+      find.text('Every layer of the network, and the first that breaks'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Check'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Checking gateway…'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('No problem found'), findsOneWidget);
+    expect(find.text('7 layers checked in 0.8 s'), findsOneWidget);
+    expect(engine.doctored.single.$1, isNull);
+    expect(
+      engine.doctored.single.$2,
+      matches(r'^\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4}$'),
+    );
+
+    await scrollTo(tester, find.text('DNS'));
+    await tester.tap(find.text('DNS'));
+    await tester.pumpAndSettle();
+    expect(find.text('OK'), findsOneWidget);
+    expect(find.textContaining('the system resolver (192.168.1.1)'), findsOne);
+    await goBack(tester);
+
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'doctor');
+    expect((json['doctor'] as Map)['format'], 'hoplens-doctor/1');
+    expect(((json['doctor'] as Map)['verdict'] as Map)['status'], 'ok');
+    expect(HistoryStore.instance.entries.first.tool, 'doctor');
+  }, variant: both);
+
+  testWidgets('doctor: a failing layer, the run when it worked, a host', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Network doctor', engine: engine);
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Save as when it worked'));
+    await tester.tap(find.text('Save as when it worked'));
+    await tester.pumpAndSettle();
+    expect(DoctorBaseline.instance.json, contains('hoplens-doctor/1'));
+
+    // Another router, and a captive portal.
+    engine
+      ..doctorGateway = '10.0.0.1'
+      ..doctorScenario = 'portal';
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('The web is blocked'),
+      -200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    expect(find.text('The web is blocked'), findsOneWidget);
+    await scrollTo(tester, find.text('Gateway').last);
+    expect(find.text('Then: 192.168.1.1\nNow: 10.0.0.1'), findsOneWidget);
+    expect(find.textContaining('Then: ok: no captive portal'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Forget'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Forget'));
+    await tester.pumpAndSettle();
+    expect(DoctorBaseline.instance.json, isNull);
+    expect(find.textContaining('Then: '), findsNothing);
+
+    engine.doctorScenario = 'ok';
+    await tester.scrollUntilVisible(
+      field,
+      -200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.enterText(field, 'closed.test');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(engine.doctored.last.$1, 'closed.test');
+    await scrollTo(tester, find.text('The host fails'));
+    expect(find.text('The host fails'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('doctor: Overview asks why it does not work', (tester) async {
+    final engine = FakeNetEngine();
+    await pumpApp(tester, engine);
+    await scrollTo(tester, find.text('Why doesn’t it work?'));
+    await tester.tap(find.text('Why doesn’t it work?'));
+    await tester.pumpAndSettle();
+    expect(engine.doctored, hasLength(1));
+    expect(find.text('No problem found'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('subnet calculator: this network, IPv6, errors, split', (
     tester,

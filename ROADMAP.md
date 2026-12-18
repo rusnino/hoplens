@@ -82,6 +82,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.67 ✅ | TLS check in the app: Tools › TLS check, a target's Ports tab and a port scan's TLS ports — the certificate, trust for the public web, interception, revocation from a stapled OCSP answer, Certificate Transparency, STARTTLS, the connection and times, shared as `hoplens-tls/1`; the same targets as `hoplens tls` (URLs with their schemes, through `hoplens_tls::Target`); a port scan asks its open web and TLS ports what they are (`Server`, the certificate) — [docs/tls.md](docs/tls.md#in-the-app) |
 | v0.67.1 ✅ | `hoplens tls` chooses STARTTLS and the HTTP request as the app does (core's `Target::options`): an HTTP request on every web port the app asks — 443, 4443, 5001, 6443, 8443, 9443 — not only 443 and 8443 — [docs/tls.md](docs/tls.md) |
 | v0.68 | Small tools: a **subnet calculator** (IPv4 and IPv6: network, mask, wildcard, broadcast, host range and count, kind of address, reverse-DNS zone, split into longer prefixes; starts with this device's network) and **Wake-on-LAN** on Android (the magic packet to every local broadcast or through a router, then ping until the computer answers; devices saved by name). Core: `hoplens_scan::wake` — [docs/lookup.md](docs/lookup.md#subnet-calculator), [docs/scanning.md](docs/scanning.md#wake-on-lan) |
+| v0.69 | The **network doctor** in the app: Tools › Network doctor and Overview › Why doesn't it work? — interfaces, router, internet, DNS, the web (captive portal, clock, HTTPS interception), IPv6, path MTU and an optional host, the first layer that breaks named with what to do; **Save as when it worked** and what changed since. Core: the report's JSON (`hoplens_doctor::json`) and the comparison (`hoplens_doctor::baseline`) move from the CLI into the core for both; DNS servers from the platform (`Options::dns_servers`); an untrusted certificate is a warning when the device's trust cannot be read — [docs/doctor.md](docs/doctor.md#in-the-app) |
 
 ## Backlog
 
@@ -185,6 +186,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       screen locked (iOS does not allow this; FGS type must be justified in
       Play Console). **Plans only: waits for the decision, do not start** —
       [docs/running.md](docs/running.md)
+- [ ] Network doctor in the app, next: the phone's own proxy (Android's
+      global proxy, iOS's per-network one) as a fact, a saved run per
+      network (Wi-Fi name or router) instead of one, and opening a run
+      saved by `hoplens doctor --save` — [docs/doctor.md](docs/doctor.md#in-the-app)
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
       iOS needs the multicast entitlement). Needs link-local addresses with
       their interface zone through the tools, and a way to match them to the
@@ -268,9 +273,8 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
 - [ ] Monitoring console (macOS, Windows): tray / menu bar, background
       monitoring of several targets, history in SQLite, alerts (notification,
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
-- [ ] HelpDesk, the rest: which proxy a PAC file picks, and the doctor in
-      the app (with its comparison) — [docs/doctor.md](docs/doctor.md),
-      [docs/desktop.md](docs/desktop.md)
+- [ ] HelpDesk, the rest: which proxy a PAC file picks —
+      [docs/doctor.md](docs/doctor.md), [docs/desktop.md](docs/desktop.md)
 - [ ] `hoplens sockets`, next: on macOS the sockets of other users'
       processes without sudo (the kernel's PCB list that netstat reads,
       `net.inet.tcp.pcblist_n`, with each socket's last PID); the Windows

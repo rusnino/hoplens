@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../src/rust/api/app.dart' as app;
 import '../src/rust/api/bandwidth.dart' as bw;
+import '../src/rust/api/doctor.dart' as dr;
 import '../src/rust/api/lookup.dart' as lookup;
 import '../src/rust/api/monitor.dart' as monitor;
 import '../src/rust/api/netinfo.dart' as netinfo;
@@ -16,6 +17,8 @@ import 'nearby.dart';
 
 export '../src/rust/api/bandwidth.dart'
     show BwDirection, BwEvent, BwProgress, BwProtocol, BwServer, BwSummary;
+export '../src/rust/api/doctor.dart'
+    show DoctorChange, DoctorEvent, DoctorLayer, DoctorReport, DoctorStep;
 export '../src/rust/api/lookup.dart'
     show AsnResult, DnsRecord, DnsResult, HopInfo, WhoisPart;
 export '../src/rust/api/monitor.dart'
@@ -146,6 +149,23 @@ abstract class NetEngine {
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   });
+
+  /// The doctor's layers, in the order it checks them.
+  List<dr.DoctorLayer> get doctorLayers;
+
+  /// "Why doesn't it work": the network checked layer by layer (and
+  /// [target] at the end), an event as each layer starts, then the report.
+  /// [time] and [os] go into its JSON ("2026-12-19 10:15 +0500",
+  /// "Android 15").
+  Stream<dr.DoctorEvent> doctor({
+    String? target,
+    required String time,
+    required String os,
+  });
+
+  /// What changed from [baseline], a run saved while the network worked,
+  /// to [now] (both `hoplens-doctor/1` JSON); throws for one that is not.
+  List<dr.DoctorChange> doctorChanges(String baseline, String now);
 
   /// A MAC address in any common spelling ("00-1A-2B-3C-4D-5E",
   /// "001a.2b3c.4d5e"), as `00:1a:2b:3c:4d:5e`; throws when it is not one.
@@ -376,6 +396,24 @@ class RustNetEngine implements NetEngine {
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   }) => tls.tlsCheck(target: target, family: family);
+
+  @override
+  List<dr.DoctorLayer> get doctorLayers => dr.doctorLayers();
+
+  @override
+  Stream<dr.DoctorEvent> doctor({
+    String? target,
+    required String time,
+    required String os,
+  }) async* {
+    // Phones have no resolv.conf: the platform names the DNS servers.
+    final dns = await systemDnsServers();
+    yield* dr.doctorRun(target: target, dnsServers: dns, time: time, os: os);
+  }
+
+  @override
+  List<dr.DoctorChange> doctorChanges(String baseline, String now) =>
+      dr.doctorChanges(baseline: baseline, now: now);
 
   @override
   String normalizeMac(String mac) => wol.normalizeMac(mac: mac);
