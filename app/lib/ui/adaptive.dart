@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'list_detail.dart' show PaneRoot;
 import 'live.dart';
+import 'pointer.dart';
 
 /// True when the UI should follow Apple's Human Interface Guidelines.
 bool isApple(BuildContext context) => switch (Theme.of(context).platform) {
@@ -65,11 +66,14 @@ class AdaptiveAction {
         child: Semantics(
           label: label,
           button: true,
-          child: CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: const Size(44, 44),
-            onPressed: onPressed,
-            child: Icon(cupertinoIcon, size: 24),
+          child: PointerHighlight(
+            enabled: onPressed != null,
+            child: CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(44, 44),
+              onPressed: onPressed,
+              child: Icon(cupertinoIcon, size: 24),
+            ),
           ),
         ),
       );
@@ -305,6 +309,11 @@ class AdaptivePage extends StatelessWidget {
                   if (largeTitle)
                     CupertinoSliverNavigationBar(
                       largeTitle: Text(title),
+                      // Under the iPad's top tab bar, nothing in the middle
+                      // when the large title folds away.
+                      middle: TopTabBarShown.under(context)
+                          ? const SizedBox.shrink()
+                          : null,
                       trailing: trailing,
                     ),
                   if (refresh != null)
@@ -338,7 +347,9 @@ class AdaptivePage extends StatelessWidget {
             ? null
             : CupertinoNavigationBar(
                 automaticallyImplyLeading: !PaneRoot.of(context),
-                middle: _Title(title: title, subtitle: subtitle),
+                middle: TopTabBarShown.under(context)
+                    ? null
+                    : _Title(title: title, subtitle: subtitle),
                 trailing: trailing,
               ),
         // The large title's bar pads for the status bar itself.
@@ -380,6 +391,21 @@ class AdaptivePage extends StatelessWidget {
       floatingActionButtonLocation: fabAt,
     );
   }
+}
+
+/// Around the tabs while the iPad tab bar sits at the top, in the middle of
+/// the navigation bar's row: a tab's first page then leaves that row's
+/// middle empty (its title is in the large title) — iPadOS 18 hides it too.
+class TopTabBarShown extends InheritedWidget {
+  const TopTabBarShown({super.key, required super.child});
+
+  /// On a tab's first page under the top tab bar.
+  static bool under(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TopTabBarShown>() != null &&
+      (ModalRoute.of(context)?.isFirst ?? false);
+
+  @override
+  bool updateShouldNotify(TopTabBarShown old) => false;
 }
 
 /// A page wide enough for [AdaptivePage.side] beside its list: at least 840
@@ -480,19 +506,23 @@ class _BottomToolbar extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: readableWidth - 32),
-              child: SizedBox(
-                width: double.infinity,
-                child: action.stop
-                    ? CupertinoButton.tinted(
-                        sizeStyle: size,
-                        onPressed: _haptic(action.onPressed),
-                        child: label,
-                      )
-                    : CupertinoButton.filled(
-                        sizeStyle: size,
-                        onPressed: _haptic(action.onPressed),
-                        child: label,
-                      ),
+              child: PointerHighlight(
+                lift: true,
+                enabled: action.onPressed != null,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: action.stop
+                      ? CupertinoButton.tinted(
+                          sizeStyle: size,
+                          onPressed: _haptic(action.onPressed),
+                          child: label,
+                        )
+                      : CupertinoButton.filled(
+                          sizeStyle: size,
+                          onPressed: _haptic(action.onPressed),
+                          child: label,
+                        ),
+                ),
               ),
             ),
           ),
@@ -955,13 +985,15 @@ class SectionAction {
   Widget build(BuildContext context, {required bool apple}) {
     final text = Text(label, semanticsLabel: semanticLabel);
     return apple
-        ? CupertinoButton(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            minimumSize: const Size(44, 44),
-            onPressed: onPressed,
-            child: DefaultTextStyle.merge(
-              style: const TextStyle(fontSize: 15),
-              child: text,
+        ? PointerHighlight(
+            child: CupertinoButton(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(44, 44),
+              onPressed: onPressed,
+              child: DefaultTextStyle.merge(
+                style: const TextStyle(fontSize: 15),
+                child: text,
+              ),
             ),
           )
         : TextButton(onPressed: onPressed, child: text);
@@ -1089,46 +1121,10 @@ class AdaptiveTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isApple(context)) {
-      final tile = CupertinoListTile(
-        backgroundColor: selected
-            ? CupertinoColors.systemFill.resolveFrom(context)
-            : null,
-        leading: icon == null
-            ? null
-            : Icon(
-                icon!.cupertino,
-                color: icon!.color ?? CupertinoTheme.of(context).primaryColor,
-              ),
-        title: Text(title),
-        // One line, as CupertinoListTile has it, unless the subtitle has
-        // several (a port's banner and its web answer): each gets its own.
-        subtitle: subtitle == null
-            ? null
-            : Text(
-                subtitle!,
-                maxLines: '\n'.allMatches(subtitle!).length + 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-        // CupertinoListTile gives the detail all the width it asks for: on a
-        // small phone with large text it pushes past the edge. At most 40 %
-        // of the screen, shortened with "…" (Material's ListTile does it).
-        additionalInfo: trailing == null
-            ? null
-            : ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.sizeOf(context).width * 0.4,
-                ),
-                child: DefaultTextStyle.merge(
-                  overflow: TextOverflow.ellipsis,
-                  child: trailing!,
-                ),
-              ),
-        trailing: onTap == null || !chevron
-            ? null
-            : const CupertinoListTileChevron(),
-        onTap: onTap,
+      return PointerHover(
+        enabled: onTap != null,
+        builder: (context, over) => _appleTile(context, over),
       );
-      return selected ? Semantics(selected: true, child: tile) : tile;
     }
     return ListTile(
       leading: icon == null ? null : Icon(icon!.material, color: icon!.color),
@@ -1141,6 +1137,53 @@ class AdaptiveTile extends StatelessWidget {
           ? Theme.of(context).colorScheme.secondaryContainer
           : null,
     );
+  }
+
+  /// iOS: [over] while a pointer is over the row (iPad), which then shows
+  /// a light highlight, as iPadOS list rows do.
+  Widget _appleTile(BuildContext context, bool over) {
+    final tile = CupertinoListTile(
+      backgroundColor: selected
+          ? CupertinoColors.systemFill.resolveFrom(context)
+          : over
+          ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+          : null,
+      leading: icon == null
+          ? null
+          : Icon(
+              icon!.cupertino,
+              color: icon!.color ?? CupertinoTheme.of(context).primaryColor,
+            ),
+      title: Text(title),
+      // One line, as CupertinoListTile has it, unless the subtitle has
+      // several (a port's banner and its web answer): each gets its own.
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              maxLines: '\n'.allMatches(subtitle!).length + 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+      // CupertinoListTile gives the detail all the width it asks for: on a
+      // small phone with large text it pushes past the edge. At most 40 %
+      // of the screen, shortened with "…" (Material's ListTile does it).
+      additionalInfo: trailing == null
+          ? null
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width * 0.4,
+              ),
+              child: DefaultTextStyle.merge(
+                overflow: TextOverflow.ellipsis,
+                child: trailing!,
+              ),
+            ),
+      trailing: onTap == null || !chevron
+          ? null
+          : const CupertinoListTileChevron(),
+      onTap: onTap,
+    );
+    return selected ? Semantics(selected: true, child: tile) : tile;
   }
 }
 

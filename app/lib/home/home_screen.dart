@@ -20,6 +20,7 @@ import '../trace/traceroute_screen.dart';
 import '../doctor/doctor_screen.dart';
 import '../history/history_screen.dart';
 import '../ui/numbers.dart';
+import '../ui/pointer.dart';
 import '../ui/adaptive.dart';
 import '../ui/list_detail.dart';
 import '../ui/live.dart';
@@ -48,8 +49,17 @@ class _HomeShellState extends State<HomeShell> {
   set _tab(int i) => _sections.value = i;
   late final _iosTabs = CupertinoTabController()..addListener(_iosTabChanged);
 
-  /// iOS: the Overview tab's own navigation stack.
-  final _overview = GlobalKey<NavigatorState>();
+  /// iOS: each tab's own navigation stack (Overview's reopens measurements),
+  /// and a watch on each, for the iPad tab bar at the top, shown only on a
+  /// tab's first page.
+  final _navigators = List.generate(3, (_) => GlobalKey<NavigatorState>());
+  late final _watches = List.generate(3, (_) => _StackWatch(_stackChanged));
+
+  void _stackChanged() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted) setState(() {});
+  });
+
+  bool _atRoot(int tab) => !(_navigators[tab].currentState?.canPop() ?? false);
 
   /// Each tab keeps its pages and their state when the window changes from
   /// tabs to a sidebar or a rail and back (rotation, resizing, unfolding).
@@ -154,7 +164,7 @@ class _HomeShellState extends State<HomeShell> {
   NavigatorState? _showOverview() {
     if (isApple(context)) {
       _iosTabs.index = 0;
-      return _overview.currentState;
+      return _navigators[0].currentState;
     }
     _tab = 0;
     return Navigator.of(context);
@@ -167,7 +177,8 @@ class _HomeShellState extends State<HomeShell> {
     child: _SectionIndex(
       index: i,
       child: CupertinoTabView(
-        navigatorKey: i == 0 ? _overview : null,
+        navigatorKey: _navigators[i],
+        navigatorObservers: [_watches[i]],
         defaultTitle: i == 0 && !sidebar ? 'HopLens' : _labels[i],
         builder: (_) => _page(i),
       ),
@@ -186,6 +197,15 @@ class _HomeShellState extends State<HomeShell> {
           for (var t = 0; t < 3; t++) _iosTab(t, sidebar: expandedWidth(width)),
         ],
       );
+      if (mediumWidth(width) && !expandedWidth(width)) {
+        return _TopTabs(
+          selected: i,
+          onSelected: (n) => _iosTabs.index = n,
+          shown: _atRoot(i),
+          labels: _labels,
+          child: tabs,
+        );
+      }
       if (expandedWidth(width)) {
         return _Sidebar.layout(
           context,
@@ -509,6 +529,164 @@ class ModalWatch extends NavigatorObserver {
 /// scrolls under; the keyboard covers it). Unlike it, every tab is built
 /// from the start, so a tab keeps its pages when the window changes to the
 /// sidebar and back, even one never opened in this layout.
+/// Calls [onChange] when its navigator's stack changes.
+class _StackWatch extends NavigatorObserver {
+  _StackWatch(this.onChange);
+
+  final VoidCallback onChange;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChange();
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChange();
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      onChange();
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) =>
+      onChange();
+}
+
+/// iPad between 600 and 840 pt (an 11" or mini upright, a narrower window):
+/// the tab bar at the top, as iPadOS 18 has it — a capsule in the middle
+/// of the navigation bar's row, over each tab's first page (whose own
+/// title then stays in its large title), gone on the pages opened from it,
+/// as iPadOS 26 hides it there (Apple HIG, "Tab bars").
+class _TopTabs extends StatelessWidget {
+  const _TopTabs({
+    required this.selected,
+    required this.onSelected,
+    required this.shown,
+    required this.labels,
+    required this.child,
+  });
+
+  final int selected;
+  final ValueChanged<int> onSelected;
+
+  /// On a tab's first page.
+  final bool shown;
+  final List<String> labels;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = MediaQuery.paddingOf(context).top;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CupertinoTheme.of(context).scaffoldBackgroundColor,
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(child: TopTabBarShown(child: child)),
+          Positioned(
+            top: top + 5,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: IgnorePointer(
+                ignoring: !shown,
+                child: AnimatedOpacity(
+                  opacity: shown ? 1 : 0,
+                  duration: const Duration(milliseconds: 150),
+                  child: ExcludeSemantics(
+                    excluding: !shown,
+                    child: _capsule(context),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _capsule(BuildContext context) {
+    final tint = CupertinoTheme.of(context).primaryColor;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: CupertinoColors.secondarySystemGroupedBackground.resolveFrom(
+            context,
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: CupertinoColors.separator.resolveFrom(context),
+            width: 0.5,
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 12,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                _segment(context, i, tint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _segment(BuildContext context, int i, Color tint) {
+    final on = i == selected;
+    final text = Text(
+      labels[i],
+      style: CupertinoTheme.of(context).textTheme.textStyle.copyWith(
+        fontSize: 15,
+        fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+        color: on ? tint : CupertinoColors.label.resolveFrom(context),
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: on,
+      label: labels[i],
+      excludeSemantics: true,
+      onTap: () => onSelected(i),
+      child: PointerHover(
+        builder: (context, over) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onSelected(i),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            constraints: const BoxConstraints(minHeight: 34, minWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            decoration: BoxDecoration(
+              color: on
+                  ? CupertinoColors.tertiarySystemFill.resolveFrom(context)
+                  : over
+                  ? CupertinoColors.quaternarySystemFill.resolveFrom(context)
+                  : CupertinoColors.quaternarySystemFill
+                        .resolveFrom(context)
+                        .withValues(alpha: 0),
+              borderRadius: BorderRadius.circular(17),
+            ),
+            child: i == 0 ? _LiveBadge(child: text) : text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _IosTabScaffold extends StatelessWidget {
   const _IosTabScaffold({required this.tabBar, required this.child});
 
@@ -706,35 +884,45 @@ class _Sidebar extends StatelessWidget {
       onTap: () => onSelected(i),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
-        child: CupertinoButton(
-          padding: EdgeInsets.zero,
-          minimumSize: const Size(44, 44),
-          pressedOpacity: on ? 1 : 0.6,
-          onPressed: () => onSelected(i),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: on ? tint : null,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-              child: Row(
-                children: [
-                  IconTheme.merge(
-                    data: IconThemeData(color: color ?? tint, size: 22),
-                    child: icon(i),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      _HomeShellState._labels[i],
-                      style: style.copyWith(
-                        color:
-                            color ?? CupertinoColors.label.resolveFrom(context),
+        child: PointerHover(
+          builder: (context, over) => CupertinoButton(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(44, 44),
+            pressedOpacity: on ? 1 : 0.6,
+            onPressed: () => onSelected(i),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: on
+                    ? tint
+                    : over
+                    ? CupertinoColors.systemFill.resolveFrom(context)
+                    : null,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 11,
+                ),
+                child: Row(
+                  children: [
+                    IconTheme.merge(
+                      data: IconThemeData(color: color ?? tint, size: 22),
+                      child: icon(i),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _HomeShellState._labels[i],
+                        style: style.copyWith(
+                          color:
+                              color ??
+                              CupertinoColors.label.resolveFrom(context),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

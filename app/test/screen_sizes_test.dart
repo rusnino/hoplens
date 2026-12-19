@@ -6,11 +6,21 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show
+        CupertinoListTile,
         CupertinoNavigationBarBackButton,
         CupertinoSliverNavigationBar,
         CupertinoTabBar;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart'
-    show EdgeInsets, Offset, Scrollable, Semantics, Size, SizedBox, ValueKey;
+    show
+        Color,
+        EdgeInsets,
+        Offset,
+        Scrollable,
+        Semantics,
+        Size,
+        SizedBox,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/about/report_problem.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
@@ -279,10 +289,11 @@ void main() {
       await pumpApp(tester, FakeNetEngine());
       expect(apple ? tabBar : bottomBar, findsOneWidget);
 
-      // iPad mini, portrait: a rail on Android, still the tab bar on iOS.
+      // iPad mini, portrait: a rail on Android; on iOS the tab bar moves
+      // to the top, as on iPadOS 18.
       await _in(tester, _large[1]);
       expect(rail, apple ? findsNothing : findsOneWidget);
-      expect(apple ? tabBar : bottomBar, apple ? findsOneWidget : findsNothing);
+      expect(apple ? tabBar : bottomBar, findsNothing);
 
       // An iPad on its side: the sidebar, named HopLens; the page is the
       // section it shows.
@@ -301,6 +312,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Traceroute'), findsNothing);
     }, variant: both);
+
+    testWidgets('iPad 600 to 840: the tab bar at the top of a first page', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[1]);
+      final onTop = find.bySemanticsLabel('History').hitTestable();
+      expect(tabBar, findsNothing);
+      expect(onTop, findsOneWidget);
+      // Above the large title, in the navigation bar's row.
+      expect(
+        tester.getCenter(find.text('Tools').first).dy,
+        lessThan(tester.getTopLeft(find.text('HopLens')).dy),
+      );
+      await tester.tap(find.text('Tools').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Traceroute'), findsOneWidget);
+      // Folded away, the large title leaves the bar's middle to the tabs.
+      await tester.drag(find.text('Traceroute'), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(find.text('Tools'), findsNWidgets(2)); // the tab, the large title
+
+      // A page opened from it: no tab bar, its own title and Back.
+      await tester.tap(find.text('Ping'));
+      await tester.pumpAndSettle();
+      expect(onTop, findsNothing);
+      expect(find.text('Ping'), findsWidgets);
+      await tester.tap(find.byType(CupertinoNavigationBarBackButton).last);
+      await tester.pumpAndSettle();
+      expect(onTop, findsOneWidget);
+
+      // Wider: the sidebar; narrower: the tab bar at the bottom.
+      await _in(tester, _large[2]);
+      expect(onTop, findsOneWidget); // in the sidebar
+      await _in(tester, _phones[3]);
+      expect(tabBar, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iPad pointer: rows and buttons light up under it', (
+      tester,
+    ) async {
+      await pumpApp(tester, FakeNetEngine());
+      await _in(tester, _large[2]);
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      final row = find.ancestor(
+        of: find.text('Traceroute'),
+        matching: find.byType(CupertinoListTile),
+      );
+      Color? background() =>
+          tester.widget<CupertinoListTile>(row).backgroundColor;
+      expect(background(), isNull);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Traceroute')));
+      await tester.pumpAndSettle();
+      expect(background(), isNotNull);
+      await mouse.moveTo(tester.getCenter(find.text('Path MTU')));
+      await tester.pumpAndSettle();
+      expect(background(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('pages and their state stay when the window changes', (
       tester,
