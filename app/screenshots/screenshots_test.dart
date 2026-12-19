@@ -31,6 +31,7 @@ import 'package:hoplens/history/compare_screen.dart';
 import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
+import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
@@ -39,7 +40,9 @@ import 'package:hoplens/netinfo/network_info_screen.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ping/ping_screen.dart';
+import 'package:hoplens/subnet/subnet_screen.dart';
 import 'package:hoplens/tls/tls_screen.dart';
+import 'package:hoplens/wol/wake_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test/fake_net_engine.dart';
@@ -154,6 +157,8 @@ void main() {
     SavedTargets.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     SavedServers.instance.reset();
+    // ignore: invalid_use_of_visible_for_testing_member
+    WakeDevices.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     HistoryStore.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
@@ -400,6 +405,36 @@ void main() {
       ),
       null,
     ),
+    // This phone's own network, worked out.
+    'subnet-calculator': (SubnetScreen(engine: engine), null),
+    // A saved computer woken and answering ping. Android only: iOS lets
+    // apps broadcast only with Apple's multicast entitlement.
+    'wake-on-lan': (
+      WakeOnLanScreen(engine: engine),
+      (tester) async {
+        await WakeDevices.instance.save(
+          const WakeDevice(
+            name: 'Office PC',
+            mac: '00:1a:2b:3c:4d:5e',
+            host: '192.168.1.20',
+          ),
+        );
+        await WakeDevices.instance.save(
+          const WakeDevice(name: 'NAS', mac: 'b8:27:eb:12:34:56'),
+        );
+        await tester.pumpAndSettle();
+        engine.asleepFor['192.168.1.20'] = 5;
+        final fields = find.byType(EditableText);
+        await tester.enterText(fields.at(0), '00:1a:2b:3c:4d:5e');
+        await tester.enterText(fields.at(1), '192.168.1.20');
+        await tester.pump();
+        await tester.tap(find.text('Wake'));
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(seconds: 2));
+        }
+        await tester.pumpAndSettle();
+      },
+    ),
     // Rust crates from the bundled asset; Flutter's own list is long and
     // below the fold, so it is left empty here.
     'licenses': (LicensesScreen(flutter: () => const Stream.empty()), null),
@@ -415,12 +450,14 @@ void main() {
 
   // Screens only one platform has.
   const iosOnly = {'hop-preview'};
+  const androidOnly = {'wake-on-lan'};
 
   for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
     final dir = platform == TargetPlatform.iOS ? 'ios' : 'android';
     for (final mode in [ThemeMode.light, ThemeMode.dark]) {
       for (final MapEntry(key: name, value: (home, steps)) in shots.entries) {
         if (dir == 'android' && iosOnly.contains(name)) continue;
+        if (dir == 'ios' && androidOnly.contains(name)) continue;
         testWidgets('$dir $name (${mode.name})', (tester) async {
           // Cupertino widgets read the platform from the theme, but text
           // selection and scroll physics read the global default.

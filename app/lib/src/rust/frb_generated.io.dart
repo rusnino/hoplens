@@ -11,6 +11,7 @@ import 'api/netinfo.dart';
 import 'api/probe.dart';
 import 'api/scan.dart';
 import 'api/tls.dart';
+import 'api/wol.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -430,6 +431,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  WakeResult dco_decode_wake_result(dynamic raw);
 
   @protected
   WhoisPart dco_decode_whois_part(dynamic raw);
@@ -852,6 +856,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
+
+  @protected
+  WakeResult sse_decode_wake_result(SseDeserializer deserializer);
 
   @protected
   WhoisPart sse_decode_whois_part(SseDeserializer deserializer);
@@ -1378,6 +1385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wake_result(WakeResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_whois_part(WhoisPart self, SseSerializer serializer);

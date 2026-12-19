@@ -94,12 +94,13 @@ What other apps have and HopLens does not yet, each in the backlog:
 - **Ping from elsewhere in the world** (PingTools' GeoPing, Network
   Utilities' World Ping) through an open network of probes; a third-party
   service, so the privacy policy changes.
-- **Small tools**: Wake-on-LAN and a subnet calculator (HE.NET, NetProbe,
-  PingTools).
 - **A DNS-leak and VPN check** (NetLens): needs a server that sees the
   queries.
 - **Apple Watch**: a running monitor at a glance (PingKit). Flutter does
   not run on watchOS: a native target.
 
 The TLS check that HE.NET, NetLens and PingKit have is in the app since
-v0.67 ([tls.md](tls.md#in-the-app)).
+v0.67 ([tls.md](tls.md#in-the-app)), and the subnet calculator and
+Wake-on-LAN (HE.NET, NetProbe, PingTools) since v0.68 — Wake-on-LAN on
+Android only until the app has Apple's multicast entitlement
+([scanning.md](scanning.md#wake-on-lan)).

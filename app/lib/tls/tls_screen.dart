@@ -355,6 +355,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
                     'SHA-256 ${_short(c.sha256)}',
                 onTap: () =>
                     copyWithNotice(context, c.sha256, notice: 'SHA-256 copied'),
+                chevron: false,
               ),
           ],
         ),

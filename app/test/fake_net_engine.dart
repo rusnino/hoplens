@@ -85,8 +85,17 @@ class FakeNetEngine implements NetEngine {
     Duration timeout = const Duration(seconds: 1),
   }) async {
     _checkRoute(ip);
+    final asleep = asleepFor[ip] ?? 0;
+    if (asleep > 0) {
+      asleepFor[ip] = asleep - 1;
+      return ProbeResult(seq: seq, kind: ProbeKind.timeout);
+    }
     return sample(ip, seq, lossEvery: lossEvery);
   }
+
+  /// Hosts that do not answer ping yet: how many pings each still misses
+  /// (a computer waking from Wake-on-LAN).
+  final asleepFor = <String, int>{};
 
   static ProbeResult sample(String ip, int seq, {int lossEvery = 0}) {
     if (lossEvery > 0 && seq % lossEvery == 0) {
@@ -806,6 +815,56 @@ class FakeNetEngine implements NetEngine {
       );
     }
     yield counts(0);
+  }
+
+  /// Every [wakeOnLan] call: MAC, `to` and port, in order.
+  final woken = <(String, String?, int)>[];
+
+  /// The wake fails as iOS fails without the multicast entitlement.
+  bool wakeFails = false;
+
+  @override
+  String normalizeMac(String mac) {
+    final t = mac.trim();
+    final groups = t.split(RegExp('[:.-]'));
+    final hex = RegExp(r'^[0-9a-fA-F]+$');
+    final List<String> bytes;
+    if (groups.length == 6 &&
+        groups.every((g) => g.isNotEmpty && g.length <= 2 && hex.hasMatch(g))) {
+      bytes = [for (final g in groups) g.padLeft(2, '0')];
+    } else if ((groups.length == 3 || groups.length == 1) &&
+        groups.every(
+          (g) => g.length == 12 ~/ groups.length && hex.hasMatch(g),
+        )) {
+      final all = groups.join();
+      bytes = [for (var i = 0; i < 12; i += 2) all.substring(i, i + 2)];
+    } else {
+      throw Exception('"$t" is not a MAC address (like 00:1a:2b:3c:4d:5e)');
+    }
+    final out = bytes.join(':').toLowerCase();
+    if (int.parse(bytes.first, radix: 16).isOdd) {
+      throw Exception('$out: a multicast address, not a network adapter\'s');
+    }
+    return out;
+  }
+
+  @override
+  Future<WakeResult> wakeOnLan(String mac, {String? to, int port = 9}) async {
+    final m = normalizeMac(mac);
+    woken.add((m, to, port));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    if (wakeFails) {
+      throw Exception(
+        'could not send the magic packet: Network is unreachable (os error 101)',
+      );
+    }
+    final t = to?.trim() ?? '';
+    return WakeResult(
+      mac: m,
+      sentTo: t.isEmpty
+          ? ['255.255.255.255:$port', '192.168.1.255:$port']
+          : ['${t == 'home.example.net' ? '203.0.113.7' : t}:$port'],
+    );
   }
 
   /// Every [tlsCheck] call: target and IP version, in order.

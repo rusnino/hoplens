@@ -327,7 +327,10 @@ fn ask_web_ports(
     e: &mut PortScanEvent,
     events: &StreamSink<PortScanEvent>,
 ) {
-    let asked = open.iter().filter(|&&p| scan::web_kind(p).is_some()).count() as u32;
+    let asked = open
+        .iter()
+        .filter(|&&p| scan::web_kind(p).is_some())
+        .count() as u32;
     if asked == 0 {
         return;
     }

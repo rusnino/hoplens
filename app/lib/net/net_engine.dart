@@ -11,6 +11,7 @@ import '../src/rust/api/netinfo.dart' as netinfo;
 import '../src/rust/api/probe.dart' as probe;
 import '../src/rust/api/scan.dart' as scan;
 import '../src/rust/api/tls.dart' as tls;
+import '../src/rust/api/wol.dart' as wol;
 import 'nearby.dart';
 
 export '../src/rust/api/bandwidth.dart'
@@ -32,6 +33,7 @@ export '../src/rust/api/scan.dart'
         PortWeb;
 export '../src/rust/api/tls.dart'
     show TlsCert, TlsHttp, TlsOcsp, TlsReport, TlsSct;
+export '../src/rust/api/wol.dart' show WakeResult;
 export '../src/rust/api/probe.dart'
     show
         BlackHoleHops,
@@ -144,6 +146,15 @@ abstract class NetEngine {
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   });
+
+  /// A MAC address in any common spelling ("00-1A-2B-3C-4D-5E",
+  /// "001a.2b3c.4d5e"), as `00:1a:2b:3c:4d:5e`; throws when it is not one.
+  String normalizeMac(String mac);
+
+  /// Wake-on-LAN: the magic packet for [mac] to UDP [port], at the
+  /// broadcast addresses of the networks the phone is on, or only at [to]
+  /// (a host or an IP address) when given.
+  Future<wol.WakeResult> wakeOnLan(String mac, {String? to, int port = 9});
 
   /// The app version, e.g. `0.6.0`.
   String get appVersion;
@@ -365,6 +376,13 @@ class RustNetEngine implements NetEngine {
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   }) => tls.tlsCheck(target: target, family: family);
+
+  @override
+  String normalizeMac(String mac) => wol.normalizeMac(mac: mac);
+
+  @override
+  Future<wol.WakeResult> wakeOnLan(String mac, {String? to, int port = 9}) =>
+      wol.wakeOnLan(mac: mac, to: to, port: port);
 
   @override
   String get appVersion => app.appVersion();

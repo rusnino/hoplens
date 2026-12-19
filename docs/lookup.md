@@ -128,6 +128,32 @@ TCP/43, starting at `whois.iana.org` and following `refer:` / `whois:`
 referral keeps the earlier answers. Port 43 is blocked on some mobile and
 corporate networks.
 
+## Subnet calculator
+
+Since v0.68: Tools › Subnet calculator, on iOS and Android. It starts with
+this device's own address and prefix on its network and recalculates as you
+type `10.0.0.5/22`, `192.168.1.10 255.255.255.0`, `192.168.1.10/255.255.255.0`
+or `2001:db8::/48` (an IPv6 zone such as `%en0` is dropped). Pure arithmetic
+on the phone, in Dart (`app/lib/subnet/subnet.dart`, with `BigInt` for
+IPv6), so nothing is sent and it needs no network.
+
+- **IPv4**: network, netmask, wildcard (as in Cisco ACLs), broadcast, the
+  host range and count — without the network and broadcast addresses up to
+  /30; both addresses of a /31 (point-to-point, RFC 3021); the one of a
+  /32 — the address and the mask in binary.
+- **IPv6**: network (RFC 5952 compression), the range, the number of
+  addresses (2^n, and in words past a trillion), how many /64 networks a
+  shorter prefix holds, the address written out in full.
+- **Both**: the kind of address (RFC 1918 private, carrier-grade NAT
+  100.64/10, link-local, documentation, multicast, unique local, NAT64,
+  6to4, Teredo, global), the reverse-DNS zone on an octet or nibble
+  boundary, and the split into longer prefixes (up to 8 bits more, the
+  first 64 listed).
+
+A mask whose ones are not contiguous (`255.0.255.0`) is refused with that
+reason; an address without a prefix asks for one. A tap copies a value;
+Share gives the result as text, an image or JSON (`subnet`).
+
 ## Tests
 
 - `cargo test -p hoplens-lookup` — parsers plus in-process DNS (UDP, TCP
@@ -135,3 +161,5 @@ corporate networks.
   loopback. No internet needed.
 - `HOPLENS_LIVE=1 cargo test -p hoplens-lookup --test live` — real 1.1.1.1,
   Team Cymru and IANA. Runs in CI.
+- `app/test/subnet_test.dart` — the calculator: masks, /31 and /32, kinds,
+  reverse zones, IPv6 compression, splits, counts and the error sentences.

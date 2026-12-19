@@ -6,3 +6,4 @@ pub mod netinfo;
 pub mod probe;
 pub mod scan;
 pub mod tls;
+pub mod wol;
