@@ -221,11 +221,35 @@ image or JSON; the JSON's `tls` object is `hoplens-tls/1`, as
 `hoplens tls --json` writes it. Kept in the History, and Run again checks
 it again.
 
-A phone does not let an app read its trust store, so the app checks
-against the public web only and says so under **Trust**: a certificate
-from a CA that a company profile installed on the phone reads as **not
-trusted** here, though the phone's apps accept it. Interceptors are still
-named by their issuer (antivirus, TLS-inspecting proxies, Qaznet).
+**This phone's own trust** (since v0.72). A phone does not let an app read
+its trust store, but it does let an app ask its certificate check: iOS's
+`SecTrust` and Android's `X509TrustManager`, through
+`rustls-platform-verifier` (`app/rust/src/device_trust.rs`). The app passes
+it to the core as `Trust::with_device`, in place of the desktop's system
+store, so **Trust** shows two answers — the public web (Mozilla's roots, as
+browsers use) and this phone — and a certificate from a CA that a
+configuration profile, a device manager or the user installed reads as
+**trusted by this phone only** (`system_only`) instead of "not trusted".
+Interceptors are still named by their issuer (antivirus, TLS-inspecting
+proxies, Qaznet). The same trust is used by the port scan's TLS answers and
+the Network doctor, whose interception check then needs no "cannot be read
+here".
+
+The platform's check is the one the phone's apps get, so it does what they
+do: it may ask the certificate authority online whether the end-entity
+certificate was revoked (OCSP, or a CRL, at the addresses in the
+certificate; Android's check does this softly, a failure to reach them is
+not a failure) and, on iOS, download a missing intermediate certificate.
+Those requests leave from the phone, to the CA, and say which certificate
+was checked ([privacy.md](privacy.md)). On Android the check is its Kotlin
+part (`org.rustls:rustls-platform-verifier`, from the rustls project's
+Maven archive on GitHub, the version read from `app/rust/Cargo.lock`),
+which `MainActivity` hands the JVM through `PlatformTrust.init` before Dart
+opens the library; until that has worked, the app checks against Mozilla's
+roots only. That component brings its own network security config, which
+lets Android's HTTP stack fetch CRLs over plain HTTP from the CAs' servers;
+the app's own checks run in Rust on plain sockets and are not affected by
+it. iOS links `Security.framework` for it (the bridge's podspec).
 
 **Port scan.** Once a scan is done, its open web and TLS ports are asked
 what they are (`hoplens_scan::web_answers`, four at a time, 3 s each):

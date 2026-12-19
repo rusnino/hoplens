@@ -62,8 +62,8 @@ PORT SCAN
 
 TLS CHECK
 • The certificate a server sends, how long it is valid and who issued it
-• Whether the public web trusts it, and HTTPS interception by an
-  antivirus or a proxy
+• Whether the public web and this phone trust it, and HTTPS
+  interception by an antivirus or a proxy
 • Mail, LDAP, FTP and PostgreSQL ports through STARTTLS
 
 SMALL TOOLS
@@ -122,7 +122,7 @@ Google Play only: under SMALL TOOLS, after the subnet calculator, add
 `• Wake-on-LAN for the computers on your network` (iOS lets apps send it
 only with Apple's multicast entitlement, so the App Store text leaves it
 out — [scanning.md](../scanning.md#wake-on-lan)). Play's text is then about
-3,960 characters.
+3,980 characters.
 
 ## Keywords — App Store (≤ 100, comma-separated)
 

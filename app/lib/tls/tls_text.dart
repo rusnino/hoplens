@@ -63,7 +63,7 @@ PathVerdict tlsVerdict(TlsReport r) {
       Severity.problem,
       'Intercepted by ${r.interceptor ?? 'a proxy'}',
     ),
-    'system_only' => (Severity.warning, 'Trusted by this device only'),
+    'system_only' => (Severity.warning, 'Trusted by this phone only'),
     'untrusted' => (Severity.problem, 'Not trusted'),
     'expired' => (Severity.problem, 'The certificate has expired'),
     'not_yet_valid' => (Severity.problem, 'The certificate is not valid yet'),
@@ -214,7 +214,14 @@ Map<String, Object?> tlsJson(TlsReport r) => {
         ],
       },
   ],
-  'trust': {'public': r.publicTrust, 'system': null},
+  'trust': {
+    'public': r.publicTrust,
+    'device': switch (r.deviceTrusted) {
+      true => 'yes',
+      false => r.deviceProblem ?? 'no',
+      null => null,
+    },
+  },
   'verdict': {
     'id': r.verdict,
     'text': r.summary,

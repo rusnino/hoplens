@@ -87,6 +87,11 @@ pub struct TlsReport {
     pub public_trust: Option<String>,
     /// Why not, for a person: "unknown issuer", "issued for another name"…
     pub public_problem: Option<String>,
+    /// Valid for this phone (its own verifier: the CAs it ships and the ones
+    /// a profile or the user installed); none when the phone was not asked.
+    pub device_trusted: Option<bool>,
+    /// Why not, for a person.
+    pub device_problem: Option<String>,
     pub http: Option<TlsHttp>,
     /// "SMTP", when the connection was upgraded with STARTTLS.
     pub starttls: Option<String>,
@@ -135,7 +140,7 @@ pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> 
         SocketAddr::new(ip, t.port),
         &t.host,
         &opts,
-        &tls::Trust::load(),
+        &crate::device_trust::trust(),
     )
     .map_err(|e| connect_error(ip, &t, e))?;
     r.timings.dns = dns;
@@ -163,6 +168,11 @@ fn ms(d: Duration) -> f64 {
 
 pub(crate) fn tls_report(r: &tls::Report) -> TlsReport {
     let (public_trusted, public_problem) = match &r.public {
+        None => (None, None),
+        Some(tls::Trusted::Yes) => (Some(true), None),
+        Some(tls::Trusted::No(p)) => (Some(false), Some(p.text())),
+    };
+    let (device_trusted, device_problem) = match &r.system {
         None => (None, None),
         Some(tls::Trusted::Yes) => (Some(true), None),
         Some(tls::Trusted::No(p)) => (Some(false), Some(p.text())),
@@ -206,6 +216,8 @@ pub(crate) fn tls_report(r: &tls::Report) -> TlsReport {
         public_trusted,
         public_trust: r.public.as_ref().map(|t| t.id().to_owned()),
         public_problem,
+        device_trusted,
+        device_problem,
         http: r.http.as_ref().map(|h| TlsHttp {
             status: h.status,
             server: h.server.clone(),

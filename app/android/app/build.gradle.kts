@@ -66,6 +66,11 @@ android {
             // checks (Play's technical quality thresholds) can see it.
             isMinifyEnabled = true
             isShrinkResources = true
+            // Classes only native code calls (JNI) look unused to R8.
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             signingConfig =
                 if (hasReleaseSigning) {
                     signingConfigs.getByName("release")
@@ -85,4 +90,21 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+// rustls-platform-verifier's Kotlin part must be the version its Rust crate
+// expects: the version of `rustls-platform-verifier-android` in the bridge's
+// Cargo.lock, read here so a dependency update keeps them together.
+fun rustlsPlatformVerifierVersion(): String {
+    val lock = rootProject.file("../rust/Cargo.lock").readLines()
+    val at = lock.indexOfFirst { it.trim() == "name = \"rustls-platform-verifier-android\"" }
+    require(at >= 0) { "rustls-platform-verifier-android is not in app/rust/Cargo.lock" }
+    return lock.drop(at + 1)
+        .first { it.trimStart().startsWith("version = ") }
+        .substringAfter('"')
+        .substringBefore('"')
+}
+
+dependencies {
+    implementation("org.rustls:rustls-platform-verifier:${rustlsPlatformVerifierVersion()}")
 }

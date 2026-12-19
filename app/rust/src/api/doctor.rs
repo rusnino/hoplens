@@ -116,6 +116,7 @@ pub fn doctor_run(
                     .filter_map(|s| s.trim().split('%').next()?.parse::<IpAddr>().ok())
                     .collect(),
             ),
+            trust: Some(crate::device_trust::trust()),
         };
         let started = Instant::now();
         let report = doctor::run(&opts, |layer| {

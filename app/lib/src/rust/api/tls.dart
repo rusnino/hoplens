@@ -183,6 +183,13 @@ class TlsReport {
 
   /// Why not, for a person: "unknown issuer", "issued for another name"…
   final String? publicProblem;
+
+  /// Valid for this phone (its own verifier: the CAs it ships and the ones
+  /// a profile or the user installed); none when the phone was not asked.
+  final bool? deviceTrusted;
+
+  /// Why not, for a person.
+  final String? deviceProblem;
   final TlsHttp? http;
 
   /// "SMTP", when the connection was upgraded with STARTTLS.
@@ -232,6 +239,8 @@ class TlsReport {
     this.publicTrusted,
     this.publicTrust,
     this.publicProblem,
+    this.deviceTrusted,
+    this.deviceProblem,
     this.http,
     this.starttls,
     this.starttlsId,
@@ -263,6 +272,8 @@ class TlsReport {
       publicTrusted.hashCode ^
       publicTrust.hashCode ^
       publicProblem.hashCode ^
+      deviceTrusted.hashCode ^
+      deviceProblem.hashCode ^
       http.hashCode ^
       starttls.hashCode ^
       starttlsId.hashCode ^
@@ -296,6 +307,8 @@ class TlsReport {
           publicTrusted == other.publicTrusted &&
           publicTrust == other.publicTrust &&
           publicProblem == other.publicProblem &&
+          deviceTrusted == other.deviceTrusted &&
+          deviceProblem == other.deviceProblem &&
           http == other.http &&
           starttls == other.starttls &&
           starttlsId == other.starttlsId &&

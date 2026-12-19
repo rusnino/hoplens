@@ -7,7 +7,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoButton, CupertinoIcons, CupertinoNavigationBarBackButton;
+    show
+        CupertinoButton,
+        CupertinoIcons,
+        CupertinoListTile,
+        CupertinoNavigationBarBackButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/target/target_screen.dart' show HopMenu, HopPreview;
@@ -1663,7 +1667,8 @@ void main() {
     expect(find.text('20 Oct 2026 – 18 Jan 2027'), findsOneWidget);
     expect(find.text('31 days left'), findsOneWidget);
     expect(find.text('R11, issued by ISRG Root X1'), findsOneWidget);
-    expect(find.text('Trusted'), findsOneWidget);
+    // By the public web and by this phone's own check.
+    expect(find.text('Trusted'), findsNWidgets(2));
     await scrollTo(tester, find.text('Certificate Transparency'));
     expect(find.text('Good, as of 15 Dec 2026'), findsOneWidget);
     expect(find.text('2 logs'), findsOneWidget);
@@ -1677,6 +1682,7 @@ void main() {
     expect(tls['format'], 'hoplens-tls/1');
     expect((tls['verdict'] as Map)['id'], 'ok');
     expect((tls['trust'] as Map)['public'], 'yes');
+    expect((tls['trust'] as Map)['device'], 'yes');
     expect(((tls['chain'] as List).first as Map)['not_after'], '2027-01-18');
     final leaf = (tls['chain'] as List).first as Map;
     expect((leaf['scts'] as List).length, 2);
@@ -1710,6 +1716,22 @@ void main() {
       await check('192.168.1.1');
       expect(find.text('Not trusted'), findsOneWidget);
       expect(find.text('OpenWrt (self-signed)'), findsOneWidget);
+
+      // A company CA the phone has installed: this phone's own check
+      // trusts it, the public web does not.
+      await check('intranet.corp.test');
+      expect(find.text('Trusted by this phone only'), findsOneWidget);
+      await scrollTo(tester, find.text('This phone'));
+      final apple = debugDefaultTargetPlatformOverride == TargetPlatform.iOS;
+      final phone = find.ancestor(
+        of: find.text('This phone'),
+        matching: find.byType(apple ? CupertinoListTile : ListTile),
+      );
+      expect(
+        find.descendant(of: phone, matching: find.text('Trusted')),
+        findsOneWidget,
+      );
+      expect(find.text('No: unknown issuer'), findsOneWidget);
 
       await check('revoked.test');
       expect(find.text('The certificate is revoked'), findsOneWidget);
