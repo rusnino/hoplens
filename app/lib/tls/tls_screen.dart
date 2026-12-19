@@ -154,6 +154,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           ('Key', leaf.key),
         ],
         ('Public web (Mozilla roots)', _trustText(r)),
+        if (r.deviceTrusted != null) ('This phone', _deviceText(r)),
         if (leaf != null) ...[
           ('Revocation (stapled OCSP)', ocspText(r.ocsp)),
           ('Certificate Transparency', transparencyText(leaf)),
@@ -280,15 +281,16 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
         AdaptiveSection(
           header: 'Trust',
           footer:
-              'Checked against the roots the public web trusts (Mozilla’s, '
-              'as browsers use). Apps cannot read this phone’s own trust '
-              'settings: a certificate from a company or profile CA '
-              'installed on it shows here as not trusted, though the '
-              'phone’s apps accept it. The OCSP answer and the logs’ '
-              'timestamps are read as the server sends them; their '
-              'signatures are not checked.',
+              'Public web: the roots browsers trust (Mozilla’s). This phone: '
+              'its own check, as its apps make it — with the CAs a profile, '
+              'a device manager or you installed; it may ask the CA online '
+              'whether the certificate was revoked. The stapled OCSP answer '
+              'and the logs’ timestamps are read as the server sends them; '
+              'their signatures are not checked.',
           children: [
             _row(context, 'Public web', _trustText(r)),
+            if (r.deviceTrusted != null)
+              _row(context, 'This phone', _deviceText(r)),
             if (leaf != null) ...[
               _row(context, 'Revocation (OCSP)', ocspText(r.ocsp)),
               _row(context, 'Certificate Transparency', transparencyText(leaf)),
@@ -377,6 +379,13 @@ Widget _row(BuildContext context, String title, String value) =>
 String _trustText(TlsReport r) => switch (r.publicTrusted) {
   true => 'Trusted',
   false => 'No: ${r.publicProblem ?? 'not trusted'}',
+  null => 'Not checked',
+};
+
+/// "Trusted", "No: unknown issuer", by this phone's own check.
+String _deviceText(TlsReport r) => switch (r.deviceTrusted) {
+  true => 'Trusted',
+  false => 'No: ${r.deviceProblem ?? 'not trusted'}',
   null => 'Not checked',
 };
 

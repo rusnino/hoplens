@@ -385,6 +385,23 @@ impl Report {
 pub struct Trust {
     pub public: Arc<RootCertStore>,
     pub system: Option<Arc<RootCertStore>>,
+    /// This device's own verifier, in place of [Trust::system]: on a phone,
+    /// where an app cannot read the trust store, the platform's (iOS
+    /// `SecTrust`, Android's `X509TrustManager`, through
+    /// `rustls-platform-verifier`, which the app passes in — this crate does
+    /// not depend on it). It also knows the CAs a profile or the user
+    /// installed. Its answer is reported as `system`.
+    pub device: Option<Arc<dyn ServerCertVerifier>>,
+}
+
+impl std::fmt::Debug for Trust {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Trust")
+            .field("public", &self.public.len())
+            .field("system", &self.system.as_ref().map(|s| s.len()))
+            .field("device", &self.device.is_some())
+            .finish()
+    }
 }
 
 impl Trust {
@@ -397,8 +414,18 @@ impl Trust {
                     roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
                 }),
                 system: system_roots().map(Arc::new),
+                device: None,
             })
             .clone()
+    }
+
+    /// [Trust::load] with this device's own verifier for the `system`
+    /// answer (see [Trust::device]).
+    pub fn with_device(device: Arc<dyn ServerCertVerifier>) -> Trust {
+        Trust {
+            device: Some(device),
+            ..Trust::load()
+        }
     }
 }
 
@@ -462,6 +489,12 @@ fn host_header(host: &str, port: u16, default: u16) -> String {
 /// Resolves `host` with the system resolver, connects to `port` (trying up
 /// to three addresses) and runs [`check_addr`] with [`Trust::load`].
 pub fn check(host: &str, port: u16, opts: &Options) -> io::Result<Report> {
+    check_trusting(host, port, opts, &Trust::load())
+}
+
+/// [check] against the given trust (a phone's own verifier: see
+/// [Trust::device]).
+pub fn check_trusting(host: &str, port: u16, opts: &Options, trust: &Trust) -> io::Result<Report> {
     let bare = host.trim().trim_start_matches('[').trim_end_matches(']');
     let (addrs, dns) = match bare.parse::<IpAddr>() {
         Ok(ip) => (vec![SocketAddr::new(ip, port)], None),
@@ -485,10 +518,9 @@ pub fn check(host: &str, port: u16, opts: &Options) -> io::Result<Report> {
             format!("{bare} has no address of that IP version"),
         ));
     }
-    let trust = Trust::load();
     let mut last = None;
     for addr in addrs.iter().take(3) {
-        match check_addr(*addr, bare, opts, &trust) {
+        match check_addr(*addr, bare, opts, trust) {
             Ok(mut r) => {
                 r.timings.dns = dns;
                 return Ok(r);
@@ -651,7 +683,7 @@ pub fn check_addr(
 /// `key_exchange` is what it agreed with hoplens, not necessarily with a
 /// browser.
 #[allow(deprecated)]
-pub(crate) fn crypto_provider() -> CryptoProvider {
+pub fn crypto_provider() -> CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
@@ -820,7 +852,8 @@ fn parse_head(text: &str) -> Option<HttpAnswer> {
 struct Recorder {
     crypto: Arc<CryptoProvider>,
     public: Option<Arc<WebPkiServerVerifier>>,
-    system: Option<Arc<WebPkiServerVerifier>>,
+    /// This system's store, or the device's own verifier.
+    system: Option<Arc<dyn ServerCertVerifier>>,
     seen: Mutex<Option<(Trusted, Option<Trusted>)>>,
     /// The stapled OCSP response, empty when none came.
     ocsp: Mutex<Vec<u8>>,
@@ -833,9 +866,17 @@ impl Recorder {
                 .build()
                 .ok()
         };
+        let system: Option<Arc<dyn ServerCertVerifier>> = match &trust.device {
+            Some(device) => Some(Arc::clone(device)),
+            None => trust
+                .system
+                .as_ref()
+                .and_then(verifier)
+                .map(|v| v as Arc<dyn ServerCertVerifier>),
+        };
         Self {
             public: verifier(&trust.public),
-            system: trust.system.as_ref().and_then(verifier),
+            system,
             crypto: Arc::clone(&crypto),
             seen: Mutex::new(None),
             ocsp: Mutex::new(Vec::new()),
@@ -852,7 +893,7 @@ impl ServerCertVerifier for Recorder {
         ocsp_response: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
-        let ask = |v: &Arc<WebPkiServerVerifier>| match v.verify_server_cert(
+        let ask = |v: &dyn ServerCertVerifier| match v.verify_server_cert(
             end_entity,
             intermediates,
             server_name,
@@ -864,9 +905,9 @@ impl ServerCertVerifier for Recorder {
         };
         let public = self
             .public
-            .as_ref()
-            .map_or(Trusted::No(Problem::UnknownIssuer), ask);
-        let system = self.system.as_ref().map(ask);
+            .as_deref()
+            .map_or(Trusted::No(Problem::UnknownIssuer), |v| ask(v));
+        let system = self.system.as_deref().map(ask);
         *self.seen.lock().unwrap_or_else(|p| p.into_inner()) = Some((public, system));
         *self.ocsp.lock().unwrap_or_else(|p| p.into_inner()) = ocsp_response.to_vec();
         Ok(ServerCertVerified::assertion())

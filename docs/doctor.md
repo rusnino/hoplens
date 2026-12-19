@@ -141,11 +141,14 @@ What a phone does differently:
 - **No proxy, hosts file or machine name**: the desktop's extras. The JSON
   has `host_name` null and `proxy` empty; `os` is "Android 15", "iOS 27.1".
 - **HTTPS interception.** An app cannot read the phone's own trust store
-  (`hoplens-tls` without `system-trust`), so a certificate from a CA a
-  profile installed and one from an unknown interceptor look alike. A
-  certificate the public web does not trust is then a warning ("whether
-  this device trusts it cannot be read here"), not a failure; the same on
-  the host's TLS port. Known antivirus and proxy CAs are still named.
+  (`hoplens-tls` without `system-trust`), but since v0.72 it asks the
+  phone's own certificate check (`Options::trust`, see
+  [tls.md](tls.md#in-the-app)): a CA a profile installed is then known, as
+  on a desktop. Where that check is missing (Android before
+  `PlatformTrust.init` worked), a certificate the public web does not trust
+  is a warning ("whether this device trusts it cannot be read here"), not a
+  failure; the same on the host's TLS port. Known antivirus and proxy CAs
+  are still named.
 
 **Save as when it worked** keeps this run on the phone (one run, as one
 `--save` file; saving again replaces it). Every later check then lists

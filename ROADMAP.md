@@ -85,6 +85,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.69 | The **network doctor** in the app: Tools › Network doctor and Overview › Why doesn't it work? — interfaces, router, internet, DNS, the web (captive portal, clock, HTTPS interception), IPv6, path MTU and an optional host, the first layer that breaks named with what to do; **Save as when it worked** and what changed since. Core: the report's JSON (`hoplens_doctor::json`) and the comparison (`hoplens_doctor::baseline`) move from the CLI into the core for both; DNS servers from the platform (`Options::dns_servers`); an untrusted certificate is a warning when the device's trust cannot be read — [docs/doctor.md](docs/doctor.md#in-the-app) |
 | v0.70 | iPad: between 600 and 840 pt (11" and mini upright) the **tab bar at the top**, as iPadOS 18 has it — over a section's first page, gone on the pages opened from it; **pointer effects** — rows light up under a trackpad or mouse, bar buttons get a highlight, the main button lifts, the sidebar's rows too — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md), [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1 |
 | v0.71 | **Workspace** (Tools › Workspace): up to four pinned hosts pinged every second side by side, each with its last round trip, loss, average, p95 and two minutes of bars — two a row on a tablet, one on a phone; kept between launches, favourites offered to pin; Pause, Share — [docs/running.md](docs/running.md#workspace-since-v071) |
+| v0.72 | The TLS check asks **this phone's own certificate check** too (iOS `SecTrust`, Android's trust manager, through `rustls-platform-verifier`): a company or profile CA reads as trusted by this phone only, not "not trusted"; the port scan's TLS answers and the Network doctor use it as well. The phone's check may ask the CA about revocation online (privacy policy). Core: `Trust::device` / `Trust::with_device`, `check_trusting`, `web_answers_trusting`, the doctor's `Options::trust` — [docs/tls.md](docs/tls.md#in-the-app) |
 
 ## Backlog
 
@@ -243,12 +244,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       sent in the handshake; which protocols and ciphers a server accepts;
       post-quantum key exchange once rustls' ring provider has it; service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
-- [ ] TLS check in the app, next: this phone's own trust (SecTrust on iOS,
-      the system's X509TrustManager on Android), so a company or profile CA
-      reads as "trusted by this device only" instead of not trusted.
-      `rustls-platform-verifier` is in the app's tree already (through
-      quinn) but not set up: Android needs its JNI initialisation —
-      [docs/tls.md](docs/tls.md#in-the-app)
 - [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
       Wake-on-LAN since v0.68), with `--to` and `--port` —
       [docs/scanning.md](docs/scanning.md#wake-on-lan)

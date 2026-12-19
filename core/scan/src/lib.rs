@@ -20,7 +20,9 @@ pub use ports::{
     common_ports, device_hint, parse_ports, service_name, PortSpecError, COMMON, MAX_PORTS,
 };
 pub use tcp::{clean_banner, scan_ports, PortResult, PortState, ScanOptions};
-pub use web::{web_answer, web_answers, web_kind, WebAnswer, WebKind, WEB_TIMEOUT};
+pub use web::{
+    web_answer, web_answers, web_answers_trusting, web_kind, WebAnswer, WebKind, WEB_TIMEOUT,
+};
 pub use wol::{
     broadcast_addrs, directed_broadcast, format_mac, magic_packet, parse_mac, wake, WOL_PORT,
     WOL_REPEAT,

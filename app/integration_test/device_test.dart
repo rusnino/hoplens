@@ -7,6 +7,7 @@
 // CI runs them in the "device" jobs of android.yml (emulators) and ios.yml
 // (simulator). Real phones, and what only they can show: docs/testing.md.
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -335,6 +336,33 @@ void main() {
       },
     );
 
+    test(
+      "TLS check through the core: this phone's own verifier answers",
+      () async {
+        // A self-signed certificate on loopback: neither Mozilla's roots
+        // nor the phone trust it, and the phone's own verifier was asked
+        // (on Android only once MainActivity handed it the JVM).
+        final context = SecurityContext()
+          ..useCertificateChainBytes(utf8.encode(_testCert))
+          ..usePrivateKeyBytes(utf8.encode(_testKey));
+        final server = await SecureServerSocket.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+          context,
+        );
+        server.listen(
+          (s) => s.listen((_) {}, onError: (_) {}),
+          onError: (_) {},
+        );
+        addTearDown(server.close);
+        final r = await _engine.tlsCheck('127.0.0.1:${server.port}');
+        expect(r.chain, isNotEmpty);
+        expect(r.publicTrusted, isFalse);
+        expect(r.deviceTrusted, isFalse, reason: 'the phone was not asked');
+        expect(r.verdict, 'untrusted');
+      },
+    );
+
     test('errors of streaming calls arrive in the stream', () async {
       await expectLater(
         _engine.lanScan('not a subnet').toList(),
@@ -488,3 +516,29 @@ void main() {
     await _pumpUntil(tester, find.text('1500 bytes'));
   });
 }
+
+/// A throwaway self-signed server certificate (an end entity, not a CA:
+/// a self-signed CA reads as `invalid`) and its key, for the loopback TLS
+/// server of one test only: not a secret, trusted by nothing.
+const _testCert = '''
+-----BEGIN CERTIFICATE-----
+MIIB0zCCAXmgAwIBAgIUdazy6RZXfMT+JarajgN9R1DN/SkwCgYIKoZIzj0EAwIw
+HjEcMBoGA1UEAwwTSG9wTGVucyBkZXZpY2UgdGVzdDAgFw0yNjEyMTkwMzQxMjZa
+GA8yMTI2MTEyNTAzNDEyNlowHjEcMBoGA1UEAwwTSG9wTGVucyBkZXZpY2UgdGVz
+dDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJpF3mOzDbDGX4ZsBo4Ub3cKDXOU
+Jag9bX6+Qd8wS8BSftDZx8NFLWHbTqk+bQMst2rOTbMXpRluE1kziJoCH2KjgZIw
+gY8wHQYDVR0OBBYEFODz3+YKvnFqwCEDL0grjuH46DPGMB8GA1UdIwQYMBaAFODz
+3+YKvnFqwCEDL0grjuH46DPGMBoGA1UdEQQTMBGHBH8AAAGCCWxvY2FsaG9zdDAM
+BgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcD
+ATAKBggqhkjOPQQDAgNIADBFAiEAsNEl5fX7JrPnM+8Uox1R3eW+f+mntcN3+eEe
+UO/6b3ICICksk5A3IeDDk6oUD91Vi8+AElyRM6Khheb4IMQKt0pH
+-----END CERTIFICATE-----
+''';
+
+const _testKey = '''
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgx3tsr4yECVCQSpD+
+43oYf48v5w1K1JqTsaSFG2oxuCGhRANCAASaRd5jsw2wxl+GbAaOFG93Cg1zlCWo
+PW1+vkHfMEvAUn7Q2cfDRS1h206pPm0DLLdqzk2zF6UZbhNZM4iaAh9i
+-----END PRIVATE KEY-----
+''';

@@ -208,6 +208,11 @@ pub struct Options {
     /// `LinkProperties`, iOS's resolver configuration). `None` reads the
     /// file.
     pub dns_servers: Option<Vec<IpAddr>>,
+    /// The trust the HTTPS checks use; `None` is `hoplens_tls::Trust::load()`.
+    /// A phone app passes its platform's own verifier
+    /// (`hoplens_tls::Trust::with_device`), so a CA a profile installed is
+    /// known rather than "cannot be read here".
+    pub trust: Option<hoplens_tls::Trust>,
 }
 
 impl Default for Options {
@@ -217,6 +222,7 @@ impl Default for Options {
             timeout: Duration::from_secs(2),
             mtu: true,
             dns_servers: None,
+            trust: None,
         }
     }
 }
@@ -256,6 +262,7 @@ pub fn run(opts: &Options, mut progress: impl FnMut(Layer)) -> Report {
         let timeout = opts.timeout;
         std::thread::spawn(move || public_addresses(timeout))
     };
+    let trust = opts.trust.clone().unwrap_or_else(hoplens_tls::Trust::load);
     let mut steps: Vec<Step> = Vec::new();
     for layer in Layer::ALL {
         if layer == Layer::Target && opts.target.is_none() {
@@ -275,10 +282,14 @@ pub fn run(opts: &Options, mut progress: impl FnMut(Layer)) -> Report {
             }
             Layer::Internet => internet(&facts, opts.timeout, gateway_permitted(&steps)),
             Layer::Dns => dns(&mut facts, opts.timeout),
-            Layer::Web => web(&steps, opts.timeout, &mut facts.clock),
+            Layer::Web => web(&steps, opts.timeout, &trust, &mut facts.clock),
             Layer::Ipv6 => ipv6(&facts, opts.timeout),
             Layer::Mtu => mtu(&facts, &steps, opts.timeout),
-            Layer::Target => target(opts.target.as_ref().expect("checked above"), opts.timeout),
+            Layer::Target => target(
+                opts.target.as_ref().expect("checked above"),
+                opts.timeout,
+                &trust,
+            ),
         };
         step.elapsed = started.elapsed();
         steps.push(step);
@@ -812,7 +823,12 @@ fn dns(facts: &mut Facts, timeout: Duration) -> Step {
 
 /// Plain HTTP (captive portal), the clock (NTP, else the HTTP `Date`
 /// header), then HTTPS (interception): the worse leads the summary.
-fn web(steps: &[Step], timeout: Duration, clock: &mut Option<Clock>) -> Step {
+fn web(
+    steps: &[Step],
+    timeout: Duration,
+    trust: &hoplens_tls::Trust,
+    clock: &mut Option<Clock>,
+) -> Step {
     let failed = |l: Layer| {
         steps
             .iter()
@@ -863,7 +879,7 @@ fn web(steps: &[Step], timeout: Duration, clock: &mut Option<Clock>) -> Step {
     };
     let f = https_finding(
         HTTPS_CHECK_HOST,
-        hoplens_tls::check(HTTPS_CHECK_HOST, 443, &opts),
+        hoplens_tls::check_trusting(HTTPS_CHECK_HOST, 443, &opts, trust),
     );
     merge(&mut s, f);
     s
@@ -1248,7 +1264,7 @@ fn mtu(facts: &Facts, steps: &[Step], timeout: Duration) -> Step {
     }
 }
 
-fn target(t: &Target, timeout: Duration) -> Step {
+fn target(t: &Target, timeout: Duration, trust: &hoplens_tls::Trust) -> Step {
     let host = t.host.trim().trim_start_matches('[').trim_end_matches(']');
     let mut details = Vec::new();
     let addrs: Vec<SocketAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
@@ -1306,7 +1322,7 @@ fn target(t: &Target, timeout: Duration) -> Step {
                         starttls,
                         ..hoplens_tls::Options::default()
                     };
-                    match hoplens_tls::check_addr(*a, host, &opts, &hoplens_tls::Trust::load()) {
+                    match hoplens_tls::check_addr(*a, host, &opts, trust) {
                         Ok(r) => merge(&mut s, tls_target_finding(host, &r)),
                         Err(e) => s.details.push(format!("TLS: {e}")),
                     }

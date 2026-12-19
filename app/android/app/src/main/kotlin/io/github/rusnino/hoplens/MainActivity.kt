@@ -13,6 +13,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // The TLS check asks this phone's trust store too (PlatformTrust.kt).
+        PlatformTrust.start(this)
         // Notifications when a measurement ends in the background
         // (lib/ui/notify.dart).
         notices = MeasurementNotices(

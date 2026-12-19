@@ -1139,6 +1139,19 @@ class FakeNetEngine implements NetEngine {
         summary: "the certificate expired on 2026-12-10 (or this device's clock is wrong)",
       ),
       'intercepted.test' => _interceptedTls(host, ip, port),
+      // A company CA: installed on this phone, not public.
+      'intranet.corp.test' => _exampleTls(
+        host,
+        ip,
+        port: port,
+        verdict: 'system_only',
+        trusted: false,
+        problem: 'unknown issuer',
+        device: true,
+        summary:
+            'certificate from Example Corp Root CA, a CA this system trusts '
+            'and the public web does not (a company CA, or interception)',
+      ),
       'revoked.test' => _exampleTls(
         host,
         ip,
@@ -1165,6 +1178,7 @@ class FakeNetEngine implements NetEngine {
     bool trusted = true,
     String? problem,
     String? summary,
+    bool? device,
   }) => TlsReport(
     host: host,
     sni: host,
@@ -1214,6 +1228,8 @@ class FakeNetEngine implements NetEngine {
       ),
     ],
     publicTrusted: trusted,
+    deviceTrusted: device ?? trusted,
+    deviceProblem: (device ?? trusted) ? null : problem,
     ocsp: TlsOcsp(
       status: verdict == 'revoked' ? 'revoked' : 'good',
       revoked: verdict == 'revoked' ? 1796083200 : null,
@@ -1265,6 +1281,8 @@ class FakeNetEngine implements NetEngine {
     publicTrusted: false,
     publicTrust: 'unknown_issuer',
     publicProblem: 'unknown issuer',
+    deviceTrusted: false,
+    deviceProblem: 'unknown issuer',
     http: const TlsHttp(status: 403, server: 'lighttpd/1.4.76'),
     verdict: 'untrusted',
     summary:
@@ -1307,6 +1325,7 @@ class FakeNetEngine implements NetEngine {
     ],
     publicTrusted: false,
     publicProblem: 'unknown issuer',
+    deviceTrusted: true,
     http: const TlsHttp(status: 200, server: 'nginx'),
     verdict: 'intercepted',
     summary:
@@ -1335,6 +1354,7 @@ class FakeNetEngine implements NetEngine {
       chain: r.chain,
       publicTrusted: true,
       publicTrust: 'yes',
+      deviceTrusted: true,
       starttls: 'SMTP',
       starttlsId: 'smtp',
       starttlsBanner: 'mx.example.com ESMTP Postfix (Debian/GNU)',

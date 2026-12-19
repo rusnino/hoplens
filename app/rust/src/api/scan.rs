@@ -342,7 +342,8 @@ fn ask_web_ports(
     if events.add(clone_counts(e)).is_err() {
         return;
     }
-    scan::web_answers(ip, host, open, scan::WEB_TIMEOUT, |a| {
+    let trust = crate::device_trust::trust();
+    scan::web_answers_trusting(ip, host, open, scan::WEB_TIMEOUT, &trust, |a| {
         e.web_pending = e.web_pending.saturating_sub(1);
         let event = PortScanEvent {
             web: Some(PortWeb {
