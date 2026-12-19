@@ -1097,7 +1097,7 @@ class AdaptiveTile extends StatelessWidget {
             ? null
             : Icon(
                 icon!.cupertino,
-                color: CupertinoTheme.of(context).primaryColor,
+                color: icon!.color ?? CupertinoTheme.of(context).primaryColor,
               ),
         title: Text(title),
         // One line, as CupertinoListTile has it, unless the subtitle has
@@ -1131,7 +1131,7 @@ class AdaptiveTile extends StatelessWidget {
       return selected ? Semantics(selected: true, child: tile) : tile;
     }
     return ListTile(
-      leading: icon == null ? null : Icon(icon!.material),
+      leading: icon == null ? null : Icon(icon!.material, color: icon!.color),
       title: Text(title),
       subtitle: subtitle == null ? null : Text(subtitle!),
       trailing: trailing,
@@ -1807,6 +1807,7 @@ void showNotice(BuildContext context, String text, {bool error = false}) {
       child: IgnorePointer(
         child: Center(
           child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 32),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
             decoration: BoxDecoration(
               color: CupertinoColors.systemGrey6
@@ -1835,7 +1836,7 @@ void showNotice(BuildContext context, String text, {bool error = false}) {
                             .resolveFrom(ctx),
                   ),
                   const SizedBox(width: 8),
-                  Text(text),
+                  Flexible(child: Text(text)),
                 ],
               ),
             ),

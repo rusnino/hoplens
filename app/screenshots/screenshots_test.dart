@@ -32,6 +32,7 @@ import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/wol/wake_devices.dart';
+import 'package:hoplens/doctor/doctor_baseline.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
@@ -40,6 +41,8 @@ import 'package:hoplens/netinfo/network_info_screen.dart';
 import 'package:hoplens/share/report.dart';
 import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ping/ping_screen.dart';
+import 'package:hoplens/about/report_problem.dart' show readDevice;
+import 'package:hoplens/doctor/doctor_screen.dart';
 import 'package:hoplens/subnet/subnet_screen.dart';
 import 'package:hoplens/tls/tls_screen.dart';
 import 'package:hoplens/wol/wake_screen.dart';
@@ -153,12 +156,15 @@ void main() {
       'localNetworkExplained': true,
       'scanNoticeAccepted': true,
     });
+    readDevice = () async => (system: 'Android 15', model: 'Pixel 9');
     // ignore: invalid_use_of_visible_for_testing_member
     SavedTargets.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     SavedServers.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     WakeDevices.instance.reset();
+    // ignore: invalid_use_of_visible_for_testing_member
+    DoctorBaseline.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     HistoryStore.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
@@ -404,6 +410,49 @@ void main() {
         autoStart: true,
       ),
       null,
+    ),
+    // Every layer fine, with a host checked at the end.
+    'doctor': (
+      DoctorScreen(
+        engine: engine,
+        initialTarget: 'example.com',
+        autoStart: true,
+      ),
+      null,
+    ),
+    // A captive portal on another router, compared with the run saved
+    // when it worked.
+    'doctor-changed': (
+      DoctorScreen(
+        engine: FakeNetEngine()
+          ..doctorGateway = '10.0.0.1'
+          ..doctorScenario = 'portal',
+        autoStart: true,
+      ),
+      (tester) async {
+        await DoctorBaseline.instance.save(
+          jsonEncode({
+            'format': 'hoplens-doctor/1',
+            'time': '2026-12-17 09:12 +0500',
+            'steps': [
+              for (final (layer, status, summary) in const [
+                ('gateway', 'ok', '192.168.1.1: 3/3 replies, 4.1 ms'),
+                ('web', 'ok', 'no captive portal (HTTP 204 in 95 ms)'),
+              ])
+                {'layer': layer, 'status': status, 'summary': summary},
+            ],
+            'facts': {'gateway': '192.168.1.1'},
+          }),
+          DateTime(2026, 12, 17, 9, 12),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Then: 192.168.1.1\nNow: 10.0.0.1'),
+          200,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await tester.pumpAndSettle();
+      },
     ),
     // This phone's own network, worked out.
     'subnet-calculator': (SubnetScreen(engine: engine), null),

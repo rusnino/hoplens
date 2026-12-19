@@ -4,8 +4,9 @@ One run checks the network layer by layer and names the first layer that
 breaks, with what to do about it — the question a help desk asks first,
 answered before the ticket is written. The checks live in `core/doctor`
 (`hoplens-doctor`): unprivileged and blocking (ping sockets, TCP connects, DNS
-and SNTP over UDP, plain HTTP, TLS through rustls), so the app can run them
-on a phone later. The
+and SNTP over UDP, plain HTTP, TLS through rustls), so the app runs them on a
+phone too ([In the app](#in-the-app)); so do the report's JSON
+(`hoplens_doctor::json`) and the comparison (`hoplens_doctor::baseline`). The
 command-line tool adds what only a desktop knows: proxy settings, the hosts
 file, the OS and the machine's name ([cli.md](cli.md)).
 
@@ -119,8 +120,42 @@ With a target, a line for it in the hosts file is shown under the host check
 nothing listens, or another program took it — `hoplens sockets -l -p <port>`
 names the process that holds it ([cli.md](cli.md#sockets)).
 
+## In the app
+
+Since v0.69: Tools › Network doctor, and Overview › Why doesn't it work?
+(which starts at once). The same core runs the same layers in the same
+order, on a worker thread behind flutter_rust_bridge; the screen lists the
+layers as they run, then the verdict as a card, each layer with its status
+(a tap shows what was seen, what to do and how long it took) and what this
+device has: interfaces, VPN, router, DNS servers, public addresses,
+provider, the clock. An optional host is checked at the end, typed as
+`hoplens tls` takes it (`example.com`, `mail.example.com:993`, a URL —
+`hoplens_tls::Target`). Share gives text, an image or the run's
+`hoplens-doctor/1` JSON; the run is kept in History.
+
+What a phone does differently:
+
+- **DNS servers** come from the platform (Android's `LinkProperties`, iOS's
+  resolver configuration, the channel the Lookup tool uses), passed in as
+  `Options::dns_servers`: phones have no resolv.conf.
+- **No proxy, hosts file or machine name**: the desktop's extras. The JSON
+  has `host_name` null and `proxy` empty; `os` is "Android 15", "iOS 27.1".
+- **HTTPS interception.** An app cannot read the phone's own trust store
+  (`hoplens-tls` without `system-trust`), so a certificate from a CA a
+  profile installed and one from an unknown interceptor look alike. A
+  certificate the public web does not trust is then a warning ("whether
+  this device trusts it cannot be read here"), not a failure; the same on
+  the host's TLS port. Known antivirus and proxy CAs are still named.
+
+**Save as when it worked** keeps this run on the phone (one run, as one
+`--save` file; saving again replaces it). Every later check then lists
+what changed since, with `hoplens_doctor::baseline` — the same comparison
+as `--compare`, now in the core for both; "Forget" removes the run. A run
+saved by `hoplens doctor --save` has the same format, so the comparison
+reads it the same way, though the app has no way to import one yet.
+
 ## Not yet
 
 In the backlog ([ROADMAP.md](../ROADMAP.md)):
-which proxy a PAC file picks for an address, and the doctor in the app
-(with the comparison above).
+which proxy a PAC file picks for an address; in the app, the phone's own
+proxy and a saved run per network.
