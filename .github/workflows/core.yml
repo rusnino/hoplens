@@ -56,7 +56,9 @@ jobs:
             sudo apt-get update -q
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq iperf3
           else
-            brew install iperf3
+            # The self-hosted Mac's runner user has its own iperf3
+            # (setup-mac.sh) and may not write to Homebrew's prefix.
+            command -v iperf3 >/dev/null || brew install iperf3
           fi
           iperf3 --version
       - run: cargo fmt --all --check
