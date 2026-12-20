@@ -34,7 +34,9 @@ case "$developer" in
   *Xcode*.app/*) ;;
   *) die "xcode-select points at $developer, not Xcode: sudo xcode-select -s /Applications/Xcode.app" ;;
 esac
-xcodebuild -version | head -1
+# sed, not head: head exits after the first line, and a later line then
+# kills xcodebuild with SIGPIPE, which pipefail and -e turn into a silent stop.
+xcodebuild -version | sed -n 1p
 runtime=$(xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
 import json, sys
 ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
@@ -82,7 +84,7 @@ if [[ "$("$HOME/.local/bin/iperf3" --version 2>/dev/null)" != *"iperf $iperf_ver
     make -s -j "$(sysctl -n hw.ncpu)" && make -s install)
   rm -rf "$tmp"
 fi
-iperf3 --version | head -1
+iperf3 --version | sed -n 1p
 
 say "GitHub Actions runner"
 release=$(curl -fsSL -H "Accept: application/vnd.github+json" https://api.github.com/repos/actions/runner/releases/latest)
