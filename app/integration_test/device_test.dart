@@ -72,7 +72,17 @@ Future<void> _pumpUntil(
   final deadline = DateTime.now().add(timeout);
   while (finder.evaluate().isEmpty) {
     if (DateTime.now().isAfter(deadline)) {
-      fail('Timed out after ${timeout.inSeconds} s waiting for $finder');
+      final shown = find
+          .byType(Text)
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .nonNulls
+          .take(40)
+          .join(' | ');
+      fail(
+        'Timed out after ${timeout.inSeconds} s waiting for $finder; '
+        'on screen: $shown',
+      );
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await tester.pump();
