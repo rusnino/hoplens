@@ -48,6 +48,11 @@ ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
 print(ios[-1]["identifier"] if ios else "")')
 [ -n "$runtime" ] || die "no iOS simulator runtime: an administrator runs xcodebuild -downloadPlatform iOS"
 echo "iOS runtime: $runtime"
+# GitHub's macOS image has CocoaPods; flutter build ios needs it for the Rust
+# bridge plugin. The jobs find Homebrew's pod (.path below), not this shell.
+pod=$(command -v pod || echo /opt/homebrew/bin/pod)
+[ -x "$pod" ] || die "no CocoaPods: an administrator runs brew install cocoapods"
+echo "CocoaPods $("$pod" --version)"
 # Simulators belong to each user; the device tests take the first iPhone of
 # the newest runtime.
 if ! xcrun simctl list devices available -j | /usr/bin/python3 -c '

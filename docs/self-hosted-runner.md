@@ -110,6 +110,9 @@ sudo xcode-select -s /Applications/Xcode.app
 sudo xcodebuild -license accept
 sudo xcodebuild -runFirstLaunch
 xcodebuild -downloadPlatform iOS
+# CocoaPods for the iOS build (the Rust bridge plugin is a pod). Homebrew is
+# the owner's; the runner's user runs its tools but may not install there.
+brew install cocoapods
 # The guard, root's.
 curl -fsSLO https://raw.githubusercontent.com/rusnino/hoplens/main/.github/runner/guard.sh
 sudo mkdir -p /usr/local/libexec
