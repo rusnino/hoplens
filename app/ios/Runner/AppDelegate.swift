@@ -1,6 +1,7 @@
 import Flutter
 import Network
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 @main
@@ -30,6 +31,13 @@ import UserNotifications
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     files.setMethodCallHandler { call, result in
+      // A text file the user picks in Files (a run `hoplens doctor --save`
+      // wrote on a computer, lib/doctor): a copy for the app, no access to
+      // anything else.
+      if call.method == "openText" {
+        TextFilePicker.shared.open(result)
+        return
+      }
       guard call.method == "excludeFromBackup", let path = call.arguments as? String else {
         result(FlutterMethodNotImplemented)
         return
@@ -89,6 +97,10 @@ import UserNotifications
       switch call.method {
       case "dnsServers":
         result(systemDnsServers())
+      case "proxy":
+        // The proxy settings of the current network, for the Network
+        // doctor's facts: worded as `hoplens doctor` words macOS's.
+        result(systemProxy())
       case "browse":
         // Servers announcing themselves over DNS-SD (xfr's _xfr._tcp), for
         // Bandwidth › Servers nearby.
@@ -109,6 +121,88 @@ import UserNotifications
       }
     }
   }
+}
+
+/// The system's document picker for one text file, read as UTF-8.
+private final class TextFilePicker: NSObject, UIDocumentPickerDelegate {
+  static let shared = TextFilePicker()
+  private static let maxBytes = 256 * 1024
+  private var result: FlutterResult?
+
+  func open(_ result: @escaping FlutterResult) {
+    self.result?(nil)
+    self.result = result
+    let picker = UIDocumentPickerViewController(
+      forOpeningContentTypes: [.json, .plainText, .data], asCopy: true)
+    picker.delegate = self
+    picker.allowsMultipleSelection = false
+    guard let top = Self.topViewController() else {
+      finish(FlutterError(code: "openText", message: "no window to show the picker", details: nil))
+      return
+    }
+    top.present(picker, animated: true)
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    guard let url = urls.first else { return finish(nil) }
+    do {
+      let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+      if size > Self.maxBytes {
+        return finish(
+          FlutterError(code: "openText", message: "the file is larger than 256 KB", details: nil))
+      }
+      let data = try Data(contentsOf: url)
+      try? FileManager.default.removeItem(at: url)
+      finish(String(decoding: data, as: UTF8.self))
+    } catch {
+      finish(FlutterError(code: "openText", message: error.localizedDescription, details: nil))
+    }
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finish(nil)
+  }
+
+  private func finish(_ value: Any?) {
+    result?(value)
+    result = nil
+  }
+
+  private static func topViewController() -> UIViewController? {
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap(\.windows)
+      .first { $0.isKeyWindow }
+    var top = window?.rootViewController
+    while let presented = top?.presentedViewController { top = presented }
+    return top
+  }
+}
+
+/// The enabled proxies of the current network (CFNetwork's view, the one
+/// URLSession uses), as "system HTTP proxy host:port" and the like.
+private func systemProxy() -> [String] {
+  guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue()
+    as? [String: Any]
+  else { return [] }
+  func on(_ key: String) -> Bool { (settings[key] as? NSNumber)?.boolValue ?? false }
+  var out: [String] = []
+  for (kind, enable, host, port) in [
+    ("HTTP", "HTTPEnable", "HTTPProxy", "HTTPPort"),
+    ("HTTPS", "HTTPSEnable", "HTTPSProxy", "HTTPSPort"),
+    ("SOCKS", "SOCKSEnable", "SOCKSProxy", "SOCKSPort"),
+  ] where on(enable) {
+    let p = (settings[port] as? NSNumber).map { ":\($0)" } ?? ""
+    out.append("system \(kind) proxy \(settings[host] as? String ?? "")\(p)")
+  }
+  if on("ProxyAutoConfigEnable") {
+    out.append(
+      "system proxy auto-config (PAC) \(settings["ProxyAutoConfigURLString"] as? String ?? "")")
+  }
+  if on("ProxyAutoDiscoveryEnable") {
+    out.append("system proxy auto-discovery (WPAD)")
+  }
+  return out
 }
 
 /// "iPhone14,2" (an iPhone 13 Pro): the model, not the device's identity.

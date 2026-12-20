@@ -138,8 +138,17 @@ What a phone does differently:
 - **DNS servers** come from the platform (Android's `LinkProperties`, iOS's
   resolver configuration, the channel the Lookup tool uses), passed in as
   `Options::dns_servers`: phones have no resolv.conf.
-- **No proxy, hosts file or machine name**: the desktop's extras. The JSON
-  has `host_name` null and `proxy` empty; `os` is "Android 15", "iOS 27.1".
+- **The proxy** is the phone's own, since v0.73: the one Android's HTTP
+  stack uses for the network (`LinkProperties.getHttpProxy`, else the
+  global `ConnectivityManager.getDefaultProxy`; a Wi-Fi's manual or PAC
+  proxy) and iOS's for the current network (`CFNetworkCopySystemProxySettings`:
+  HTTP, HTTPS, SOCKS, PAC, WPAD), worded as `hoplens doctor` words a Mac's
+  (`system HTTP proxy 10.0.0.1:3128`, `system proxy auto-config (PAC) …`)
+  and passed to the core's JSON header. It is a fact under This device and
+  a change in the comparison; the app's own connections do not go through
+  it (the core opens plain sockets), as the CLI's do not.
+- **No hosts file or machine name**: the desktop's extras. The JSON has
+  `host_name` null; `os` is "Android 15", "iOS 27.1".
 - **HTTPS interception.** An app cannot read the phone's own trust store
   (`hoplens-tls` without `system-trust`), but since v0.72 it asks the
   phone's own certificate check (`Options::trust`, see
@@ -150,15 +159,35 @@ What a phone does differently:
   failure; the same on the host's TLS port. Known antivirus and proxy CAs
   are still named.
 
-**Save as when it worked** keeps this run on the phone (one run, as one
-`--save` file; saving again replaces it). Every later check then lists
-what changed since, with `hoplens_doctor::baseline` — the same comparison
-as `--compare`, now in the core for both; "Forget" removes the run. A run
-saved by `hoplens doctor --save` has the same format, so the comparison
-reads it the same way, though the app has no way to import one yet.
+**Save as when it worked** keeps this run on the phone, one per network
+since v0.73, as one `--save` file per name. An app cannot read the
+Wi-Fi's name without the location permission, so a network is the kind of
+connection and the provider ("Wi-Fi · KAZTELECOM-AS", from the same probe
+History uses) together with the router's address; saving again on that
+network replaces its run, ten at most (the oldest saved goes). A later
+check is compared with — in this order — that network's run with the same
+router, that network's, one with the same router on the same kind of
+connection, one with the same router, one on the same kind of connection,
+the newest. The comparison is `hoplens_doctor::baseline`, the same as
+`--compare`; its header names the run and **Change** opens **Saved runs**,
+where each run opens as its report (verdict, layers, what the device had)
+to compare with or forget. The single run of v0.69–v0.72 becomes the first
+of the list.
+
+**A run from a computer.** `hoplens doctor --save FILE` writes the same
+`hoplens-doctor/1`, so Saved runs › **Open a file** (the system's file
+picker: the Storage Access Framework on Android, the document picker on
+iOS — no storage permission; 256 KB at most) or **Paste a run** opens one:
+send the file by AirDrop, a messenger or a cloud drive, or copy its text.
+It is read back by `doctor_open` in the bridge (the same check as the
+comparison, then the report the screen shows) and kept under **From a
+computer**: readable on the phone, and compared with only when chosen
+(**Compare with this check**) — a Mac's interfaces always differ from a
+phone's.
 
 ## Not yet
 
 In the backlog ([ROADMAP.md](../ROADMAP.md)):
-which proxy a PAC file picks for an address; in the app, the phone's own
-proxy and a saved run per network.
+which proxy a PAC file picks for an address; in the app, opening a run
+file straight from another app's share sheet or AirDrop ("Open in
+HopLens"), not only from Saved runs.

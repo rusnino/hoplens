@@ -1,5 +1,7 @@
 // Large text, screen reader labels and tap targets on every screen, with the
 // Android (Material) and the iOS (Cupertino) UI — docs/ux/ux-review.md §6.
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import 'dart:ui' show Tristate;
@@ -278,6 +280,79 @@ void main() {
       await _openNearby(tester);
       _narrow(tester);
       await tester.pumpAndSettle();
+      await _scrollAll(tester);
+    }, variant: both);
+
+    testWidgets('Network doctor › saved runs and a computer\'s run', (
+      tester,
+    ) async {
+      final engine = FakeNetEngine();
+      final mac = jsonEncode({
+        'format': 'hoplens-doctor/1',
+        'time': '2026-12-16 19:58 +0500',
+        'host_name': 'ruslans-macbook-pro',
+        'os': 'macOS 27.2.1',
+        'steps': [
+          {
+            'layer': 'dns',
+            'status': 'fail',
+            'summary':
+                'the system\'s DNS server (192.168.1.1) does not '
+                'resolve names (timed out)',
+            'details': <String>[],
+            'advice': 'Restart the router.',
+            'elapsed_ms': 2000,
+          },
+        ],
+        'facts': {
+          'interfaces': [
+            {
+              'name': 'en0',
+              'addresses': ['192.168.1.5/24', '2a02:6b8:1:2::5/64'],
+            },
+          ],
+          'gateway': '192.168.1.1',
+          'proxy': ['system proxy auto-config (PAC) http://wpad.example/p.pac'],
+        },
+        'verdict': {
+          'layer': 'dns',
+          'status': 'fail',
+          'text': 'DNS: the system\'s DNS server does not resolve names.',
+        },
+      });
+      await DoctorBaseline.instance.save(
+        mac,
+        DateTime(2026, 12, 16, 19, 58),
+        network: 'ruslans-macbook-pro',
+        gateway: '192.168.1.1',
+        file: true,
+      );
+      await DoctorBaseline.instance.save(
+        mac,
+        DateTime(2026, 12, 17, 9, 12),
+        network: 'Wi-Fi · KAZAKHTELECOM-AS',
+        kind: 'Wi-Fi',
+        gateway: '192.168.100.1',
+      );
+      await openTool(tester, 'Network doctor', engine: engine);
+      _narrow(tester);
+      await tester.pumpAndSettle();
+      Future<void> tap(String text, {double delta = 100}) async {
+        await tester.scrollUntilVisible(
+          find.text(text),
+          delta,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await tester.ensureVisible(find.text(text));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Saved runs');
+      await _scrollAll(tester);
+      await tap('ruslans-macbook-pro', delta: -100);
+      expect(find.text('DNS fails'), findsOneWidget);
       await _scrollAll(tester);
     }, variant: both);
 

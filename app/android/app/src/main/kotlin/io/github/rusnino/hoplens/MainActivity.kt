@@ -11,6 +11,9 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var notices: MeasurementNotices? = null
 
+    /// The answer waiting for the file the user picks (openText).
+    private var picked: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The TLS check asks this phone's trust store too (PlatformTrust.kt).
@@ -52,6 +55,27 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // A text file the user picks in the system's file picker (a run
+        // `hoplens doctor --save` wrote on a computer, lib/doctor): the
+        // Storage Access Framework, so no storage permission.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/files")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openText") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                picked?.success(null)
+                picked = result
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                try {
+                    startActivityForResult(pick, OPEN_TEXT)
+                } catch (e: android.content.ActivityNotFoundException) {
+                    picked = null
+                    result.error("openText", "no file picker on this phone", null)
+                }
+            }
         // The DNS servers of the active network, for lookups on networks that
         // block public resolvers (lib/lookup). Needs ACCESS_NETWORK_STATE.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/net")
@@ -64,6 +88,24 @@ class MainActivity : FlutterActivity() {
                             props?.dnsServers?.mapNotNull { it.hostAddress?.substringBefore('%') }
                                 ?: emptyList<String>(),
                         )
+                    }
+                    // The proxy this network gives Android's HTTP stack (a
+                    // manual or a PAC one), for the Network doctor's facts:
+                    // worded as `hoplens doctor` words the desktop's.
+                    "proxy" -> {
+                        val cm = getSystemService(ConnectivityManager::class.java)
+                        val proxy = cm?.activeNetwork?.let { cm.getLinkProperties(it)?.httpProxy }
+                            ?: cm?.defaultProxy
+                        val out = mutableListOf<String>()
+                        if (proxy != null) {
+                            val pac = proxy.pacFileUrl
+                            if (pac != null && pac != android.net.Uri.EMPTY) {
+                                out.add("system proxy auto-config (PAC) $pac")
+                            } else if (!proxy.host.isNullOrEmpty()) {
+                                out.add("system HTTP proxy ${proxy.host}:${proxy.port}")
+                            }
+                        }
+                        result.success(out)
                     }
                     // Servers announcing themselves over DNS-SD (xfr's
                     // _xfr._tcp), for Bandwidth › Servers nearby.
@@ -80,6 +122,40 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    // FlutterActivity is no ComponentActivity, so no Activity Result API.
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != OPEN_TEXT) return
+        val result = picked ?: return
+        picked = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        Thread {
+            val answer = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    // One byte past the limit tells "too big" from "just fits".
+                    val bytes = input.readNBytesCompat(MAX_TEXT + 1)
+                    if (bytes.size > MAX_TEXT) null else String(bytes, Charsets.UTF_8)
+                }
+            }
+            runOnUiThread {
+                answer.fold(
+                    { text ->
+                        if (text == null) {
+                            result.error("openText", "the file is larger than 256 KB", null)
+                        } else {
+                            result.success(text)
+                        }
+                    },
+                    { e -> result.error("openText", e.message ?: "the file cannot be read", null) },
+                )
+            }
+        }.start()
+    }
+
     // A tapped notification brings the running app back (singleTop).
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -94,4 +170,19 @@ class MainActivity : FlutterActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         notices?.permissionResult(requestCode, grantResults)
     }
+}
+
+private const val OPEN_TEXT = 4711
+private const val MAX_TEXT = 256 * 1024
+
+/** Up to [max] bytes (InputStream.readNBytes needs API 33). */
+private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    while (out.size() < max) {
+        val n = read(buf, 0, minOf(buf.size, max - out.size()))
+        if (n < 0) break
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }

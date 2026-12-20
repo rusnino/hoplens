@@ -86,6 +86,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.70 | iPad: between 600 and 840 pt (11" and mini upright) the **tab bar at the top**, as iPadOS 18 has it — over a section's first page, gone on the pages opened from it; **pointer effects** — rows light up under a trackpad or mouse, bar buttons get a highlight, the main button lifts, the sidebar's rows too — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md), [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1 |
 | v0.71 | **Workspace** (Tools › Workspace): up to four pinned hosts pinged every second side by side, each with its last round trip, loss, average, p95 and two minutes of bars — two a row on a tablet, one on a phone; kept between launches, favourites offered to pin; Pause, Share — [docs/running.md](docs/running.md#workspace-since-v071) |
 | v0.72 | The TLS check asks **this phone's own certificate check** too (iOS `SecTrust`, Android's trust manager, through `rustls-platform-verifier`): a company or profile CA reads as trusted by this phone only, not "not trusted"; the port scan's TLS answers and the Network doctor use it as well. The phone's check may ask the CA about revocation online (privacy policy). Core: `Trust::device` / `Trust::with_device`, `check_trusting`, `web_answers_trusting`, the doctor's `Options::trust` — [docs/tls.md](docs/tls.md#in-the-app) |
+| v0.73 | Network doctor, next: **the phone's own proxy** as a fact (Android's for the network or its global one, iOS's per-network HTTP/HTTPS/SOCKS/PAC/WPAD), in the JSON and the comparison; **a saved run per network** (the kind of connection and provider, and the router — ten at most), a check compared with its own network's; **Saved runs**, each opening as its report; **a run from a computer** (`hoplens doctor --save`) opened from a file or pasted, read and compared with on the phone. Bridge: `doctor_open` — [docs/doctor.md](docs/doctor.md#in-the-app) |
 
 ## Backlog
 
@@ -113,6 +114,11 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       Save Image (the Add to Photos question) and where the iPad popover
       points (the page's top right, not the Share button itself) —
       [docs/sharing.md](docs/sharing.md)
+- [ ] On real phones (v0.73): a Wi-Fi with a manual proxy and one with a
+      PAC URL show under the Network doctor's This device; Saved runs ›
+      Open a file picks a `hoplens doctor --save` file AirDropped to the
+      iPhone and one sent to the Huawei by a messenger —
+      [docs/doctor.md](docs/doctor.md#in-the-app)
 - [ ] On a real iPhone: the Local Network alert and the "access is off"
       message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
       [docs/store/compliance.md](docs/store/compliance.md)
@@ -183,10 +189,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       screen locked (iOS does not allow this; FGS type must be justified in
       Play Console). **Plans only: waits for the decision, do not start** —
       [docs/running.md](docs/running.md)
-- [ ] Network doctor in the app, next: the phone's own proxy (Android's
-      global proxy, iOS's per-network one) as a fact, a saved run per
-      network (Wi-Fi name or router) instead of one, and opening a run
-      saved by `hoplens doctor --save` — [docs/doctor.md](docs/doctor.md#in-the-app)
+- [ ] Network doctor: open a run file straight from another app ("Open in
+      HopLens" from AirDrop, Files or a messenger: an iOS document type and
+      an Android `VIEW` intent for JSON), not only from Saved runs —
+      [docs/doctor.md](docs/doctor.md#not-yet)
 - [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
       iOS needs the multicast entitlement). Needs link-local addresses with
       their interface zone through the tools, and a way to match them to the

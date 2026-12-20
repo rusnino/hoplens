@@ -43,6 +43,7 @@ import 'package:hoplens/ui/live.dart';
 import 'package:hoplens/ui/notify.dart';
 import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/doctor/doctor_baseline.dart';
+import 'package:hoplens/doctor/saved_runs.dart';
 import 'package:hoplens/workspace/workspace_targets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -295,6 +296,22 @@ Future<void> settleNotice(WidgetTester tester) async {
   await tester.pumpAndSettle(const Duration(seconds: 5));
 }
 
+/// A run `hoplens doctor --save` wrote on a Mac: DNS failed there.
+const _macRun = '''
+{"format": "hoplens-doctor/1", "time": "2026-12-16 19:58 +0500",
+ "host_name": "ruslans-mac", "os": "macOS 27.2.1", "hoplens": "0.72.0",
+ "duration_ms": 1234.5, "target": null,
+ "steps": [
+  {"layer": "gateway", "status": "ok", "summary": "192.168.1.1: 3/3 replies",
+   "details": [], "elapsed_ms": 3.5},
+  {"layer": "dns", "status": "fail", "summary": "no answer", "details": [],
+   "advice": "Restart the router.", "elapsed_ms": 2000.0}],
+ "facts": {"interfaces": [{"name": "en0", "addresses": ["192.168.1.5/24"]}],
+  "vpn": [], "gateway": "192.168.1.1", "dns_servers": ["192.168.1.1"],
+  "proxy": [], "public_v4": "203.0.113.7", "public_v6": null, "asn": null},
+ "verdict": {"layer": "dns", "status": "fail", "text": "DNS: no answer."}}
+''';
+
 void main() {
   /// Links the app asked to open (browser, Settings).
   final opened = <Uri>[];
@@ -307,6 +324,8 @@ void main() {
     SavedServers.instance.reset();
     WakeDevices.instance.reset();
     DoctorBaseline.instance.reset();
+    pickTextFile = () async => null;
+    clipboardText = () async => null;
     WorkspaceTargets.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
@@ -1453,7 +1472,11 @@ void main() {
     await scrollTo(tester, find.text('Save as when it worked'));
     await tester.tap(find.text('Save as when it worked'));
     await tester.pumpAndSettle();
-    expect(DoctorBaseline.instance.json, contains('hoplens-doctor/1'));
+    expect(
+      DoctorBaseline.instance.runs.single.json,
+      contains('hoplens-doctor/1'),
+    );
+    expect(DoctorBaseline.instance.runs.single.gateway, '192.168.1.1');
 
     // Another router, and a captive portal.
     engine
@@ -1471,11 +1494,19 @@ void main() {
     expect(find.text('Then: 192.168.1.1\nNow: 10.0.0.1'), findsOneWidget);
     expect(find.textContaining('Then: ok: no captive portal'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Forget'));
+    // Forgotten from the saved runs.
+    await tester.ensureVisible(find.text('Change'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Forget'));
+    await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
-    expect(DoctorBaseline.instance.json, isNull);
+    await tester.tap(find.textContaining('router 192.168.1.1'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Forget this run'));
+    await tester.tap(find.text('Forget this run'));
+    await tester.pumpAndSettle();
+    expect(find.text('No runs saved yet'), findsOneWidget);
+    expect(DoctorBaseline.instance.runs, isEmpty);
+    await goBack(tester);
     expect(find.textContaining('Then: '), findsNothing);
 
     engine.doctorScenario = 'ok';
@@ -1490,6 +1521,87 @@ void main() {
     expect(engine.doctored.last.$1, 'closed.test');
     await scrollTo(tester, find.text('The host fails'));
     expect(find.text('The host fails'), findsOneWidget);
+  }, variant: both);
+
+  testWidgets('doctor: the proxy, a run per network, a computer\'s run', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine()
+      ..doctorProxy = ['system HTTP proxy 10.0.0.1:3128'];
+    await openTool(tester, 'Network doctor', engine: engine);
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('system HTTP proxy 10.0.0.1:3128'));
+    expect(find.text('Proxy'), findsOneWidget);
+
+    // One run per network: here, then behind another router.
+    await scrollTo(tester, find.text('Save as when it worked'));
+    await tester.tap(find.text('Save as when it worked'));
+    await tester.pumpAndSettle();
+    expect(
+      DoctorBaseline.instance.runs.single.json,
+      contains('system HTTP proxy 10.0.0.1:3128'),
+    );
+    engine.doctorGateway = '10.0.0.1';
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Then: 192.168.1.1\nNow: 10.0.0.1'));
+    await scrollTo(tester, find.text('Save as when it worked'));
+    await tester.tap(find.text('Save as when it worked'));
+    await tester.pumpAndSettle();
+    expect(DoctorBaseline.instance.runs, hasLength(2));
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Nothing changed since then'));
+    // Back on the first router: its own run.
+    engine.doctorGateway = '192.168.1.1';
+    await tester.tap(find.text('Check again'));
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.text('Nothing changed since then'));
+
+    // A run a computer saved, opened from a file and compared with.
+    pickTextFile = () async => _macRun;
+    await scrollTo(tester, find.text('Saved runs'));
+    await tester.tap(find.text('Saved runs'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(RegExp('on this phone', caseSensitive: false)),
+      findsOneWidget,
+    );
+    expect(find.textContaining('router 10.0.0.1'), findsOneWidget);
+    await scrollTo(tester, find.text('Open a file'));
+    await tester.tap(find.text('Open a file'));
+    await tester.pumpAndSettle();
+    expect(find.text('DNS fails'), findsOneWidget);
+    expect(find.textContaining('macOS 27.2.1'), findsOneWidget);
+    await scrollTo(tester, find.text('en0 192.168.1.5/24'));
+    expect(
+      find.textContaining(RegExp(r'^the computer$', caseSensitive: false)),
+      findsOneWidget,
+    );
+    await scrollTo(tester, find.text('Compare with this check'));
+    await tester.tap(find.text('Compare with this check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved runs'), findsWidgets);
+    await scrollTo(tester, find.textContaining('saved on ruslans-mac'));
+    expect(find.textContaining('Then: FAIL: no answer'), findsOneWidget);
+    expect(DoctorBaseline.instance.runs.where((r) => r.file), hasLength(1));
+
+    // What is not a run says so.
+    clipboardText = () async => 'hello';
+    await tester.ensureVisible(find.text('Change'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(RegExp(r'^from a computer$', caseSensitive: false)),
+      findsOneWidget,
+    );
+    await scrollTo(tester, find.text('Paste a run'));
+    await tester.tap(find.text('Paste a run'));
+    await tester.pump();
+    expect(find.textContaining('Not a run hoplens doctor saved'), findsOne);
+    await tester.pump(const Duration(seconds: 5));
   }, variant: both);
 
   testWidgets('doctor: Overview asks why it does not work', (tester) async {

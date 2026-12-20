@@ -20,7 +20,7 @@ admins and anyone curious about how their traffic travels.
 NETWORK DOCTOR
 • Why it does not work: every layer checked, the cause named and what to
   do about it
-• What changed since a run saved when it worked
+• What changed since it worked on this network
 
 PING
 • One probe per second with live loss, min/avg/max, jitter, standard
