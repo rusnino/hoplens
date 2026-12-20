@@ -32,6 +32,8 @@
 #
 # Jumbo LAN (path MTU): hl-client 10.99.8.2 (MTU 9000) ── bridge hl-sw ──
 # hl-big 10.99.8.1 (MTU 9000) and hl-small 10.99.8.3 behind a 1500 port.
+# With IPv6: fd99:8::2, fd99:8::ff:fe00:801 (the same interface identifier as
+# the big host's link-local address) and fd99:8::3, for the IPv6 neighbours.
 #
 # Names (resolve_with tests): `ip netns exec` puts /etc/netns/hl-client/hosts
 # over /etc/hosts, where hl-server has both addresses and hl-server4 only
@@ -70,6 +72,8 @@ up() {
 ::1 localhost
 10.99.3.2 hl-server hl-server4
 fd99:3::2 hl-server
+10.99.8.3 hl-small.lan
+fd99:8::3 hl-small.lan
 HOSTS
 
   ip link add c0 netns hl-client type veth peer name r1a netns hl-r1
@@ -114,6 +118,9 @@ HOSTS
   ip link add c2 netns hl-client type veth peer name sw0 netns hl-sw
   ip link add sw1 netns hl-sw type veth peer name bg0 netns hl-big
   ip link add sw2 netns hl-sw type veth peer name sm0 netns hl-small
+  # A fixed MAC, so the jumbo host's link-local address is a known EUI-64
+  # one (fe80::ff:fe00:801) for the IPv6 neighbours test.
+  ns hl-big ip link set bg0 address 02:00:00:00:08:01
   ns hl-sw ip link add br0 type bridge
   for p in sw0 sw1 sw2; do ns hl-sw ip link set "$p" master br0; done
   for l in "hl-client c2" "hl-sw sw0" "hl-sw sw1" "hl-big bg0"; do
@@ -168,6 +175,11 @@ HOSTS
     a6 hl-r2b fd99:4::2/64 r3a
     a6 hl-r2b fd99:5::1/64 r3b
     a6 hl-server fd99:5::2/64 s1
+    # The jumbo LAN: the big host's unique-local address shares its
+    # link-local's interface identifier (one device), the small host's not.
+    a6 hl-client fd99:8::2/64 c2
+    a6 hl-big fd99:8::ff:fe00:801/64 bg0
+    a6 hl-small fd99:8::3/64 sm0
     ns hl-server ip -6 addr add fd99:6::1/128 dev lo
     ns hl-server ip -6 addr add fd99:7::1/128 dev lo
     ns hl-client ip -6 route add default via fd99:1::1
@@ -191,7 +203,7 @@ HOSTS
     # Wait until every IPv6 address (link-local included) is usable.
     for _ in $(seq 50); do
       busy=0
-      for n in hl-client hl-r1 hl-r2 hl-r2b hl-server; do
+      for n in hl-client hl-r1 hl-r2 hl-r2b hl-server hl-big hl-small; do
         [ -z "$(ns "$n" ip -6 addr show tentative)" ] || busy=1
       done
       [ "$busy" = 0 ] && break

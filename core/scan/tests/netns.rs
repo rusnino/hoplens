@@ -9,7 +9,10 @@ use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::ops::ControlFlow;
 
-use hoplens_scan::{scan_lan, scan_ports, LanEvent, LanOptions, LanPhase, PortState, ScanOptions};
+use hoplens_scan::{
+    ipv6_neighbours, match_ipv4, scan_lan, scan_ports, Lan6Options, LanEvent, LanOptions, LanPhase,
+    PortState, ScanOptions,
+};
 
 const CLIENT: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 2);
 const R1: Ipv4Addr = Ipv4Addr::new(10, 99, 1, 1);
@@ -188,4 +191,64 @@ fn lan_scan_reads_netbios_names() {
     // r1 has no NetBIOS: nothing for it.
     let r1 = hosts.iter().find(|h| h.ip == R1).unwrap();
     assert_eq!(r1.netbios, None);
+}
+
+/// The all-nodes ping on the jumbo LAN: the big host once, its link-local
+/// and unique-local addresses together with the MAC of its EUI-64
+/// identifier; the small host from both its addresses, its unique-local one
+/// named and matched to its IPv4 address by that name.
+#[test]
+fn ipv6_neighbours_on_the_lan() {
+    if !enabled() || !std::path::Path::new("/proc/sys/net/ipv6").exists() {
+        return;
+    }
+    let own: Vec<std::net::Ipv6Addr> = hoplens_netinfo::interfaces()
+        .unwrap()
+        .into_iter()
+        .filter(|i| i.name == "c2")
+        .flat_map(|i| i.addrs)
+        .filter_map(|a| match a.ip {
+            IpAddr::V6(v6) => Some(v6),
+            IpAddr::V4(_) => None,
+        })
+        .collect();
+    assert!(own.contains(&"fd99:8::2".parse().unwrap()), "{own:?}");
+    let found = ipv6_neighbours("c2", &own, &Lan6Options::default()).unwrap();
+    let big = found
+        .iter()
+        .find(|n| n.addrs.contains(&"fd99:8::ff:fe00:801".parse().unwrap()))
+        .unwrap_or_else(|| panic!("the big host answers: {found:?}"));
+    assert_eq!(
+        big.addrs,
+        [
+            "fe80::ff:fe00:801".parse::<std::net::Ipv6Addr>().unwrap(),
+            "fd99:8::ff:fe00:801".parse().unwrap()
+        ]
+    );
+    assert_eq!(big.mac, Some([0x02, 0, 0, 0, 0x08, 0x01]));
+    let small = found
+        .iter()
+        .find(|n| n.addrs.contains(&"fd99:8::3".parse().unwrap()))
+        .unwrap_or_else(|| panic!("the small host answers: {found:?}"));
+    assert_eq!(small.name.as_deref(), Some("hl-small.lan"));
+    assert!(
+        found
+            .iter()
+            .any(|n| n.addrs.iter().all(|a| a.is_unicast_link_local())),
+        "the small host's link-local address answers on its own: {found:?}"
+    );
+    // Its own addresses are left out.
+    assert!(found
+        .iter()
+        .all(|n| n.addrs.iter().all(|a| !own.contains(a))));
+
+    let hosts = scan_lan(
+        Ipv4Addr::new(10, 99, 8, 0),
+        24,
+        &LanOptions::default(),
+        |_| ControlFlow::Continue(()),
+    )
+    .unwrap();
+    assert_eq!(match_ipv4(&hosts, small), Some(Ipv4Addr::new(10, 99, 8, 3)));
+    assert_eq!(match_ipv4(&hosts, big), None);
 }

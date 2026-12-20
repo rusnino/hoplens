@@ -292,6 +292,8 @@ void main() {
       expect(host.pingMs, isNotNull);
       expect(host.isSelf, isTrue);
       expect(events.first.phase, LanPhase.ping);
+      // No IPv6 all-nodes ping on loopback (nor anywhere on iOS).
+      expect(events.where((e) => e.phase == LanPhase.ipv6), isEmpty);
     });
 
     test('port scan of a local listener: open, with its banner', () async {

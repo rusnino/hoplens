@@ -87,6 +87,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.71 | **Workspace** (Tools › Workspace): up to four pinned hosts pinged every second side by side, each with its last round trip, loss, average, p95 and two minutes of bars — two a row on a tablet, one on a phone; kept between launches, favourites offered to pin; Pause, Share — [docs/running.md](docs/running.md#workspace-since-v071) |
 | v0.72 | The TLS check asks **this phone's own certificate check** too (iOS `SecTrust`, Android's trust manager, through `rustls-platform-verifier`): a company or profile CA reads as trusted by this phone only, not "not trusted"; the port scan's TLS answers and the Network doctor use it as well. The phone's check may ask the CA about revocation online (privacy policy). Core: `Trust::device` / `Trust::with_device`, `check_trusting`, `web_answers_trusting`, the doctor's `Options::trust` — [docs/tls.md](docs/tls.md#in-the-app) |
 | v0.73 | Network doctor, next: **the phone's own proxy** as a fact (Android's for the network or its global one, iOS's per-network HTTP/HTTPS/SOCKS/PAC/WPAD), in the JSON and the comparison; **a saved run per network** (the kind of connection and provider, and the router — ten at most), a check compared with its own network's; **Saved runs**, each opening as its report; **a run from a computer** (`hoplens doctor --save`) opened from a file or pasted, read and compared with on the phone. Bridge: `doctor_open` — [docs/doctor.md](docs/doctor.md#in-the-app) |
+| v0.74 | LAN scan: **IPv6 neighbours** on Android — an all-nodes ping (ff02::1) from the link-local address and from every global or unique-local /64 of the interface; one device per interface identifier, the MAC of an EUI-64 address, names from the network's DNS and matched to the IPv4 devices by name; an **IPv6** section, the share's rows and JSON. Core: `hoplens_probe::all_nodes_v6`, `hoplens_scan::ipv6_neighbours` / `match_ipv4` / `eui64_mac`; netns test on the jumbo LAN — [docs/scanning.md](docs/scanning.md#ipv6-neighbours) |
 
 ## Backlog
 
@@ -119,6 +120,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       Open a file picks a `hoplens doctor --save` file AirDropped to the
       iPhone and one sent to the Huawei by a messenger —
       [docs/doctor.md](docs/doctor.md#in-the-app)
+- [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
+      with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
+      answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
 - [ ] On a real iPhone: the Local Network alert and the "access is off"
       message for ICMP probes (v0.6 maps `EHOSTUNREACH`) —
       [docs/store/compliance.md](docs/store/compliance.md)
@@ -193,10 +197,12 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       HopLens" from AirDrop, Files or a messenger: an iOS document type and
       an Android `VIEW` intent for JSON), not only from Saved runs —
       [docs/doctor.md](docs/doctor.md#not-yet)
-- [ ] LAN scan: IPv6 neighbours by an all-nodes ping (ff02::1; Android only —
-      iOS needs the multicast entitlement). Needs link-local addresses with
-      their interface zone through the tools, and a way to match them to the
-      IPv4 devices — [docs/scanning.md](docs/scanning.md)
+- [ ] LAN scan: IPv6 neighbours on iOS (needs Apple's multicast entitlement,
+      as Wake-on-LAN), and link-local addresses with their interface zone
+      (`%wlan0`) through the tools, so a link-local-only neighbour opens as
+      a target — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
+- [ ] `hoplens lan`: the IPv6 neighbours too (`hoplens_scan::ipv6_neighbours`,
+      in the core since v0.74) — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
 
 **Ideas from other apps** — what they have and HopLens does not yet:
 [docs/competitors.md](docs/competitors.md#ideas)

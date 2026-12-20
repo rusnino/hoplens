@@ -241,6 +241,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LanHost dco_decode_lan_host(dynamic raw);
 
   @protected
+  LanNeighbour6 dco_decode_lan_neighbour_6(dynamic raw);
+
+  @protected
   LanNetwork dco_decode_lan_network(dynamic raw);
 
   @protected
@@ -263,6 +266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<IfAddress> dco_decode_list_if_address(dynamic raw);
+
+  @protected
+  List<LanNeighbour6> dco_decode_list_lan_neighbour_6(dynamic raw);
 
   @protected
   List<LanNetwork> dco_decode_list_lan_network(dynamic raw);
@@ -690,6 +696,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LanHost sse_decode_lan_host(SseDeserializer deserializer);
 
   @protected
+  LanNeighbour6 sse_decode_lan_neighbour_6(SseDeserializer deserializer);
+
+  @protected
   LanNetwork sse_decode_lan_network(SseDeserializer deserializer);
 
   @protected
@@ -714,6 +723,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<IfAddress> sse_decode_list_if_address(SseDeserializer deserializer);
+
+  @protected
+  List<LanNeighbour6> sse_decode_list_lan_neighbour_6(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<LanNetwork> sse_decode_list_lan_network(SseDeserializer deserializer);
@@ -1197,6 +1211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_lan_host(LanHost self, SseSerializer serializer);
 
   @protected
+  void sse_encode_lan_neighbour_6(LanNeighbour6 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_lan_network(LanNetwork self, SseSerializer serializer);
 
   @protected
@@ -1232,6 +1249,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_if_address(
     List<IfAddress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_lan_neighbour_6(
+    List<LanNeighbour6> self,
     SseSerializer serializer,
   );
 

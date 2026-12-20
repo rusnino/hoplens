@@ -1114,9 +1114,13 @@ void main() {
     // Seven answer probes; an Apple TV only announces itself (Bonjour).
     expect(find.text('8 devices on 192.168.1.0/24'), findsOneWidget);
     expect(find.text('openwrt.lan'), findsOneWidget);
-    // The first hop marks the router.
+    // The first hop marks the router; on Android it answered over IPv6
+    // too.
+    final v6 = defaultTargetPlatform == TargetPlatform.android
+        ? ' · also IPv6'
+        : '';
     expect(
-      find.text('192.168.1.1 · Router · ports 22, 53, 80, 443'),
+      find.text('192.168.1.1 · Router · ports 22, 53, 80, 443$v6'),
       findsOneWidget,
     );
     expect(
@@ -1156,6 +1160,55 @@ void main() {
     expect(find.text('Ping'), findsWidgets); // the target screen, on Ping
     expect(find.textContaining('192.168.1.50'), findsWidgets);
   }, variant: both);
+
+  testWidgets('LAN scan: IPv6 neighbours by an all-nodes ping (Android)', (
+    tester,
+  ) async {
+    await openTool(tester, 'LAN scan');
+    await tester.tap(find.text('Scan'));
+    await tester.pumpAndSettle();
+    await acceptScanNotice(tester);
+    expect(find.text('8 devices on 192.168.1.0/24'), findsOneWidget);
+
+    // Matched by name, link-local only, a MAC from an EUI-64 address.
+    await scrollTo(tester, find.textContaining('ff02::1'));
+    expect(
+      find.text(
+        'fe80::211:32ff:fe4a:5b6c · 2a02:6b8:1:2:211:32ff:fe4a:5b6c · '
+        'also 192.168.1.10 · MAC 00:11:32:4a:5b:6c (from its address)',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('fe80::1'), findsOneWidget);
+    expect(
+      find.text('MAC 3c:2a:f4:10:20:30 (from its address) · link-local only'),
+      findsOneWidget,
+    );
+    expect(find.text('nas.lan'), findsWidgets);
+
+    await shareAs(tester, 'JSON file');
+    final v6 =
+        (jsonDecode(shared.lastFileText)
+                as Map<String, Object?>)['ipv6_neighbours']
+            as Map;
+    expect(v6['interface'], 'wlan0');
+    expect((v6['neighbours'] as List).first, {
+      'addresses': ['2a02:6b8:1:2::1'],
+      'name': 'openwrt.lan',
+      'ipv4': '192.168.1.1',
+      'mac': null,
+      'ping_ms': 0.8,
+    });
+
+    // A routable address opens as a target.
+    await scrollTo(tester, find.text('2a02:6b8:1:2:9c41:7d2e:a1b3:55f0'));
+    await tester.tap(find.text('2a02:6b8:1:2:9c41:7d2e:a1b3:55f0'));
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(
+      find.textContaining('2a02:6b8:1:2:9c41:7d2e:a1b3:55f0'),
+      findsWidgets,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('LAN scan: the names and kinds devices announce (Bonjour)', (
     tester,

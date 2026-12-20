@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'tls.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ask_web_ports`, `clone_counts`, `first_host`, `lan_scan_to`, `ms`, `scan_ports_to`, `to_host`, `unreachable_errno`
+// These functions are ignored because they are not marked as `pub`: `ask_web_ports`, `clone_counts`, `first_host`, `lan_scan_to`, `ms`, `neighbours6`, `scan_ports_to`, `to_host`, `unreachable_errno`
 
 /// IPv4 subnets with a private address on Wi-Fi, Ethernet and hotspot
 /// interfaces, then VPN subnets (private or 100.64.0.0/10). Cellular and
@@ -54,16 +54,29 @@ class LanEvent {
   final int total;
   final LanHost? host;
 
+  /// At the end of the IPv6 phase: who answered (empty otherwise).
+  final List<LanNeighbour6> neighbours6;
+
+  /// The interface the IPv6 phase asked on ("wlan0").
+  final String? interface6;
+
   const LanEvent({
     required this.phase,
     required this.done,
     required this.total,
     this.host,
+    required this.neighbours6,
+    this.interface6,
   });
 
   @override
   int get hashCode =>
-      phase.hashCode ^ done.hashCode ^ total.hashCode ^ host.hashCode;
+      phase.hashCode ^
+      done.hashCode ^
+      total.hashCode ^
+      host.hashCode ^
+      neighbours6.hashCode ^
+      interface6.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -73,7 +86,9 @@ class LanEvent {
           phase == other.phase &&
           done == other.done &&
           total == other.total &&
-          host == other.host;
+          host == other.host &&
+          neighbours6 == other.neighbours6 &&
+          interface6 == other.interface6;
 }
 
 /// A device on the local network.
@@ -137,6 +152,50 @@ class LanHost {
           workgroup == other.workgroup &&
           hint == other.hint &&
           isSelf == other.isSelf;
+}
+
+/// A device that answered the IPv6 all-nodes ping.
+class LanNeighbour6 {
+  /// Link-local first (without its interface zone), then global and
+  /// unique-local ones.
+  final List<String> addresses;
+  final double rttMs;
+
+  /// "00:1a:2b:3c:4d:5e", from an EUI-64 interface identifier.
+  final String? mac;
+
+  /// The network's DNS name for one of its addresses.
+  final String? name;
+
+  /// The IPv4 device it also is, matched by that name.
+  final String? ipv4;
+
+  const LanNeighbour6({
+    required this.addresses,
+    required this.rttMs,
+    this.mac,
+    this.name,
+    this.ipv4,
+  });
+
+  @override
+  int get hashCode =>
+      addresses.hashCode ^
+      rttMs.hashCode ^
+      mac.hashCode ^
+      name.hashCode ^
+      ipv4.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LanNeighbour6 &&
+          runtimeType == other.runtimeType &&
+          addresses == other.addresses &&
+          rttMs == other.rttMs &&
+          mac == other.mac &&
+          name == other.name &&
+          ipv4 == other.ipv4;
 }
 
 /// A local subnet this device can scan.
@@ -209,6 +268,10 @@ enum LanPhase {
 
   /// Names from the network's resolver.
   names,
+
+  /// The IPv6 all-nodes ping (ff02::1) on the network's interface, after
+  /// the rest; Android only.
+  ipv6,
 }
 
 class OpenPort {

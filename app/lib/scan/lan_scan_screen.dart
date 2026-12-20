@@ -59,6 +59,11 @@ class _LanScanScreenState extends State<LanScanScreen>
   LanEvent? _progress;
   final Map<String, LanHost> _hosts = {};
 
+  /// Who answered the IPv6 all-nodes ping (Android), and on which
+  /// interface.
+  List<LanNeighbour6> _neighbours6 = const [];
+  String? _interface6;
+
   /// What devices announce over Bonjour, by address, in the order their
   /// names are preferred ([localServiceKinds]).
   final Map<String, List<LocalService>> _services = {};
@@ -130,6 +135,8 @@ class _LanScanScreenState extends State<LanScanScreen>
     setState(() {
       _hosts.clear();
       _services.clear();
+      _neighbours6 = const [];
+      _interface6 = null;
       _progress = null;
       _router = null;
       _error = null;
@@ -155,6 +162,10 @@ class _LanScanScreenState extends State<LanScanScreen>
             setState(() {
               _progress = e;
               if (e.host case final h?) _hosts[h.address] = h;
+              if (e.phase == LanPhase.ipv6 && e.done == e.total) {
+                _neighbours6 = e.neighbours6;
+                _interface6 = e.interface6;
+              }
             });
           },
           onError: (Object e) {
@@ -199,6 +210,7 @@ class _LanScanScreenState extends State<LanScanScreen>
     setState(() {
       _hosts.clear();
       _services.clear();
+      _neighbours6 = const [];
       _progress = null;
       _phase = _Phase.idle;
     });
@@ -310,6 +322,7 @@ class _LanScanScreenState extends State<LanScanScreen>
         LanPhase.services =>
           'Checking services · ${p!.done} of ${p.total} devices',
         LanPhase.names => 'Looking up names · ${p!.done} of ${p.total}',
+        LanPhase.ipv6 => 'Asking IPv6 neighbours (ff02::1) · $found',
       },
       _Phase.done => '$found on $_cidr',
       _Phase.stopped => 'Stopped · $found',
@@ -336,6 +349,8 @@ class _LanScanScreenState extends State<LanScanScreen>
         if (net != null) ('Network', '$_cidr on ${net.interface_}'),
         if (_router != null) ('Router', _router!),
         ('Result', _status),
+        if (_neighbours6.isNotEmpty)
+          ('IPv6', '${_neighbours6.length} answered on $_interface6'),
       ],
       table: ReportTable(
         columns: const [
@@ -353,6 +368,17 @@ class _LanScanScreenState extends State<LanScanScreen>
               _looksLike(h) ?? '',
               reportMs(h.pingMs),
               ports(h),
+            ],
+          for (final n in _neighbours6)
+            [
+              n.addresses.join(', '),
+              n.name ?? '',
+              [
+                if (n.ipv4 case final v4?) 'also $v4',
+                if (n.mac case final m?) 'MAC $m',
+              ].join(', '),
+              reportMs(n.rttMs),
+              '',
             ],
         ],
       ),
@@ -382,6 +408,20 @@ class _LanScanScreenState extends State<LanScanScreen>
               ],
             },
         ],
+        if (_interface6 != null)
+          'ipv6_neighbours': {
+            'interface': _interface6,
+            'neighbours': [
+              for (final n in _neighbours6)
+                {
+                  'addresses': n.addresses,
+                  'name': n.name,
+                  'ipv4': n.ipv4,
+                  'mac': n.mac,
+                  'ping_ms': jsonMs(n.rttMs),
+                },
+            ],
+          },
       },
     );
   }
@@ -483,6 +523,7 @@ class _LanScanScreenState extends State<LanScanScreen>
                   looksLike: _looksLike(h),
                   kinds: _kinds(h),
                   router: h.address == _router,
+                  ipv6: _neighbours6.any((n) => n.ipv4 == h.address),
                   onTap: () => openTarget(
                     context,
                     engine: widget.engine,
@@ -492,7 +533,51 @@ class _LanScanScreenState extends State<LanScanScreen>
                 ),
             ],
           ),
+        if (_neighbours6.isNotEmpty)
+          AdaptiveSection(
+            header: 'IPv6',
+            footer:
+                'Answered an IPv6 all-nodes ping (ff02::1) on '
+                '$_interface6. A global or unique-local address opens as a '
+                'target; a link-local one (fe80::) works only on this link. '
+                'A device above is the same one when the network’s DNS '
+                'names both.',
+            children: [
+              for (final n in _neighbours6) _neighbourTile(context, n),
+            ],
+          ),
       ],
+    );
+  }
+
+  Widget _neighbourTile(BuildContext context, LanNeighbour6 n) {
+    final routable = n.addresses
+        .where((a) => !a.toLowerCase().startsWith('fe80:'))
+        .firstOrNull;
+    final same = n.ipv4 == null ? null : _hosts[n.ipv4];
+    final title =
+        n.name ?? (same == null ? null : _nameOf(same)) ?? n.addresses.first;
+    final subtitle = [
+      if (title != n.addresses.first) n.addresses.first,
+      ...n.addresses.skip(1),
+      if (n.ipv4 case final v4?) 'also $v4',
+      if (n.mac case final m?) 'MAC $m (from its address)',
+      if (routable == null) 'link-local only',
+    ].join(' · ');
+    return AdaptiveTile(
+      icon: const AdaptiveIcon(Icons.lan_outlined, CupertinoIcons.link),
+      title: title,
+      subtitle: subtitle.isEmpty ? null : subtitle,
+      trailing: Figure(msText(n.rttMs)),
+      onTap: routable == null
+          ? null
+          : () => openTarget(
+              context,
+              engine: widget.engine,
+              host: routable,
+              tool: TargetTool.ping,
+            ),
+      chevron: routable != null,
     );
   }
 }
@@ -504,10 +589,14 @@ class _DeviceTile extends StatelessWidget {
     required this.looksLike,
     required this.kinds,
     required this.router,
+    this.ipv6 = false,
     required this.onTap,
   });
 
   final LanHost host;
+
+  /// It also answered over IPv6 (matched by name).
+  final bool ipv6;
   final String? name;
   final String? looksLike;
 
@@ -582,6 +671,7 @@ class _DeviceTile extends StatelessWidget {
         'ports ${h.openPorts.map((p) => p.port).join(', ')}',
       if (h.pingMs == null && h.tcpMs != null) 'ignores ping',
       if (h.pingMs == null && h.tcpMs == null) 'found by Bonjour',
+      if (ipv6) 'also IPv6',
     ].join(' · ');
     return AdaptiveTile(
       icon: AdaptiveIcon(icon, cupertino),
