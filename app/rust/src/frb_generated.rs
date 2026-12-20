@@ -2850,6 +2850,8 @@ impl SseDecode for crate::api::tls::TlsReport {
         let mut var_publicTrusted = <Option<bool>>::sse_decode(deserializer);
         let mut var_publicTrust = <Option<String>>::sse_decode(deserializer);
         let mut var_publicProblem = <Option<String>>::sse_decode(deserializer);
+        let mut var_deviceTrusted = <Option<bool>>::sse_decode(deserializer);
+        let mut var_deviceProblem = <Option<String>>::sse_decode(deserializer);
         let mut var_http = <Option<crate::api::tls::TlsHttp>>::sse_decode(deserializer);
         let mut var_starttls = <Option<String>>::sse_decode(deserializer);
         let mut var_starttlsId = <Option<String>>::sse_decode(deserializer);
@@ -2878,6 +2880,8 @@ impl SseDecode for crate::api::tls::TlsReport {
             public_trusted: var_publicTrusted,
             public_trust: var_publicTrust,
             public_problem: var_publicProblem,
+            device_trusted: var_deviceTrusted,
+            device_problem: var_deviceProblem,
             http: var_http,
             starttls: var_starttls,
             starttls_id: var_starttlsId,
@@ -4078,6 +4082,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsReport {
             self.public_trusted.into_into_dart().into_dart(),
             self.public_trust.into_into_dart().into_dart(),
             self.public_problem.into_into_dart().into_dart(),
+            self.device_trusted.into_into_dart().into_dart(),
+            self.device_problem.into_into_dart().into_dart(),
             self.http.into_into_dart().into_dart(),
             self.starttls.into_into_dart().into_dart(),
             self.starttls_id.into_into_dart().into_dart(),
@@ -5307,6 +5313,8 @@ impl SseEncode for crate::api::tls::TlsReport {
         <Option<bool>>::sse_encode(self.public_trusted, serializer);
         <Option<String>>::sse_encode(self.public_trust, serializer);
         <Option<String>>::sse_encode(self.public_problem, serializer);
+        <Option<bool>>::sse_encode(self.device_trusted, serializer);
+        <Option<String>>::sse_encode(self.device_problem, serializer);
         <Option<crate::api::tls::TlsHttp>>::sse_encode(self.http, serializer);
         <Option<String>>::sse_encode(self.starttls, serializer);
         <Option<String>>::sse_encode(self.starttls_id, serializer);

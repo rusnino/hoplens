@@ -24,6 +24,10 @@ A new Flutter FFI plugin project.
   s.resource_bundles = { 'hoplens_bridge_privacy' => ['Resources/PrivacyInfo.xcprivacy'] }
   s.dependency 'Flutter'
   s.platform = :ios, '11.0'
+  # The TLS check asks iOS's own certificate check (SecTrust, through
+  # rustls-platform-verifier: app/rust/src/device_trust.rs); a static Rust
+  # library does not link the frameworks it calls, so the pod does.
+  s.frameworks = ['Security', 'CoreFoundation']
 
   # Flutter.framework does not contain a i386 slice.
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }

@@ -2534,8 +2534,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TlsReport dco_decode_tls_report(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 27)
-      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
+    if (arr.length != 29)
+      throw Exception('unexpected arr length: expect 29 but see ${arr.length}');
     return TlsReport(
       host: dco_decode_String(arr[0]),
       sni: dco_decode_String(arr[1]),
@@ -2554,16 +2554,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       publicTrusted: dco_decode_opt_box_autoadd_bool(arr[14]),
       publicTrust: dco_decode_opt_String(arr[15]),
       publicProblem: dco_decode_opt_String(arr[16]),
-      http: dco_decode_opt_box_autoadd_tls_http(arr[17]),
-      starttls: dco_decode_opt_String(arr[18]),
-      starttlsId: dco_decode_opt_String(arr[19]),
-      starttlsBanner: dco_decode_opt_String(arr[20]),
-      ocsp: dco_decode_opt_box_autoadd_tls_ocsp(arr[21]),
-      verdict: dco_decode_String(arr[22]),
-      summary: dco_decode_String(arr[23]),
-      interceptor: dco_decode_opt_String(arr[24]),
-      daysLeft: dco_decode_opt_box_autoadd_i_64(arr[25]),
-      rootIssuer: dco_decode_opt_String(arr[26]),
+      deviceTrusted: dco_decode_opt_box_autoadd_bool(arr[17]),
+      deviceProblem: dco_decode_opt_String(arr[18]),
+      http: dco_decode_opt_box_autoadd_tls_http(arr[19]),
+      starttls: dco_decode_opt_String(arr[20]),
+      starttlsId: dco_decode_opt_String(arr[21]),
+      starttlsBanner: dco_decode_opt_String(arr[22]),
+      ocsp: dco_decode_opt_box_autoadd_tls_ocsp(arr[23]),
+      verdict: dco_decode_String(arr[24]),
+      summary: dco_decode_String(arr[25]),
+      interceptor: dco_decode_opt_String(arr[26]),
+      daysLeft: dco_decode_opt_box_autoadd_i_64(arr[27]),
+      rootIssuer: dco_decode_opt_String(arr[28]),
     );
   }
 
@@ -4154,6 +4156,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_publicTrusted = sse_decode_opt_box_autoadd_bool(deserializer);
     var var_publicTrust = sse_decode_opt_String(deserializer);
     var var_publicProblem = sse_decode_opt_String(deserializer);
+    var var_deviceTrusted = sse_decode_opt_box_autoadd_bool(deserializer);
+    var var_deviceProblem = sse_decode_opt_String(deserializer);
     var var_http = sse_decode_opt_box_autoadd_tls_http(deserializer);
     var var_starttls = sse_decode_opt_String(deserializer);
     var var_starttlsId = sse_decode_opt_String(deserializer);
@@ -4182,6 +4186,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       publicTrusted: var_publicTrusted,
       publicTrust: var_publicTrust,
       publicProblem: var_publicProblem,
+      deviceTrusted: var_deviceTrusted,
+      deviceProblem: var_deviceProblem,
       http: var_http,
       starttls: var_starttls,
       starttlsId: var_starttlsId,
@@ -5604,6 +5610,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_box_autoadd_bool(self.publicTrusted, serializer);
     sse_encode_opt_String(self.publicTrust, serializer);
     sse_encode_opt_String(self.publicProblem, serializer);
+    sse_encode_opt_box_autoadd_bool(self.deviceTrusted, serializer);
+    sse_encode_opt_String(self.deviceProblem, serializer);
     sse_encode_opt_box_autoadd_tls_http(self.http, serializer);
     sse_encode_opt_String(self.starttls, serializer);
     sse_encode_opt_String(self.starttlsId, serializer);

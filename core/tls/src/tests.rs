@@ -104,6 +104,7 @@ fn a_trusted_server_with_its_http_answer() {
     let trust = Trust {
         public: store(&[ca.der()]),
         system: None,
+        device: None,
     };
     let opts = Options {
         http: Some("/".into()),
@@ -140,6 +141,7 @@ fn a_ca_only_this_system_trusts() {
     let trust = Trust {
         public: Arc::new(RootCertStore::empty()),
         system: Some(store(&[ca.der()])),
+        device: None,
     };
     let r = run(addr, &Options::default(), &trust);
     assert_eq!(r.public, Some(Trusted::No(Problem::UnknownIssuer)));
@@ -152,6 +154,49 @@ fn a_ca_only_this_system_trusts() {
     );
 }
 
+/// A phone's own verifier (the app passes the platform's) stands in for
+/// this system's store: a CA it knows reads as trusted by this device only,
+/// one it does not as not trusted, and its answer wins over the store's.
+#[test]
+fn the_device_own_verifier() {
+    let other = ca("Some Other Root CA");
+    let ca = ca("Example Corp Root CA");
+    let (cert, key) = leaf(&ca, false);
+    let addr = serve(cert, key);
+    let device = |roots: &[&CertificateDer<'static>]| -> Arc<dyn ServerCertVerifier> {
+        rustls::client::WebPkiServerVerifier::builder_with_provider(
+            store(roots),
+            Arc::new(crate::crypto_provider()),
+        )
+        .build()
+        .unwrap()
+    };
+    let knows = Trust {
+        public: Arc::new(RootCertStore::empty()),
+        system: None,
+        device: Some(device(&[ca.der()])),
+    };
+    let r = run(addr, &Options::default(), &knows);
+    assert_eq!(r.system, Some(Trusted::Yes));
+    assert_eq!(
+        r.verdict,
+        Verdict::SystemOnly {
+            issuer: "Example Corp Root CA".into()
+        }
+    );
+    let (cert, key) = leaf(&ca, false);
+    let addr = serve(cert, key);
+    let unknown = Trust {
+        public: Arc::new(RootCertStore::empty()),
+        // The store would trust it; the device's verifier is asked instead.
+        system: Some(store(&[ca.der()])),
+        device: Some(device(&[other.der()])),
+    };
+    let r = run(addr, &Options::default(), &unknown);
+    assert_eq!(r.system, Some(Trusted::No(Problem::UnknownIssuer)));
+    assert!(matches!(r.verdict, Verdict::Untrusted { .. }), "{r:?}");
+}
+
 #[test]
 fn an_antivirus_root_is_interception() {
     let ca = ca("Kaspersky Anti-Virus Personal Root Certificate");
@@ -161,6 +206,7 @@ fn an_antivirus_root_is_interception() {
     let trust = Trust {
         public: Arc::new(RootCertStore::empty()),
         system: None,
+        device: None,
     };
     let r = run(addr, &Options::default(), &trust);
     assert_eq!(
@@ -179,6 +225,7 @@ fn an_unknown_issuer_trusted_nowhere() {
     let trust = Trust {
         public: store(&[]),
         system: Some(store(&[])),
+        device: None,
     };
     let r = run(addr, &Options::default(), &trust);
     assert_eq!(
@@ -197,6 +244,7 @@ fn an_expired_certificate() {
     let trust = Trust {
         public: store(&[ca.der()]),
         system: None,
+        device: None,
     };
     let r = run(addr, &Options::default(), &trust);
     assert_eq!(r.verdict, Verdict::Expired, "{r:?}");
@@ -211,6 +259,7 @@ fn a_certificate_for_another_name() {
     let trust = Trust {
         public: store(&[ca.der()]),
         system: None,
+        device: None,
     };
     let opts = Options {
         sni: Some("example.com".into()),
@@ -232,6 +281,7 @@ fn a_connection_closed_during_the_handshake() {
     let trust = Trust {
         public: store(&[]),
         system: None,
+        device: None,
     };
     let r = run(addr, &Options::default(), &trust);
     assert!(matches!(r.verdict, Verdict::HandshakeFailed(_)), "{r:?}");
@@ -250,6 +300,7 @@ fn a_plain_text_server_on_a_tls_check() {
     let trust = Trust {
         public: store(&[]),
         system: None,
+        device: None,
     };
     let r = run(addr, &Options::default(), &trust);
     assert_eq!(
@@ -402,6 +453,7 @@ fn nothing_listening_is_an_error() {
     let trust = Trust {
         public: store(&[]),
         system: None,
+        device: None,
     };
     assert!(check_addr(addr, "localhost", &Options::default(), &trust).is_err());
 }
@@ -481,6 +533,7 @@ fn starttls(
     let trust = Trust {
         public: store(&[ca.der()]),
         system: None,
+        device: None,
     };
     let opts = Options {
         starttls: Some(protocol),
@@ -699,6 +752,7 @@ fn a_silent_server_times_out() {
     let trust = Trust {
         public: store(&[ca.der()]),
         system: None,
+        device: None,
     };
     let opts = Options {
         starttls: Some(StartTls::Smtp),
@@ -720,6 +774,7 @@ fn stapled(ocsp: Vec<u8>) -> Report {
     let trust = Trust {
         public: store(&[ca.der()]),
         system: None,
+        device: None,
     };
     run(addr, &Options::default(), &trust)
 }

@@ -71,7 +71,13 @@ pub fn web_answer(
 ) -> Option<WebAnswer> {
     let kind = web_kind(port)?;
     let name = host.map_or_else(|| ip.to_string(), str::to_owned);
-    ask(SocketAddr::new(ip, port), &name, kind, timeout)
+    ask(
+        SocketAddr::new(ip, port),
+        &name,
+        kind,
+        timeout,
+        &Trust::load(),
+    )
 }
 
 /// Ask every web or TLS port of `open`, [`AT_ONCE`] at a time; `on_answer`
@@ -82,6 +88,19 @@ pub fn web_answers(
     host: Option<&str>,
     open: &[u16],
     timeout: Duration,
+    on_answer: impl FnMut(WebAnswer) -> ControlFlow<()>,
+) -> usize {
+    web_answers_trusting(ip, host, open, timeout, &Trust::load(), on_answer)
+}
+
+/// [web_answers] with the TLS checks against `trust` (a phone's own
+/// verifier: `hoplens_tls::Trust::with_device`).
+pub fn web_answers_trusting(
+    ip: IpAddr,
+    host: Option<&str>,
+    open: &[u16],
+    timeout: Duration,
+    trust: &Trust,
     mut on_answer: impl FnMut(WebAnswer) -> ControlFlow<()>,
 ) -> usize {
     let asked: Vec<(u16, WebKind)> = open
@@ -102,7 +121,7 @@ pub fn web_answers(
                 }
                 let next = queue.lock().unwrap_or_else(|p| p.into_inner()).next();
                 let Some((port, kind)) = next else { break };
-                if let Some(a) = ask(SocketAddr::new(ip, port), name, kind, timeout) {
+                if let Some(a) = ask(SocketAddr::new(ip, port), name, kind, timeout, trust) {
                     if tx.send(a).is_err() {
                         break;
                     }
@@ -120,7 +139,13 @@ pub fn web_answers(
     asked.len()
 }
 
-fn ask(addr: SocketAddr, name: &str, kind: WebKind, timeout: Duration) -> Option<WebAnswer> {
+fn ask(
+    addr: SocketAddr,
+    name: &str,
+    kind: WebKind,
+    timeout: Duration,
+    trust: &Trust,
+) -> Option<WebAnswer> {
     let mut answer = WebAnswer {
         port: addr.port(),
         http: None,
@@ -137,7 +162,7 @@ fn ask(addr: SocketAddr, name: &str, kind: WebKind, timeout: Duration) -> Option
                 http: (kind == WebKind::Https).then(|| "/".to_owned()),
                 ..Options::default()
             };
-            match hoplens_tls::check_addr(addr, name, &opts, &Trust::load()) {
+            match hoplens_tls::check_addr(addr, name, &opts, trust) {
                 // A web server without TLS on an HTTPS port.
                 Ok(r) if kind == WebKind::Https && r.verdict.is_plain_text() => plain(&mut answer),
                 Ok(r) => {
@@ -189,7 +214,14 @@ mod tests {
     #[test]
     fn a_plain_web_port() {
         let addr = web_server(b"HTTP/1.1 200 OK\r\nServer: nginx/1.26.2\r\n\r\n");
-        let a = ask(addr, "127.0.0.1", WebKind::Http, Duration::from_secs(2)).unwrap();
+        let a = ask(
+            addr,
+            "127.0.0.1",
+            WebKind::Http,
+            Duration::from_secs(2),
+            &Trust::load(),
+        )
+        .unwrap();
         let http = a.http.unwrap();
         assert_eq!(
             (http.status, http.server.as_deref()),
@@ -201,7 +233,14 @@ mod tests {
     #[test]
     fn plain_http_on_an_https_port() {
         let addr = web_server(b"HTTP/1.1 400 Bad Request\r\nServer: mini_httpd\r\n\r\n");
-        let a = ask(addr, "127.0.0.1", WebKind::Https, Duration::from_secs(2)).unwrap();
+        let a = ask(
+            addr,
+            "127.0.0.1",
+            WebKind::Https,
+            Duration::from_secs(2),
+            &Trust::load(),
+        )
+        .unwrap();
         assert_eq!(a.http.unwrap().server.as_deref(), Some("mini_httpd"));
         assert!(a.tls.is_none(), "no TLS there");
     }
@@ -210,7 +249,13 @@ mod tests {
     fn a_silent_port_says_nothing() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let a = ask(addr, "127.0.0.1", WebKind::Http, Duration::from_millis(300));
+        let a = ask(
+            addr,
+            "127.0.0.1",
+            WebKind::Http,
+            Duration::from_millis(300),
+            &Trust::load(),
+        );
         assert!(a.is_none());
         drop(listener);
     }
