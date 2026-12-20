@@ -142,15 +142,16 @@ fi
   --url "https://github.com/$repo" --token "$token" \
   --name "hoplens-$(scutil --get LocalHostName)" --labels hoplens --work _work
 
-# The guard before every job. config.sh wrote .env and .path from this
-# shell (so the PATH above, with rustup's and iperf3's directories, is the
-# jobs' PATH); the hook goes next to what it wrote.
+# The guard before every job, next to what config.sh wrote in .env.
 {
   grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' .env 2>/dev/null || true
   echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$guard"
 } >.env.new
 mv .env.new .env
-grep -q "$HOME/.cargo/bin" .path 2>/dev/null || echo "$PATH" >.path
+# The jobs' PATH: this user's rustup and iperf3, Homebrew's tools (read
+# only: this user may not install there) and the system's. Not this shell's
+# PATH, which can carry another user's directories.
+echo "$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" >.path
 
 ./svc.sh install
 ./svc.sh start || true
