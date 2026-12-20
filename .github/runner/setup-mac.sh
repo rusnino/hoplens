@@ -88,13 +88,22 @@ iperf3 --version | sed -n 1p
 
 say "GitHub Actions runner"
 release=$(curl -fsSL -H "Accept: application/vnd.github+json" https://api.github.com/repos/actions/runner/releases/latest)
+# The SHA-256 from the release notes (where it sits between HTML comments:
+# "name <!-- BEGIN SHA osx-arm64 -->…<!-- END SHA osx-arm64 -->") and the
+# asset's digest; both must agree when both are there.
 read -r version sha < <(/usr/bin/python3 -c '
 import json, re, sys
 r = json.load(sys.stdin)
 v = r["tag_name"].lstrip("v")
-m = re.search(r"actions-runner-osx-arm64-" + re.escape(v) + r"\.tar\.gz\s+([0-9a-f]{64})", r["body"])
-print(v, m.group(1) if m else "")' <<<"$release")
-[ -n "$sha" ] || die "no checksum for the runner $version in its release notes"
+name = "actions-runner-osx-arm64-" + v + ".tar.gz"
+m = re.search(re.escape(name) + r"\s*(?:<!--[^>]*-->\s*)?([0-9a-f]{64})", r.get("body") or "")
+notes = m.group(1) if m else ""
+digest = next((a.get("digest") or "" for a in r.get("assets", []) if a["name"] == name), "")
+digest = digest[len("sha256:"):] if digest.startswith("sha256:") else ""
+if notes and digest and notes != digest:
+    sys.exit("setup-mac.sh: the runner " + v + ": release notes and asset digest disagree")
+print(v, notes or digest)' <<<"$release")
+[ -n "$sha" ] || die "no checksum for the runner ${version:-?} (release notes or asset digest)"
 mkdir -p "$runner_dir"
 cd "$runner_dir"
 if [ ! -x ./config.sh ] || [ "$(cat .hoplens-version 2>/dev/null)" != "$version" ]; then
