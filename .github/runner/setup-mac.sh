@@ -24,6 +24,11 @@ die() { printf 'setup-mac.sh: %s\n' "$*" >&2; exit 1; }
 say "Checks"
 [ "$(uname -sm)" = "Darwin arm64" ] || die "an Apple silicon Mac is needed (this is $(uname -sm))"
 [ "$(id -u)" -ne 0 ] || die "run it as the runner's user, not root"
+# The runner is a LaunchAgent of this user's desktop session: launchctl can
+# load it only from that session (Aqua), not from su, sudo -u or ssh.
+session=$(launchctl managername 2>/dev/null || true)
+[ "$session" = Aqua ] ||
+  die "run it in $(id -un)'s own desktop session (fast user switching, then Terminal there), not through su, sudo or ssh (this is launchctl's \"${session:-?}\" session)"
 if dseditgroup -o checkmember -m "$(id -un)" admin >/dev/null 2>&1; then
   die "$(id -un) is an administrator: the runner belongs to a standard user (docs/self-hosted-runner.md)"
 fi
@@ -34,7 +39,9 @@ case "$developer" in
   *Xcode*.app/*) ;;
   *) die "xcode-select points at $developer, not Xcode: sudo xcode-select -s /Applications/Xcode.app" ;;
 esac
-xcodebuild -version | head -1
+# sed, not head: head exits after the first line, and a later line then
+# kills xcodebuild with SIGPIPE, which pipefail and -e turn into a silent stop.
+xcodebuild -version | sed -n 1p
 runtime=$(xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
 import json, sys
 ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
@@ -82,22 +89,33 @@ if [[ "$("$HOME/.local/bin/iperf3" --version 2>/dev/null)" != *"iperf $iperf_ver
     make -s -j "$(sysctl -n hw.ncpu)" && make -s install)
   rm -rf "$tmp"
 fi
-iperf3 --version | head -1
+iperf3 --version | sed -n 1p
 
 say "GitHub Actions runner"
 release=$(curl -fsSL -H "Accept: application/vnd.github+json" https://api.github.com/repos/actions/runner/releases/latest)
+# The SHA-256 from the release notes (where it sits between HTML comments:
+# "name <!-- BEGIN SHA osx-arm64 -->…<!-- END SHA osx-arm64 -->") and the
+# asset's digest; both must agree when both are there.
 read -r version sha < <(/usr/bin/python3 -c '
 import json, re, sys
 r = json.load(sys.stdin)
 v = r["tag_name"].lstrip("v")
-m = re.search(r"actions-runner-osx-arm64-" + re.escape(v) + r"\.tar\.gz\s+([0-9a-f]{64})", r["body"])
-print(v, m.group(1) if m else "")' <<<"$release")
-[ -n "$sha" ] || die "no checksum for the runner $version in its release notes"
+name = "actions-runner-osx-arm64-" + v + ".tar.gz"
+m = re.search(re.escape(name) + r"\s*(?:<!--[^>]*-->\s*)?([0-9a-f]{64})", r.get("body") or "")
+notes = m.group(1) if m else ""
+digest = next((a.get("digest") or "" for a in r.get("assets", []) if a["name"] == name), "")
+digest = digest[len("sha256:"):] if digest.startswith("sha256:") else ""
+if notes and digest and notes != digest:
+    sys.exit("setup-mac.sh: the runner " + v + ": release notes and asset digest disagree")
+print(v, notes or digest)' <<<"$release")
+[ -n "$sha" ] || die "no checksum for the runner ${version:-?} (release notes or asset digest)"
 mkdir -p "$runner_dir"
 cd "$runner_dir"
 if [ ! -x ./config.sh ] || [ "$(cat .hoplens-version 2>/dev/null)" != "$version" ]; then
   # A runner already configured updates itself; this is the first install.
-  curl -fsSL -o runner.tar.gz \
+  # About 90 MB: show the progress, or the script looks stuck here.
+  echo "Downloading the runner $version…"
+  curl -fL --progress-bar -o runner.tar.gz \
     "https://github.com/actions/runner/releases/download/v$version/actions-runner-osx-arm64-$version.tar.gz"
   echo "$sha  runner.tar.gz" | shasum -a 256 -c
   tar -xzf runner.tar.gz && rm runner.tar.gz
@@ -124,17 +142,21 @@ fi
   --url "https://github.com/$repo" --token "$token" \
   --name "hoplens-$(scutil --get LocalHostName)" --labels hoplens --work _work
 
-# The guard before every job. config.sh wrote .env and .path from this
-# shell (so the PATH above, with rustup's and iperf3's directories, is the
-# jobs' PATH); the hook goes next to what it wrote.
+# The guard before every job, next to what config.sh wrote in .env.
 {
   grep -v '^ACTIONS_RUNNER_HOOK_JOB_STARTED=' .env 2>/dev/null || true
   echo "ACTIONS_RUNNER_HOOK_JOB_STARTED=$guard"
 } >.env.new
 mv .env.new .env
-grep -q "$HOME/.cargo/bin" .path 2>/dev/null || echo "$PATH" >.path
+# The jobs' PATH: this user's rustup and iperf3, Homebrew's tools (read
+# only: this user may not install there) and the system's. Not this shell's
+# PATH, which can carry another user's directories.
+echo "$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" >.path
 
 ./svc.sh install
-./svc.sh start
+./svc.sh start || true
+if ! grep -q '^Started:' <<<"$(./svc.sh status)"; then
+  die "the runner is registered but did not start. In this session: cd ~/actions-runner && ./svc.sh start; if launchctl says \"Input/output error\", allow it in System Settings › General › Login Items & Extensions (Allow in the Background) and look at ~/Library/Logs/actions.runner.*"
+fi
 say "Done: the runner runs while $(id -un) is logged in. Switch it on with"
 echo "  gh variable set MAC_RUNNER --body self -R $repo"
