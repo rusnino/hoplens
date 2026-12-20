@@ -44,6 +44,7 @@ import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ping/ping_screen.dart';
 import 'package:hoplens/about/report_problem.dart' show readDevice;
 import 'package:hoplens/doctor/doctor_screen.dart';
+import 'package:hoplens/doctor/saved_runs.dart';
 import 'package:hoplens/subnet/subnet_screen.dart';
 import 'package:hoplens/tls/tls_screen.dart';
 import 'package:hoplens/wol/wake_screen.dart';
@@ -448,12 +449,58 @@ void main() {
             'facts': {'gateway': '192.168.1.1'},
           }),
           DateTime(2026, 12, 17, 9, 12),
+          network: 'Wi-Fi · KAR-TEL-AS',
+          kind: 'Wi-Fi',
+          gateway: '192.168.1.1',
         );
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(
           find.text('Then: 192.168.1.1\nNow: 10.0.0.1'),
           200,
           scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await tester.pumpAndSettle();
+      },
+    ),
+    // The doctor's saved runs: one per network, and a computer's opened
+    // from a file.
+    'doctor-runs': (
+      SavedRunsPage(engine: engine),
+      (tester) async {
+        String run(String gateway, String status, String layer) => jsonEncode({
+          'format': 'hoplens-doctor/1',
+          'time': '2026-12-17 09:12 +0500',
+          'steps': <Object>[],
+          'facts': {'gateway': gateway},
+          'verdict': {'layer': layer, 'status': status, 'text': ''},
+        });
+        final store = DoctorBaseline.instance;
+        await store.save(
+          run('192.168.1.1', 'fail', 'dns'),
+          DateTime(2026, 12, 16, 19, 58),
+          network: 'ruslans-mac',
+          gateway: '192.168.1.1',
+          file: true,
+        );
+        await store.save(
+          run('10.120.0.1', 'warn', 'mtu'),
+          DateTime(2026, 12, 15, 18, 40),
+          network: 'Mobile data · KAR-TEL-AS',
+          kind: 'Mobile data',
+        );
+        await store.save(
+          run('192.168.0.1', 'ok', ''),
+          DateTime(2026, 12, 18, 21, 5),
+          network: 'Wi-Fi · KAZAKHTELECOM-AS',
+          kind: 'Wi-Fi',
+          gateway: '192.168.0.1',
+        );
+        await store.save(
+          run('192.168.1.1', 'ok', ''),
+          DateTime(2026, 12, 19, 10, 15),
+          network: 'Wi-Fi · KAR-TEL-AS',
+          kind: 'Wi-Fi',
+          gateway: '192.168.1.1',
         );
         await tester.pumpAndSettle();
       },

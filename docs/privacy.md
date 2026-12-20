@@ -35,10 +35,13 @@ In its own settings on your phone, HopLens also stores:
   address you typed for Custom;
 - the Bandwidth servers you saved with ☆: their kind and address, never a
   pre-shared key;
-- the Network doctor run you saved with **Save as when it worked**: its
-  results and what it saw — your device's interface addresses, router, DNS
-  servers, public addresses, provider and the clock — until you save
-  another or tap **Forget**;
+- the Network doctor runs you saved with **Save as when it worked** (one
+  per network, ten at most) and the runs from a computer you opened in
+  **Saved runs**: their results and what they saw — the device's interface
+  addresses, router, DNS servers, proxy settings, public addresses,
+  provider and the clock — and, for a run of this phone, the kind of
+  connection and the provider it was saved on, until you save that
+  network's run again or tap **Forget this run**;
 - the hosts you pinned to the Workspace (at most four), until you unpin
   them;
 - the computers you saved in Wake-on-LAN (Android): the name you gave each,
@@ -71,7 +74,7 @@ and handles it under its own privacy policy:
 | Port scan | The host you enter receives TCP connection attempts to the ports you choose (at most 4096, at most 250 per second). Once the scan is done, its open web and TLS ports (80, 443, 8080, 993 and the like) receive one HTTP request (`GET /`, with the app's name and version as User-Agent) or a TLS handshake, to show the server's name and certificate. |
 | TLS check | The host you enter receives a TCP connection and a TLS handshake on the port you choose; an HTTPS port also receives one HTTP request (`GET /`, with the app's name and version as User-Agent), and a mail, LDAP, FTP or PostgreSQL port the plain-text greeting that asks it to start TLS (STARTTLS). Nothing is logged in to and no mail is sent. |
 | Wake-on-LAN (Android) | Every device on your local network receives the magic packet (UDP, port 9 or 7, to the network's broadcast address): the MAC address of the computer to wake, repeated. If you enter **Send to**, that address receives it instead; if you enter the computer's address, it receives a ping every 2 seconds until it answers, for at most 2 minutes. |
-| Network doctor | The checks of Network info (above) and, in order: 1.1.1.1 and 8.8.8.8 (on IPv6, Cloudflare's and Google's IPv6 addresses) receive TCP connections to port 443 and two pings; your device's normal resolver and 1.1.1.1 / 8.8.8.8 receive a DNS query for `example.com`; Google (connectivitycheck.gstatic.com) receives one HTTP request, to tell a captive portal; Cloudflare (time.cloudflare.com) or Google (time.google.com) receive one time request (NTP); www.google.com receives a TLS handshake, to tell HTTPS interception; probes toward 1.1.1.1 find the path MTU. The host you enter, if any, receives a DNS lookup of its name and a TCP connection to its port, with a TLS handshake on a TLS port. |
+| Network doctor | Reads the phone's proxy settings for the network it is on (Android's and iOS's own, no permission), shown and kept in the run; they are not sent anywhere. The checks of Network info (above) and, in order: 1.1.1.1 and 8.8.8.8 (on IPv6, Cloudflare's and Google's IPv6 addresses) receive TCP connections to port 443 and two pings; your device's normal resolver and 1.1.1.1 / 8.8.8.8 receive a DNS query for `example.com`; Google (connectivitycheck.gstatic.com) receives one HTTP request, to tell a captive portal; Cloudflare (time.cloudflare.com) or Google (time.google.com) receive one time request (NTP); www.google.com receives a TLS handshake, to tell HTTPS interception; probes toward 1.1.1.1 find the path MTU. The host you enter, if any, receives a DNS lookup of its name and a TCP connection to its port, with a TLS handshake on a TLS port. |
 | Workspace | Each host you pin receives an ICMP Echo Request every second while the Workspace page is open (Pause stops them); a host name is first resolved by your device's normal resolver. |
 | Certificate checks (TLS check, port scan, Network doctor) | Since v0.72, a certificate is also checked by your phone's own certificate check, as its other apps' connections are. That check may ask the certificate authority that issued it — at the address written in the certificate (OCSP or CRL) — whether it was revoked, and on iOS may download a missing CA certificate: the authority receives your IP address and learns which certificate was checked. |
 | Subnet calculator | Nobody: it is calculated on the phone. It reads your device's own address on the network to start with. |

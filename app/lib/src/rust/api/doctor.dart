@@ -15,19 +15,29 @@ List<DoctorLayer> doctorLayers() =>
 
 /// Checks the network layer by layer and, with `target` ("example.com",
 /// "mail.example.com:993", a URL), that host at the end. `dns_servers` are
-/// the platform's (phones have no resolv.conf); `time` and `os` go into the
-/// JSON as the app writes them ("2026-12-19 10:15 +0500", "Android 15").
+/// the platform's (phones have no resolv.conf); `time`, `os` and `proxy`
+/// (the platform's proxy settings, "system HTTP proxy 10.0.0.1:3128") go
+/// into the JSON as the app writes them ("2026-12-19 10:15 +0500",
+/// "Android 15").
 Stream<DoctorEvent> doctorRun({
   String? target,
   required List<String> dnsServers,
+  required List<String> proxy,
   required String time,
   required String os,
 }) => RustLib.instance.api.crateApiDoctorDoctorRun(
   target: target,
   dnsServers: dnsServers,
+  proxy: proxy,
   time: time,
   os: os,
 );
+
+/// Reads a saved run (`hoplens-doctor/1` JSON, also with the CLI's extra
+/// fields) back into the report the screen shows. Errors name what is
+/// wrong: not JSON, another format.
+DoctorSaved doctorOpen({required String json}) =>
+    RustLib.instance.api.crateApiDoctorDoctorOpen(json: json);
 
 /// What changed from the run saved while the network worked (`baseline`)
 /// to this one (`now`), both `hoplens-doctor/1` JSON: configuration first,
@@ -125,6 +135,9 @@ class DoctorReport {
   /// "+0.02 s (NTP time.cloudflare.com)".
   final String? clock;
 
+  /// The phone's proxy settings, as the platform gave them.
+  final List<String> proxy;
+
   /// The run as `hoplens-doctor/1`: what is shared, and what is kept as
   /// the run from when it worked.
   final String json;
@@ -142,6 +155,7 @@ class DoctorReport {
     this.publicV6,
     this.asn,
     this.clock,
+    required this.proxy,
     required this.json,
   });
 
@@ -159,6 +173,7 @@ class DoctorReport {
       publicV6.hashCode ^
       asn.hashCode ^
       clock.hashCode ^
+      proxy.hashCode ^
       json.hashCode;
 
   @override
@@ -178,7 +193,53 @@ class DoctorReport {
           publicV6 == other.publicV6 &&
           asn == other.asn &&
           clock == other.clock &&
+          proxy == other.proxy &&
           json == other.json;
+}
+
+/// A saved `hoplens-doctor/1` run read back for the screen: the phone's
+/// own, or a file `hoplens doctor --save` wrote on a computer.
+class DoctorSaved {
+  final DoctorReport report;
+
+  /// "2026-12-16 19:58 +0500", as the run wrote it.
+  final String time;
+
+  /// The computer's name; none for a phone's run.
+  final String? hostName;
+
+  /// "macOS 27.2.1", "Android 15".
+  final String? os;
+
+  /// The host checked at the end.
+  final String? target;
+
+  const DoctorSaved({
+    required this.report,
+    required this.time,
+    this.hostName,
+    this.os,
+    this.target,
+  });
+
+  @override
+  int get hashCode =>
+      report.hashCode ^
+      time.hashCode ^
+      hostName.hashCode ^
+      os.hashCode ^
+      target.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DoctorSaved &&
+          runtimeType == other.runtimeType &&
+          report == other.report &&
+          time == other.time &&
+          hostName == other.hostName &&
+          os == other.os &&
+          target == other.target;
 }
 
 /// One layer's result.

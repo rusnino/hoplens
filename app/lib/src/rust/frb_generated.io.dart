@@ -211,6 +211,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DoctorReport dco_decode_doctor_report(dynamic raw);
 
   @protected
+  DoctorSaved dco_decode_doctor_saved(dynamic raw);
+
+  @protected
   DoctorStep dco_decode_doctor_step(dynamic raw);
 
   @protected
@@ -655,6 +658,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DoctorReport sse_decode_doctor_report(SseDeserializer deserializer);
+
+  @protected
+  DoctorSaved sse_decode_doctor_saved(SseDeserializer deserializer);
 
   @protected
   DoctorStep sse_decode_doctor_step(SseDeserializer deserializer);
@@ -1159,6 +1165,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_doctor_report(DoctorReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_doctor_saved(DoctorSaved self, SseSerializer serializer);
 
   @protected
   void sse_encode_doctor_step(DoctorStep self, SseSerializer serializer);

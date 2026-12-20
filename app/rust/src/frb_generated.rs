@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1575696636;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1653844132;
 
 // Section: executor
 
@@ -615,6 +615,38 @@ fn wire__crate__api__doctor__doctor_layers_impl(
         },
     )
 }
+fn wire__crate__api__doctor__doctor_open_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "doctor_open",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::doctor::doctor_open(api_json)?;
+                    std::result::Result::Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__doctor__doctor_run_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -639,6 +671,7 @@ fn wire__crate__api__doctor__doctor_run_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_target = <Option<String>>::sse_decode(&mut deserializer);
             let api_dns_servers = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_proxy = <Vec<String>>::sse_decode(&mut deserializer);
             let api_time = <String>::sse_decode(&mut deserializer);
             let api_os = <String>::sse_decode(&mut deserializer);
             let api_events = <StreamSink<
@@ -652,6 +685,7 @@ fn wire__crate__api__doctor__doctor_run_impl(
                         let output_ok = crate::api::doctor::doctor_run(
                             api_target,
                             api_dns_servers,
+                            api_proxy,
                             api_time,
                             api_os,
                             api_events,
@@ -1749,6 +1783,7 @@ impl SseDecode for crate::api::doctor::DoctorReport {
         let mut var_publicV6 = <Option<String>>::sse_decode(deserializer);
         let mut var_asn = <Option<String>>::sse_decode(deserializer);
         let mut var_clock = <Option<String>>::sse_decode(deserializer);
+        let mut var_proxy = <Vec<String>>::sse_decode(deserializer);
         let mut var_json = <String>::sse_decode(deserializer);
         return crate::api::doctor::DoctorReport {
             steps: var_steps,
@@ -1763,7 +1798,26 @@ impl SseDecode for crate::api::doctor::DoctorReport {
             public_v6: var_publicV6,
             asn: var_asn,
             clock: var_clock,
+            proxy: var_proxy,
             json: var_json,
+        };
+    }
+}
+
+impl SseDecode for crate::api::doctor::DoctorSaved {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_report = <crate::api::doctor::DoctorReport>::sse_decode(deserializer);
+        let mut var_time = <String>::sse_decode(deserializer);
+        let mut var_hostName = <Option<String>>::sse_decode(deserializer);
+        let mut var_os = <Option<String>>::sse_decode(deserializer);
+        let mut var_target = <Option<String>>::sse_decode(deserializer);
+        return crate::api::doctor::DoctorSaved {
+            report: var_report,
+            time: var_time,
+            host_name: var_hostName,
+            os: var_os,
+            target: var_target,
         };
     }
 }
@@ -3023,23 +3077,23 @@ fn pde_ffi_dispatcher_primary_impl(
         9 => wire__crate__api__lookup__asn_lookup_impl(port, ptr, rust_vec_len, data_len),
         10 => wire__crate__api__scan__common_ports_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__lookup__dns_query_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__doctor__doctor_run_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__lookup__hop_info_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__probe__init_app_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__scan__lan_networks_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__scan__lan_scan_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__netinfo__local_interfaces_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__scan__parse_ports_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__probe__path_mtu_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__probe__ping_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__netinfo__public_ip_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__probe__resolve_host_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__scan__scan_ports_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__tls__tls_check_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__probe__trace_hop_multipath_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__wol__wake_on_lan_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__doctor__doctor_run_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__lookup__hop_info_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__probe__init_app_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__scan__lan_networks_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__scan__lan_scan_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__netinfo__local_interfaces_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__scan__parse_ports_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__probe__path_mtu_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__probe__ping_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__netinfo__public_ip_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__probe__resolve_host_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__scan__scan_ports_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__tls__tls_check_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__probe__trace_hop_multipath_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__wol__wake_on_lan_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__lookup__whois_lookup_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3061,10 +3115,11 @@ fn pde_ffi_dispatcher_sync_impl(
         12 => wire__crate__api__lookup__dns_record_types_impl(ptr, rust_vec_len, data_len),
         13 => wire__crate__api__doctor__doctor_changes_impl(ptr, rust_vec_len, data_len),
         14 => wire__crate__api__doctor__doctor_layers_impl(ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__wol__normalize_mac_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__probe__random_flow_base_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__probe__udp_trace_supported_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__doctor__doctor_open_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__wol__normalize_mac_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__probe__random_flow_base_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__probe__summarize_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__probe__udp_trace_supported_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3410,6 +3465,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::doctor::DoctorReport {
             self.public_v6.into_into_dart().into_dart(),
             self.asn.into_into_dart().into_dart(),
             self.clock.into_into_dart().into_dart(),
+            self.proxy.into_into_dart().into_dart(),
             self.json.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -3423,6 +3479,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::doctor::DoctorReport>
     for crate::api::doctor::DoctorReport
 {
     fn into_into_dart(self) -> crate::api::doctor::DoctorReport {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::doctor::DoctorSaved {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.report.into_into_dart().into_dart(),
+            self.time.into_into_dart().into_dart(),
+            self.host_name.into_into_dart().into_dart(),
+            self.os.into_into_dart().into_dart(),
+            self.target.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::doctor::DoctorSaved
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::doctor::DoctorSaved>
+    for crate::api::doctor::DoctorSaved
+{
+    fn into_into_dart(self) -> crate::api::doctor::DoctorSaved {
         self
     }
 }
@@ -4474,7 +4554,19 @@ impl SseEncode for crate::api::doctor::DoctorReport {
         <Option<String>>::sse_encode(self.public_v6, serializer);
         <Option<String>>::sse_encode(self.asn, serializer);
         <Option<String>>::sse_encode(self.clock, serializer);
+        <Vec<String>>::sse_encode(self.proxy, serializer);
         <String>::sse_encode(self.json, serializer);
+    }
+}
+
+impl SseEncode for crate::api::doctor::DoctorSaved {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::doctor::DoctorReport>::sse_encode(self.report, serializer);
+        <String>::sse_encode(self.time, serializer);
+        <Option<String>>::sse_encode(self.host_name, serializer);
+        <Option<String>>::sse_encode(self.os, serializer);
+        <Option<String>>::sse_encode(self.target, serializer);
     }
 }
 

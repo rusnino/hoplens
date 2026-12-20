@@ -841,6 +841,9 @@ class FakeNetEngine implements NetEngine {
   /// The router the doctor finds; another one reads as a change.
   String doctorGateway = '192.168.1.1';
 
+  /// The phone's proxy settings the doctor reports.
+  List<String> doctorProxy = const [];
+
   /// Every [doctor] call: target, time and system.
   final doctored = <(String?, String, String)>[];
 
@@ -953,7 +956,14 @@ class FakeNetEngine implements NetEngine {
       'target': t.isEmpty ? null : t,
       'steps': [
         for (final s in steps)
-          {'layer': s.layer, 'status': s.status, 'summary': s.summary},
+          {
+            'layer': s.layer,
+            'status': s.status,
+            'summary': s.summary,
+            'details': s.details,
+            'advice': ?s.advice,
+            'elapsed_ms': s.elapsedMs,
+          },
       ],
       'facts': {
         'interfaces': [
@@ -965,6 +975,7 @@ class FakeNetEngine implements NetEngine {
         'vpn': <String>[],
         'gateway': doctorGateway,
         'dns_servers': ['192.168.1.1'],
+        'proxy': doctorProxy,
         'public_v4': '203.0.113.7',
         'asn': 'AS21299 KAR-TEL-AS - Kar-Tel LLC',
       },
@@ -990,8 +1001,70 @@ class FakeNetEngine implements NetEngine {
         publicV6: '2a02:6b8:1:2::23',
         asn: 'AS21299 KAR-TEL-AS - Kar-Tel LLC',
         clock: '+0.02 s (NTP time.cloudflare.com)',
+        proxy: doctorProxy,
         json: json,
       ),
+    );
+  }
+
+  /// The core's reading of a saved run, in short.
+  @override
+  DoctorSaved doctorOpen(String json) {
+    final Object? j;
+    try {
+      j = jsonDecode(json);
+    } on FormatException catch (e) {
+      throw Exception('not JSON (${e.message})');
+    }
+    if (j is! Map || j['format'] != 'hoplens-doctor/1') {
+      throw Exception('not a hoplens doctor report (hoplens-doctor/1)');
+    }
+    List<String> texts(Object? v) => [
+      if (v is List)
+        for (final x in v)
+          if (x is String) x,
+    ];
+    final f = j['facts'] is Map ? j['facts'] as Map : const {};
+    final v = j['verdict'] is Map ? j['verdict'] as Map : const {};
+    return DoctorSaved(
+      report: DoctorReport(
+        steps: [
+          for (final st in (j['steps'] as List? ?? const []).cast<Map>())
+            DoctorStep(
+              layer: st['layer'] as String,
+              title: _doctorLayers
+                  .firstWhere(
+                    (l) => l.$1 == st['layer'],
+                    orElse: () => ('', '${st['layer']}'),
+                  )
+                  .$2,
+              status: st['status'] as String? ?? 'info',
+              summary: st['summary'] as String? ?? '',
+              details: texts(st['details']),
+              advice: st['advice'] as String?,
+              elapsedMs: (st['elapsed_ms'] as num?)?.toDouble() ?? 0,
+            ),
+        ],
+        verdictLayer: v['layer'] as String?,
+        verdictStatus: v['status'] as String? ?? 'info',
+        verdictText: v['text'] as String? ?? '',
+        interfaces: [
+          for (final i in (f['interfaces'] as List? ?? const []).cast<Map>())
+            '${i['name']} ${texts(i['addresses']).join(', ')}',
+        ],
+        vpn: texts(f['vpn']),
+        gateway: f['gateway'] as String?,
+        dnsServers: texts(f['dns_servers']),
+        publicV4: f['public_v4'] as String?,
+        publicV6: f['public_v6'] as String?,
+        asn: f['asn'] as String?,
+        proxy: texts(f['proxy']),
+        json: json,
+      ),
+      time: j['time'] as String? ?? '',
+      hostName: j['host_name'] as String?,
+      os: j['os'] as String?,
+      target: j['target'] as String?,
     );
   }
 

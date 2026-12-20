@@ -18,6 +18,7 @@ import '../ui/adaptive.dart';
 import '../ui/numbers.dart';
 import '../ui/verdict_card.dart';
 import 'doctor_baseline.dart';
+import 'saved_runs.dart';
 
 /// "Why doesn't it work": the network checked layer by layer — interfaces,
 /// gateway, internet, DNS, the web (captive portal, clock, HTTPS
@@ -59,6 +60,13 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
   DoctorReport? _report;
   DateTime? _ranAt;
   StreamSubscription<DoctorEvent>? _sub;
+
+  /// The network the report is from ("Wi-Fi · KAZTELECOM-AS", "Wi-Fi"),
+  /// which picks the saved run to compare with.
+  String _netLabel = '', _netKind = '';
+
+  /// A saved run the user chose to compare with instead.
+  SavedRun? _chosen;
 
   @override
   void initState() {
@@ -120,6 +128,7 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
                 _report = r;
                 _busy = false;
                 _running = null;
+                _takeNetwork(r);
               }
             });
             if (e.report case final r?) {
@@ -141,15 +150,57 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
         );
   }
 
+  /// The network of [r]'s run, known by now in most cases (the probe
+  /// started with the check); otherwise as soon as it is.
+  void _takeNetwork(DoctorReport r) {
+    void take(RunNetwork? n) {
+      _netLabel = n == null ? '' : savedRunNetwork(n);
+      _netKind = n?.kind ?? '';
+    }
+
+    take(runNetwork);
+    if (runNetwork == null) {
+      RunNetworkProbe.instance.current(widget.engine).then((n) {
+        if (mounted && identical(_report, r) && n != null) {
+          setState(() => take(n));
+        }
+      }, onError: (Object _) {});
+    }
+  }
+
+  /// The run this check is compared with: the one chosen, else this
+  /// network's (DoctorBaseline.forNetwork).
+  SavedRun? get _compared {
+    final c = _chosen;
+    if (c != null && _baseline.runs.any((r) => identical(r, c))) return c;
+    return _baseline.forNetwork(
+      network: _netLabel,
+      kind: _netKind,
+      gateway: _report?.gateway ?? '',
+    );
+  }
+
   List<DoctorChange>? _changes(DoctorReport r) {
-    final saved = _baseline.json;
+    final saved = _compared;
     if (saved == null) return null;
     try {
-      return widget.engine.doctorChanges(saved, r.json);
+      return widget.engine.doctorChanges(saved.json, r.json);
     } catch (_) {
       return null;
     }
   }
+
+  void _savedRuns(BuildContext context) => pushPage<void>(
+    context,
+    title: 'Saved runs',
+    builder: (_) => SavedRunsPage(
+      engine: widget.engine,
+      compared: _report == null || _busy ? null : _compared,
+      onCompare: _report == null || _busy
+          ? null
+          : (run) => setState(() => _chosen = run),
+    ),
+  );
 
   String get _status {
     if (_busy) {
@@ -171,6 +222,7 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
   Report _shared(DoctorReport r) {
     final v = doctorVerdict(r);
     final changes = _changes(r);
+    final since = _compared;
     Object? json;
     try {
       json = jsonDecode(r.json);
@@ -192,10 +244,11 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
         for (final s in r.steps)
           (s.title, '${statusWord(s.status)}: ${s.summary}'),
         if (r.dnsServers.isNotEmpty) ('DNS servers', r.dnsServers.join(', ')),
+        if (r.proxy.isNotEmpty) ('Proxy', r.proxy.join('; ')),
         if (r.asn case final a?) ('Provider', a),
-        if (changes != null && _baseline.time != null)
+        if (changes != null && since != null)
           (
-            'Since ${doctorTime(_baseline.time!)}',
+            'Since ${doctorTime(since.time)} (${savedRunTitle(since)})',
             changes.isEmpty
                 ? 'nothing changed'
                 : [
@@ -252,7 +305,7 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
         if (_error != null) ErrorNotice(_error!),
         if (_busy) _progress(context),
         if (r != null && !_busy) ..._results(context, r),
-        if (r == null && !_busy && _error == null)
+        if (r == null && !_busy && _error == null) ...[
           AdaptiveSection(
             footer:
                 'Interfaces, the router, the internet, DNS, the web (a '
@@ -270,6 +323,8 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
                 ),
             ],
           ),
+          AdaptiveSection(children: [_savedRunsTile(context)]),
+        ],
       ],
     );
   }
@@ -291,42 +346,45 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
     ],
   );
 
+  Widget _savedRunsTile(BuildContext context) {
+    final n = _baseline.runs.length;
+    return AdaptiveTile(
+      icon: const AdaptiveIcon(
+        Icons.bookmarks_outlined,
+        CupertinoIcons.bookmark_fill,
+      ),
+      title: 'Saved runs',
+      subtitle: n == 0
+          ? 'None yet; also opens a run from a computer'
+          : n == 1
+          ? '1 run'
+          : '$n runs',
+      onTap: () => _savedRuns(context),
+    );
+  }
+
   List<Widget> _results(BuildContext context, DoctorReport r) {
     final changes = _changes(r);
-    final since = _baseline.time;
+    final since = _compared;
+    final here = _baseline.exactly(
+      network: _netLabel,
+      gateway: r.gateway ?? '',
+    );
     return [
       VerdictCard(doctorVerdict(r)),
-      AdaptiveSection(
-        header: 'Layers',
-        footer: 'Tap a layer for what was seen and what to do.',
-        children: [
-          for (final s in r.steps)
-            Semantics(
-              label: statusWord(s.status),
-              child: AdaptiveTile(
-                icon: _statusIcon(context, s.status),
-                title: s.title,
-                subtitle: s.summary,
-                onTap: () => pushPage(
-                  context,
-                  title: s.title,
-                  builder: (_) => _LayerPage(step: s),
-                ),
-              ),
-            ),
-        ],
-      ),
+      doctorLayersSection(context, r),
       if (changes != null && since != null)
         AdaptiveSection(
-          header: 'Since ${doctorTime(since)}',
+          header: 'Since ${doctorTime(since.time)}',
           footer:
-              'Compared with the run saved when the network worked: '
-              'addresses, VPN, router, DNS servers, provider, the clock, '
-              'and every layer whose result changed.',
+              'Compared with the run saved on ${savedRunTitle(since)}'
+              '${since.gateway.isEmpty ? '' : ' (router ${since.gateway})'}'
+              ': addresses, VPN, router, DNS servers, proxy, provider, the '
+              'clock, and every layer whose result changed.',
           headerAction: SectionAction(
-            label: 'Forget',
-            semanticLabel: 'Forget the saved run',
-            onPressed: _baseline.forget,
+            label: 'Change',
+            semanticLabel: 'Compare with another saved run',
+            onPressed: () => _savedRuns(context),
           ),
           children: [
             if (changes.isEmpty)
@@ -340,11 +398,12 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
           ],
         ),
       AdaptiveSection(
-        footer: since == null
-            ? 'Save a run while the network works: a later check then '
-                  'says what changed since. Kept on this phone.'
-            : 'Kept on this phone; saving replaces the run of '
-                  '${doctorTime(since)}.',
+        footer: here == null
+            ? 'Save a run while the network works: a later check on this '
+                  'network then says what changed since. Kept on this '
+                  'phone, one run per network.'
+            : 'Kept on this phone; saving replaces this network’s run of '
+                  '${doctorTime(here.time)}.',
         children: [
           AdaptiveTile(
             icon: const AdaptiveIcon(
@@ -353,38 +412,76 @@ class _DoctorScreenState extends State<DoctorScreen> with RecordsNetwork {
             ),
             title: 'Save as when it worked',
             onTap: () async {
-              await _baseline.save(r.json, _ranAt ?? clock.now());
+              final run = await _baseline.save(
+                r.json,
+                _ranAt ?? clock.now(),
+                network: _netLabel,
+                kind: _netKind,
+                gateway: r.gateway ?? '',
+              );
+              // What is compared from now on is this network's new run.
+              if (run != null) setState(() => _chosen = null);
               if (context.mounted) {
                 showNotice(context, 'Saved as when it worked');
               }
             },
             chevron: false,
           ),
+          _savedRunsTile(context),
         ],
       ),
-      AdaptiveSection(
-        header: 'This device',
-        children: [
-          for (final i in r.interfaces)
-            AdaptiveTile(title: 'Interface', subtitle: i),
-          if (r.vpn.isNotEmpty)
-            AdaptiveTile(title: 'VPN', subtitle: r.vpn.join(', ')),
-          if (r.gateway case final g?) _row(context, 'Router', g),
-          if (r.dnsServers.isNotEmpty)
-            AdaptiveTile(
-              title: 'DNS servers',
-              subtitle: r.dnsServers.join(', '),
-            ),
-          if (r.publicV4 case final a?) _row(context, 'Public IPv4', a),
-          if (r.publicV6 case final a?)
-            AdaptiveTile(title: 'Public IPv6', subtitle: a),
-          if (r.asn case final a?) AdaptiveTile(title: 'Provider', subtitle: a),
-          if (r.clock case final c?) AdaptiveTile(title: 'Clock', subtitle: c),
-        ],
-      ),
+      doctorDeviceSection(context, r),
     ];
   }
 }
+
+/// A report's layers, each opening what was seen and what to do.
+Widget doctorLayersSection(BuildContext context, DoctorReport r) =>
+    AdaptiveSection(
+      header: 'Layers',
+      footer: 'Tap a layer for what was seen and what to do.',
+      children: [
+        for (final s in r.steps)
+          Semantics(
+            label: statusWord(s.status),
+            child: AdaptiveTile(
+              icon: doctorStatusIcon(context, s.status),
+              title: s.title,
+              subtitle: s.summary,
+              onTap: () => pushPage<void>(
+                context,
+                title: s.title,
+                builder: (_) => _LayerPage(step: s),
+              ),
+            ),
+          ),
+      ],
+    );
+
+/// What the device that ran [r] has: interfaces, VPN, router, DNS servers,
+/// proxy, public addresses, provider, the clock.
+Widget doctorDeviceSection(
+  BuildContext context,
+  DoctorReport r, {
+  String header = 'This device',
+}) => AdaptiveSection(
+  header: header,
+  children: [
+    for (final i in r.interfaces) AdaptiveTile(title: 'Interface', subtitle: i),
+    if (r.vpn.isNotEmpty)
+      AdaptiveTile(title: 'VPN', subtitle: r.vpn.join(', ')),
+    if (r.gateway case final g?) _row(context, 'Router', g),
+    if (r.dnsServers.isNotEmpty)
+      AdaptiveTile(title: 'DNS servers', subtitle: r.dnsServers.join(', ')),
+    if (r.proxy.isNotEmpty)
+      AdaptiveTile(title: 'Proxy', subtitle: r.proxy.join('\n')),
+    if (r.publicV4 case final a?) _row(context, 'Public IPv4', a),
+    if (r.publicV6 case final a?)
+      AdaptiveTile(title: 'Public IPv6', subtitle: a),
+    if (r.asn case final a?) AdaptiveTile(title: 'Provider', subtitle: a),
+    if (r.clock case final c?) AdaptiveTile(title: 'Clock', subtitle: c),
+  ],
+);
 
 /// A layer's whole result: what was seen and what to do.
 class _LayerPage extends StatelessWidget {
@@ -438,7 +535,8 @@ String statusWord(String status) => switch (status) {
   _ => 'Note',
 };
 
-AdaptiveIcon _statusIcon(BuildContext context, String status) {
+/// A layer's or a run's status as a coloured icon.
+AdaptiveIcon doctorStatusIcon(BuildContext context, String status) {
   final apple = isApple(context);
   final theme = Theme.of(context);
   return switch (status) {

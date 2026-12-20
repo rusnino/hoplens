@@ -18,7 +18,13 @@ import 'nearby.dart';
 export '../src/rust/api/bandwidth.dart'
     show BwDirection, BwEvent, BwProgress, BwProtocol, BwServer, BwSummary;
 export '../src/rust/api/doctor.dart'
-    show DoctorChange, DoctorEvent, DoctorLayer, DoctorReport, DoctorStep;
+    show
+        DoctorChange,
+        DoctorEvent,
+        DoctorLayer,
+        DoctorReport,
+        DoctorSaved,
+        DoctorStep;
 export '../src/rust/api/lookup.dart'
     show AsnResult, DnsRecord, DnsResult, HopInfo, WhoisPart;
 export '../src/rust/api/monitor.dart'
@@ -156,7 +162,7 @@ abstract class NetEngine {
   /// "Why doesn't it work": the network checked layer by layer (and
   /// [target] at the end), an event as each layer starts, then the report.
   /// [time] and [os] go into its JSON ("2026-12-19 10:15 +0500",
-  /// "Android 15").
+  /// "Android 15"), with the phone's proxy settings.
   Stream<dr.DoctorEvent> doctor({
     String? target,
     required String time,
@@ -166,6 +172,11 @@ abstract class NetEngine {
   /// What changed from [baseline], a run saved while the network worked,
   /// to [now] (both `hoplens-doctor/1` JSON); throws for one that is not.
   List<dr.DoctorChange> doctorChanges(String baseline, String now);
+
+  /// A saved `hoplens-doctor/1` run read back for the screen — the phone's,
+  /// or one `hoplens doctor --save` wrote on a computer; throws for text
+  /// that is not one.
+  dr.DoctorSaved doctorOpen(String json);
 
   /// A MAC address in any common spelling ("00-1A-2B-3C-4D-5E",
   /// "001a.2b3c.4d5e"), as `00:1a:2b:3c:4d:5e`; throws when it is not one.
@@ -408,12 +419,36 @@ class RustNetEngine implements NetEngine {
   }) async* {
     // Phones have no resolv.conf: the platform names the DNS servers.
     final dns = await systemDnsServers();
-    yield* dr.doctorRun(target: target, dnsServers: dns, time: time, os: os);
+    yield* dr.doctorRun(
+      target: target,
+      dnsServers: dns,
+      proxy: await _systemProxy(),
+      time: time,
+      os: os,
+    );
+  }
+
+  /// The proxy settings of the network the phone is on ("system HTTP proxy
+  /// 10.0.0.1:3128", "system proxy auto-config (PAC) http://…"), worded as
+  /// `hoplens doctor` words a desktop's; empty when there is none.
+  Future<List<String>> _systemProxy() async {
+    try {
+      return await const MethodChannel('hoplens/net')
+              .invokeListMethod<String>('proxy') ??
+          const [];
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException {
+      return const [];
+    }
   }
 
   @override
   List<dr.DoctorChange> doctorChanges(String baseline, String now) =>
       dr.doctorChanges(baseline: baseline, now: now);
+
+  @override
+  dr.DoctorSaved doctorOpen(String json) => dr.doctorOpen(json: json);
 
   @override
   String normalizeMac(String mac) => wol.normalizeMac(mac: mac);
