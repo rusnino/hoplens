@@ -33,7 +33,7 @@ gh api -X PUT "repos/$repo/private-vulnerability-reporting" >/dev/null
 # self-hosted Mac runs only code that main contains
 # (docs/self-hosted-runner.md), so this is what keeps it to his code.
 admin_bypass='[{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]'
-ruleset() { # name, target, ref pattern
+ruleset() { # name, target, ref pattern, bypass actors
   local body id
   body=$(cat <<JSON
 {
@@ -46,7 +46,7 @@ ruleset() { # name, target, ref pattern
     { "type": "non_fast_forward" },
     { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } }
   ],
-  "bypass_actors": $admin_bypass
+  "bypass_actors": $4
 }
 JSON
 )
@@ -57,10 +57,13 @@ JSON
     gh api -X POST "repos/$repo/rulesets" --input - <<<"$body" >/dev/null
   fi
 }
-ruleset "main protected" branch "~DEFAULT_BRANCH"
+ruleset "main protected" branch "~DEFAULT_BRANCH" "$admin_bypass"
 # Tags stay creatable (tag-release creates them with the workflow token) but
-# cannot be moved or deleted.
-ruleset "release tags" tag "refs/tags/v*"
+# no one moves or deletes them. GitHub takes the "pull_request" bypass for
+# branch rulesets only (422 otherwise), and a tag has no pull request, so
+# this ruleset has no bypass: to remove a tag, the owner switches the ruleset
+# off for a moment in Settings › Rules › Rulesets.
+ruleset "release tags" tag "refs/tags/v*" "[]"
 
 # Workflows of a pull request from a fork wait for the owner's approval, and
 # a workflow's token reads only unless the workflow asks for more (every
