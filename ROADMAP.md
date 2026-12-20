@@ -174,8 +174,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       Connect, the 10" set to Play (both rendered in
       `docs/screenshots/store/`), and Play's large-screen app quality
       checklist — [docs/store/listing.md](docs/store/listing.md)
-- [ ] In CI: the iPad simulator and Pixel Tablet / Pixel Fold emulators
-      for the device tests — [docs/testing.md](docs/testing.md)
+- [ ] In CI: the iPad simulator for the device tests (the Pixel Tablet and
+      Pixel Fold emulators run them since the CI change below) —
+      [docs/testing.md](docs/testing.md#device-tests)
 
 **Features**
 
@@ -398,3 +399,7 @@ dependencies):
   build is cancelled for want of a runner, `cli-release` starts `requeue`
   with its run id at once (`workflow_dispatch`), instead of waiting hours
   for the scheduled sweep — [docs/release.md](docs/release.md#jobs-that-get-no-runner-requeue)
+- Device tests on the Pixel Tablet and Pixel Fold emulators (AVD profiles
+  `pixel_tablet`, `pixel_fold`, API 35), with a test of the whole app at
+  the device's own size (the rail or the bottom bar, a tool, no overflow);
+  not yet holding back a release — [docs/testing.md](docs/testing.md#device-tests)

@@ -59,17 +59,28 @@ jobs:
           retention-days: 14
 
   # The built app with the real Rust core on emulators: API 29 (Android 10,
-  # oldest we test on a phone) and API 35. app/integration_test/.
+  # oldest we test on a phone) and API 35, then API 35 on the Pixel Tablet
+  # (1280 × 800 dp: the rail, list–detail) and the Pixel Fold (unfolded,
+  # about 840 dp wide) — docs/testing.md. app/integration_test/.
   device:
-    name: Device tests (Android ${{ matrix.api }} emulator)
+    name: Device tests (Android ${{ matrix.api }} emulator${{ matrix.profile && format(', {0}', matrix.profile) || '' }})
     runs-on: ubuntu-latest
     # A normal run takes about 10 minutes; a stuck emulator fails here
     # instead of after the 6-hour default.
     timeout-minutes: 40
+    # The tablet and the foldable are new to CI: they report, but do not
+    # yet hold back a release (tag-release waits for this workflow).
+    continue-on-error: ${{ !!matrix.profile }}
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 35]
+        include:
+          - api: 29
+          - api: 35
+          - api: 35
+            profile: pixel_tablet
+          - api: 35
+            profile: pixel_fold
     steps:
       - uses: actions/checkout@v7
       - name: Enable KVM for the emulator
@@ -120,6 +131,9 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
+          # The device's hardware profile (screen size and density); the
+          # default phone when empty.
+          profile: ${{ matrix.profile }}
           arch: x86_64
           target: google_apis
           disable-animations: true

@@ -21,8 +21,12 @@ import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ui/keep_awake.dart';
 import 'package:hoplens/ui/notify.dart';
 import 'package:hoplens/src/rust/frb_generated.dart';
+import 'package:hoplens/subnet/subnet_screen.dart' show SubnetScreen;
 import 'package:hoplens/target/target_screen.dart';
+import 'package:hoplens/ui/adaptive.dart' show mediumWidth;
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart'
+    show NavigationBar, NavigationRail;
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _live = bool.fromEnvironment('HOPLENS_LIVE');
@@ -68,7 +72,17 @@ Future<void> _pumpUntil(
   final deadline = DateTime.now().add(timeout);
   while (finder.evaluate().isEmpty) {
     if (DateTime.now().isAfter(deadline)) {
-      fail('Timed out after ${timeout.inSeconds} s waiting for $finder');
+      final shown = find
+          .byType(Text)
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .nonNulls
+          .take(40)
+          .join(' | ');
+      fail(
+        'Timed out after ${timeout.inSeconds} s waiting for $finder; '
+        'on screen: $shown',
+      );
     }
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await tester.pump();
@@ -494,6 +508,55 @@ void main() {
     // 600 logical pixels at 2×.
     expect(ByteData.sublistView(png, 16, 20).getUint32(0), 1200);
   });
+
+  // The whole app at this device's own size: a phone, the Pixel Tablet
+  // (1280 × 800 dp) and the unfolded Pixel Fold in CI (android.yml). An
+  // overflow anywhere fails the test. Live only: Overview asks for this
+  // network's public addresses as it opens.
+  testWidgets('the app at this screen\'s size: its navigation and a tool', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HopLensApp(engine: _engine));
+    await tester.pump(const Duration(seconds: 1));
+    final view = tester.view;
+    final width = view.physicalSize.width / view.devicePixelRatio;
+    debugPrint(
+      'Screen: ${width.round()} × '
+      '${(view.physicalSize.height / view.devicePixelRatio).round()} dp',
+    );
+    if (Platform.isAndroid) {
+      // Android: the rail from 600 dp, the bottom bar below.
+      final wide = mediumWidth(width);
+      expect(find.byType(NavigationRail), wide ? findsOneWidget : findsNothing);
+      expect(find.byType(NavigationBar), wide ? findsNothing : findsOneWidget);
+    }
+    await tester.tap(find.text('Tools').first);
+    await _pumpUntil(tester, find.text('Traceroute'));
+    final subnet = find.text('Subnet calculator');
+    await tester.scrollUntilVisible(
+      subnet,
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.text('Traceroute').first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    // A tap while the list still glides after the drag only stops it: let it
+    // come to rest, and tap again if the page did not open.
+    final page = find.byType(SubnetScreen);
+    for (var i = 0; i < 5 && page.evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await tester.pump();
+      await tester.ensureVisible(subnet.last);
+      await tester.pump();
+      await tester.tap(subnet.last, warnIfMissed: false);
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await tester.pump();
+    }
+    await _pumpUntil(tester, page);
+  }, skip: !_live);
 
   testWidgets('target screen traces 127.0.0.1 with the real core', (
     tester,
