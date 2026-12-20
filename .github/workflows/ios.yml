@@ -63,9 +63,10 @@ jobs:
         run: python3 ../.github/scripts/check-privacy-manifest.py build/ios/iphoneos/Runner.app
 
   # The built app with the real Rust core on an iPhone simulator (newest iOS
-  # runtime on the runner). app/integration_test/.
+  # runtime on the runner), and on Ruslan's Mac an iPad simulator too.
+  # app/integration_test/.
   device:
-    name: Device tests (iOS simulator)
+    name: Device tests (iOS simulator${{ matrix.device == 'iPad' && ', iPad' || '' }})
     # main and v* tags go to Ruslan's Mac when the repository variable
     # MAC_RUNNER is 'self' (docs/self-hosted-runner.md); pull requests and
     # everything else stay on GitHub's macOS runners.
@@ -73,6 +74,16 @@ jobs:
     # A simulator that builds the app but never starts it hangs until the
     # 6-hour default; a normal run takes about 15 minutes.
     timeout-minutes: 40
+    # The iPad is new to CI: it reports, but does not yet hold back a release
+    # (tag-release waits for this workflow).
+    continue-on-error: ${{ matrix.device == 'iPad' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The iPad only where the jobs run on Ruslan's Mac (main, v* tags):
+        # GitHub's macOS runners are scarce, so pull requests test an iPhone.
+        # One runner there, so the iPad job runs after the iPhone's.
+        device: ${{ fromJSON(vars.MAC_RUNNER == 'self' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && '["iPhone","iPad"]' || '["iPhone"]') }}
     defaults:
       run:
         working-directory: app
@@ -93,17 +104,32 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - name: Boot an iPhone simulator
+      - name: Boot an ${{ matrix.device }} simulator
+        env:
+          DEVICE: ${{ matrix.device }}
         run: |
-          udid=$(xcrun simctl list devices available --json | python3 -c '
+          # The newest iOS runtime, and the first simulator of this kind on
+          # it; none yet (an iPad on the Mac's runner user, whose simulators
+          # are its own): made from the newest device type the runtime takes.
+          runtime=$(xcrun simctl list runtimes available -j | python3 -c '
           import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          def version(key):
-              return [int(x) for x in key.rsplit(".iOS-", 1)[1].split("-")]
-          runtimes = sorted((k for k in devices if ".iOS-" in k and devices[k]), key=version)
-          phones = [d for d in devices[runtimes[-1]] if d["name"].startswith("iPhone")]
-          print(phones[0]["udid"])
-          print(runtimes[-1], phones[0]["name"], file=sys.stderr)')
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
+          ios.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          print(ios[-1]["identifier"])')
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"].get(sys.argv[1], [])
+          print(next((d["udid"] for d in devices if d["name"].startswith(sys.argv[2])), ""))' "$runtime" "$DEVICE")
+          if [ -z "$udid" ]; then
+            for type in $(xcrun simctl list devicetypes -j | python3 -c '
+          import json, sys
+          types = [t["identifier"] for t in json.load(sys.stdin)["devicetypes"] if t["name"].startswith(sys.argv[1])]
+          print("\n".join(reversed(types)))' "$DEVICE"); do
+              udid=$(xcrun simctl create "$DEVICE (HopLens CI)" "$type" "$runtime" 2>/dev/null) && break
+            done
+          fi
+          [ -n "$udid" ] || { echo "::error::no $DEVICE simulator for $runtime"; exit 1; }
+          echo "$runtime: $(xcrun simctl list devices | grep "$udid")"
           xcrun simctl bootstatus "$udid" -b
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
       # Real iperf3 and xfr servers on the host for the bandwidth device
@@ -126,3 +152,8 @@ jobs:
           cat "$RUNNER_TEMP/xfr.log"
           exit 1
       - run: bash ../.github/scripts/device-tests.sh "$SIMULATOR" 127.0.0.1
+      # A booted simulator keeps 1–2 GB of the self-hosted Mac's memory until
+      # it is shut down; GitHub's runners are thrown away anyway.
+      - name: Shut the simulator down
+        if: always() && env.SIMULATOR != ''
+        run: xcrun simctl shutdown "$SIMULATOR" || true
