@@ -4,6 +4,7 @@
 //! See docs/scanning.md.
 
 mod lan;
+mod lan6;
 pub mod netbios;
 mod ports;
 mod tcp;
@@ -15,6 +16,7 @@ pub use lan::{
     LanHost, LanOptions, LanPhase, LIVENESS_PORTS, MAX_SCAN_PREFIX, SERVICE_PORTS,
     WIDE_SCAN_PREFIX,
 };
+pub use lan6::{eui64_mac, ipv6_neighbours, match_ipv4, Lan6Options, Neighbour6};
 pub use netbios::NetbiosNames;
 pub use ports::{
     common_ports, device_hint, parse_ports, service_name, PortSpecError, COMMON, MAX_PORTS,

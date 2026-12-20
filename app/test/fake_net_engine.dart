@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+
 import 'package:hoplens/net/net_engine.dart';
 import 'package:hoplens/net/local_network.dart';
 
@@ -658,9 +661,15 @@ class FakeNetEngine implements NetEngine {
       for (var i = 0; i < _lan.length; i++)
         if (_lan[i].$2 != null) i,
     ];
-    yield const LanEvent(phase: LanPhase.ping, done: 0, total: total);
+    yield const LanEvent(
+      neighbours6: [],
+      phase: LanPhase.ping,
+      done: 0,
+      total: total,
+    );
     for (final i in pinged) {
       yield LanEvent(
+        neighbours6: const [],
         phase: LanPhase.ping,
         done: 0,
         total: total,
@@ -668,17 +677,29 @@ class FakeNetEngine implements NetEngine {
       );
     }
     final silent = total - pinged.length;
-    yield LanEvent(phase: LanPhase.tcp, done: 0, total: silent);
     yield LanEvent(
+      neighbours6: const [],
+      phase: LanPhase.tcp,
+      done: 0,
+      total: silent,
+    );
+    yield LanEvent(
+      neighbours6: const [],
       phase: LanPhase.tcp,
       done: 120,
       total: silent,
       host: lanHost(3, name: false),
     );
-    yield LanEvent(phase: LanPhase.tcp, done: silent, total: silent);
+    yield LanEvent(
+      neighbours6: const [],
+      phase: LanPhase.tcp,
+      done: silent,
+      total: silent,
+    );
     final n = _lan.length;
     for (var i = 0; i < n; i++) {
       yield LanEvent(
+        neighbours6: const [],
         phase: LanPhase.services,
         done: i + 1,
         total: n,
@@ -687,13 +708,58 @@ class FakeNetEngine implements NetEngine {
     }
     for (var i = 0; i < n; i++) {
       yield LanEvent(
+        neighbours6: const [],
         phase: LanPhase.names,
         done: i + 1,
         total: n,
         host: lanHost(i),
       );
     }
+    // The all-nodes ping: Android only, as the bridge does it.
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    yield const LanEvent(
+      phase: LanPhase.ipv6,
+      done: 0,
+      total: 1,
+      neighbours6: [],
+      interface6: 'wlan0',
+    );
+    yield LanEvent(
+      phase: LanPhase.ipv6,
+      done: 1,
+      total: 1,
+      neighbours6: lanNeighbours6,
+      interface6: 'wlan0',
+    );
   }
+
+  /// Who answers the IPv6 all-nodes ping on the simulated network, as the
+  /// core groups and sorts them.
+  static const lanNeighbours6 = [
+    LanNeighbour6(
+      addresses: ['2a02:6b8:1:2::1'],
+      rttMs: 0.8,
+      name: 'openwrt.lan',
+      ipv4: '192.168.1.1',
+    ),
+    LanNeighbour6(
+      addresses: [
+        'fe80::211:32ff:fe4a:5b6c',
+        '2a02:6b8:1:2:211:32ff:fe4a:5b6c',
+      ],
+      rttMs: 1.1,
+      mac: '00:11:32:4a:5b:6c',
+      name: 'nas.lan',
+      ipv4: '192.168.1.10',
+    ),
+    LanNeighbour6(addresses: ['2a02:6b8:1:2:9c41:7d2e:a1b3:55f0'], rttMs: 24),
+    LanNeighbour6(addresses: ['fe80::1'], rttMs: 0.7),
+    LanNeighbour6(
+      addresses: ['fe80::3e2a:f4ff:fe10:2030'],
+      rttMs: 3.1,
+      mac: '3c:2a:f4:10:20:30',
+    ),
+  ];
 
   @override
   Future<List<int>> commonPorts() async => const [

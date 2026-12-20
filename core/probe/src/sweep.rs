@@ -89,6 +89,136 @@ pub fn sweep(
     }
 }
 
+/// One Echo Request to the link's all-nodes group (`ff02::1`) on the
+/// interface `interface`, `opts.rounds` times `opts.interval` apart, then
+/// `opts.timeout` for the answers: every IPv6 neighbour that answers ping,
+/// with its fastest round trip, by address. Sent from `source` (one of the
+/// interface's own addresses) when given: a neighbour answers from an
+/// address of the same scope, so a global or unique-local source gets their
+/// global or unique-local addresses, the default (link-local) source their
+/// link-local ones. The device's own answer is left out.
+///
+/// An ordinary ICMPv6 ping socket, no root (Linux: `ping_group_range`,
+/// as for [`sweep`]). iOS refuses multicast without Apple's multicast
+/// entitlement ("No route to host"); Windows has no ping socket for it
+/// (`Unsupported`).
+pub fn all_nodes_v6(
+    interface: &str,
+    source: Option<std::net::Ipv6Addr>,
+    opts: &SweepOptions,
+) -> io::Result<Vec<(std::net::Ipv6Addr, Duration)>> {
+    #[cfg(windows)]
+    {
+        let _ = (interface, source, opts);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "an all-nodes ping needs a ping socket, which Windows does not have",
+        ))
+    }
+    #[cfg(not(windows))]
+    all_nodes::run(interface, source, opts)
+}
+
+#[cfg(not(windows))]
+mod all_nodes {
+    use std::collections::BTreeMap;
+    use std::ffi::CString;
+    use std::net::{Ipv6Addr, SocketAddrV6};
+
+    use super::*;
+
+    const ALL_NODES: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
+
+    pub(super) fn run(
+        interface: &str,
+        source: Option<Ipv6Addr>,
+        opts: &SweepOptions,
+    ) -> io::Result<Vec<(Ipv6Addr, Duration)>> {
+        let name = CString::new(interface)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "bad interface name"))?;
+        // SAFETY: a valid NUL-terminated string.
+        let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+        if index == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::ICMPV6))?;
+        let _ = socket.set_recv_buffer_size(256 * 1024);
+        socket.set_read_timeout(Some(Duration::from_millis(20)))?;
+        socket.set_multicast_if_v6(index)?;
+        socket.set_multicast_hops_v6(1)?;
+        // Our own Echo Request back to us would make us our own neighbour.
+        let _ = socket.set_multicast_loop_v6(false);
+        if let Some(src) = source {
+            let scope = if src.is_unicast_link_local() {
+                index
+            } else {
+                0
+            };
+            socket.bind(&SocketAddrV6::new(src, 0, 0, scope).into())?;
+        }
+        let sock: UdpSocket = socket.into();
+        let to = SocketAddr::V6(SocketAddrV6::new(ALL_NODES, 0, 0, index));
+        let rounds = opts.rounds.max(1);
+        let base = crate::random_u16();
+        let mut sent: Vec<Instant> = Vec::with_capacity(usize::from(rounds));
+        let mut found: BTreeMap<Ipv6Addr, Duration> = BTreeMap::new();
+        let mut buf = [0u8; 1500];
+        let mut read_until = |until: Instant, sent: &[Instant], found: &mut BTreeMap<_, _>| {
+            while Instant::now() < until {
+                let (len, from) = match sock.recv_from(&mut buf) {
+                    Ok(r) => r,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            io::ErrorKind::WouldBlock
+                                | io::ErrorKind::TimedOut
+                                | io::ErrorKind::Interrupted
+                        ) || crate::is_pending_icmp_error(&e) =>
+                    {
+                        continue
+                    }
+                    Err(_) => return,
+                };
+                let at = Instant::now();
+                let SocketAddr::V6(from) = from else { continue };
+                let Some(icmp) = strip_ipv6_header(&buf[..len]) else {
+                    continue;
+                };
+                if icmp.len() < 8 || icmp[0] != ICMP6_ECHO_REPLY {
+                    continue;
+                }
+                let k = usize::from(u16::from_be_bytes([icmp[6], icmp[7]]).wrapping_sub(base));
+                let Some(t) = sent.get(k) else { continue };
+                let rtt = at.saturating_duration_since(*t);
+                found
+                    .entry(*from.ip())
+                    .and_modify(|d: &mut Duration| *d = (*d).min(rtt))
+                    .or_insert(rtt);
+            }
+        };
+        for round in 0..rounds {
+            let packet = build_echo_request_v6(echo_id(), base.wrapping_add(u16::from(round)));
+            let mut retries = 0;
+            loop {
+                match sock.send_to(&packet, to) {
+                    Ok(_) => break,
+                    Err(e) if crate::is_pending_icmp_error(&e) && retries < 4 => retries += 1,
+                    Err(e) => return Err(e),
+                }
+            }
+            sent.push(Instant::now());
+            if round + 1 < rounds {
+                read_until(Instant::now() + opts.interval, &sent, &mut found);
+            }
+        }
+        read_until(Instant::now() + opts.timeout, &sent, &mut found);
+        if let Some(src) = source {
+            found.remove(&src);
+        }
+        Ok(found.into_iter().collect())
+    }
+}
+
 /// The ping socket's imports, for everything below `sweep`.
 #[cfg(not(windows))]
 mod sockets {

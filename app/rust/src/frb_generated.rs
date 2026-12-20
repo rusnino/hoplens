@@ -1913,11 +1913,15 @@ impl SseDecode for crate::api::scan::LanEvent {
         let mut var_done = <u32>::sse_decode(deserializer);
         let mut var_total = <u32>::sse_decode(deserializer);
         let mut var_host = <Option<crate::api::scan::LanHost>>::sse_decode(deserializer);
+        let mut var_neighbours6 = <Vec<crate::api::scan::LanNeighbour6>>::sse_decode(deserializer);
+        let mut var_interface6 = <Option<String>>::sse_decode(deserializer);
         return crate::api::scan::LanEvent {
             phase: var_phase,
             done: var_done,
             total: var_total,
             host: var_host,
+            neighbours6: var_neighbours6,
+            interface6: var_interface6,
         };
     }
 }
@@ -1944,6 +1948,24 @@ impl SseDecode for crate::api::scan::LanHost {
             workgroup: var_workgroup,
             hint: var_hint,
             is_self: var_isSelf,
+        };
+    }
+}
+
+impl SseDecode for crate::api::scan::LanNeighbour6 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_addresses = <Vec<String>>::sse_decode(deserializer);
+        let mut var_rttMs = <f64>::sse_decode(deserializer);
+        let mut var_mac = <Option<String>>::sse_decode(deserializer);
+        let mut var_name = <Option<String>>::sse_decode(deserializer);
+        let mut var_ipv4 = <Option<String>>::sse_decode(deserializer);
+        return crate::api::scan::LanNeighbour6 {
+            addresses: var_addresses,
+            rtt_ms: var_rttMs,
+            mac: var_mac,
+            name: var_name,
+            ipv4: var_ipv4,
         };
     }
 }
@@ -1981,6 +2003,7 @@ impl SseDecode for crate::api::scan::LanPhase {
             1 => crate::api::scan::LanPhase::Tcp,
             2 => crate::api::scan::LanPhase::Services,
             3 => crate::api::scan::LanPhase::Names,
+            4 => crate::api::scan::LanPhase::Ipv6,
             _ => unreachable!("Invalid variant for LanPhase: {}", inner),
         };
     }
@@ -2053,6 +2076,18 @@ impl SseDecode for Vec<crate::api::netinfo::IfAddress> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::netinfo::IfAddress>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::scan::LanNeighbour6> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::scan::LanNeighbour6>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -3600,6 +3635,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::scan::LanEvent {
             self.done.into_into_dart().into_dart(),
             self.total.into_into_dart().into_dart(),
             self.host.into_into_dart().into_dart(),
+            self.neighbours6.into_into_dart().into_dart(),
+            self.interface6.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3630,6 +3667,30 @@ impl flutter_rust_bridge::IntoDart for crate::api::scan::LanHost {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::scan::LanHost {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::LanHost> for crate::api::scan::LanHost {
     fn into_into_dart(self) -> crate::api::scan::LanHost {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::scan::LanNeighbour6 {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.addresses.into_into_dart().into_dart(),
+            self.rtt_ms.into_into_dart().into_dart(),
+            self.mac.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.ipv4.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::scan::LanNeighbour6
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::scan::LanNeighbour6>
+    for crate::api::scan::LanNeighbour6
+{
+    fn into_into_dart(self) -> crate::api::scan::LanNeighbour6 {
         self
     }
 }
@@ -3665,6 +3726,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::scan::LanPhase {
             Self::Tcp => 1.into_dart(),
             Self::Services => 2.into_dart(),
             Self::Names => 3.into_dart(),
+            Self::Ipv6 => 4.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -4646,6 +4708,8 @@ impl SseEncode for crate::api::scan::LanEvent {
         <u32>::sse_encode(self.done, serializer);
         <u32>::sse_encode(self.total, serializer);
         <Option<crate::api::scan::LanHost>>::sse_encode(self.host, serializer);
+        <Vec<crate::api::scan::LanNeighbour6>>::sse_encode(self.neighbours6, serializer);
+        <Option<String>>::sse_encode(self.interface6, serializer);
     }
 }
 
@@ -4661,6 +4725,17 @@ impl SseEncode for crate::api::scan::LanHost {
         <Option<String>>::sse_encode(self.workgroup, serializer);
         <Option<String>>::sse_encode(self.hint, serializer);
         <bool>::sse_encode(self.is_self, serializer);
+    }
+}
+
+impl SseEncode for crate::api::scan::LanNeighbour6 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.addresses, serializer);
+        <f64>::sse_encode(self.rtt_ms, serializer);
+        <Option<String>>::sse_encode(self.mac, serializer);
+        <Option<String>>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.ipv4, serializer);
     }
 }
 
@@ -4687,6 +4762,7 @@ impl SseEncode for crate::api::scan::LanPhase {
                 crate::api::scan::LanPhase::Tcp => 1,
                 crate::api::scan::LanPhase::Services => 2,
                 crate::api::scan::LanPhase::Names => 3,
+                crate::api::scan::LanPhase::Ipv6 => 4,
                 _ => {
                     unimplemented!("");
                 }
@@ -4752,6 +4828,16 @@ impl SseEncode for Vec<crate::api::netinfo::IfAddress> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::netinfo::IfAddress>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::scan::LanNeighbour6> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::scan::LanNeighbour6>::sse_encode(item, serializer);
         }
     }
 }

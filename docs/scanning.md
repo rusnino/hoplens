@@ -14,7 +14,8 @@ NetBird, `tailscale*`, `ppp*`) when its address is private or in
 100.64.0.0/10, which NetBird and Tailscale use. Cellular (`pdp_ip*`,
 `rmnet*`, …) and IPv6 networks are left out: a carrier's address space is
 not "your network" (100.64.0.0/10 on a cellular or Wi-Fi interface is the
-carrier's NAT), and an IPv6 /64 cannot be swept.
+carrier's NAT), and an IPv6 /64 cannot be swept (on Android the scan asks
+its [IPv6 neighbours](#ipv6-neighbours) instead).
 
 A subnet larger than a /24 is scanned in the /24 around the device (254
 addresses) unless the user picks the wider range under the network list
@@ -96,11 +97,39 @@ hide the ARP table and randomise or redact hardware addresses), devices that
 drop both ping and TCP and announce nothing over Bonjour, and anything
 outside the scanned range.
 
-IPv6 neighbours are not listed. An all-nodes ping (ff02::1) is possible on
-Android, but the answers come from link-local addresses (fe80::/10), which
-cannot be matched to the IPv4 devices without the neighbour table, and
-which the tools could only probe with an interface zone (`%wlan0`) they do
-not carry; iOS needs Apple's multicast entitlement for it. Backlog.
+### IPv6 neighbours
+
+Since v0.74, on Android. An IPv6 /64 cannot be swept, so after the IPv4
+phases the scan pings the link's all-nodes group, `ff02::1`, on the
+interface of the scanned network (`hoplens_probe::all_nodes_v6`: an
+ordinary ICMPv6 ping socket with `IPV6_MULTICAST_IF`, hop limit 1, no
+loopback of its own request; two Echo Requests 300 ms apart, then 1.5 s for
+the answers) — once from the link-local address and once from one address
+of every global or unique-local /64 of the interface, because a neighbour
+answers from an address of the same scope as the request's source. Who
+answers is a neighbour (`hoplens_scan::ipv6_neighbours`), grouped and
+labelled without the neighbour table, which Android closes to apps:
+
+- addresses with the same interface identifier (the low 64 bits) are one
+  device — EUI-64 addresses and stable identifiers; a privacy address
+  stands alone;
+- an EUI-64 identifier (`…ff:fe…`) carries the MAC, shown as such;
+- a global or unique-local address is looked up in the network's DNS like
+  the IPv4 devices, and a name both have matches the IPv6 neighbour to its
+  IPv4 device ("also 192.168.1.10" there, "also IPv6" on the device), as
+  does a name equal to a device's NetBIOS name (`match_ipv4`).
+
+The list is the **IPv6** section under the devices; a global or
+unique-local address opens as a target, a link-local one (fe80::) only
+works with an interface zone (`%wlan0`), which the tools do not take. The
+share has the neighbours as table rows and `ipv6_neighbours` in the JSON.
+
+Not on iOS: iOS sends multicast only with Apple's
+`com.apple.developer.networking.multicast` entitlement (as Wake-on-LAN,
+below). Devices that drop multicast pings (some phones) are not found, and
+a device without a name in the network's DNS is not matched to its IPv4
+address. Tested in `core/scan/tests/netns.rs` against the jumbo LAN of the
+netns topology.
 
 On a /24 with a few devices a scan takes about 10 seconds: the ping rounds
 3 s, TCP on the silent addresses most of the rest (each costs its timeout,
@@ -156,7 +185,7 @@ with Apple's `com.apple.developer.networking.multicast` entitlement, which
 the developer account asks Apple for (a form with the reason); without it
 the send fails with "No route to host". The tool is left out of the Tools
 list on iOS until the app has it (backlog). The LAN scan's IPv6 all-nodes
-ping waits for the same entitlement.
+ping ([IPv6 neighbours](#ipv6-neighbours)) waits for the same entitlement.
 
 **Android** needs no permission beyond `INTERNET` (targeting API 36; API 37
 brings `ACCESS_LOCAL_NETWORK`, see Platform notes). Android cannot read the

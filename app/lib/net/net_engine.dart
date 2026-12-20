@@ -35,6 +35,7 @@ export '../src/rust/api/scan.dart'
     show
         LanEvent,
         LanHost,
+        LanNeighbour6,
         LanNetwork,
         LanPhase,
         OpenPort,

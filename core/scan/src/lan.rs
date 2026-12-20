@@ -191,7 +191,7 @@ pub struct LanHost {
 }
 
 impl LanHost {
-    fn new(ip: Ipv4Addr) -> Self {
+    pub(crate) fn new(ip: Ipv4Addr) -> Self {
         Self {
             ip,
             ping_rtt: None,
@@ -516,10 +516,10 @@ fn run_phase(
 /// Names for `ips` from the system resolver, 16 lookups at a time, each
 /// given about `wait`; a lookup still running past the deadline is left to
 /// finish on its own.
-fn lookup_names(
-    ips: &[Ipv4Addr],
+pub(crate) fn lookup_names<A: Copy + Into<IpAddr> + Send + 'static>(
+    ips: &[A],
     wait: Duration,
-    mut on_name: impl FnMut(Ipv4Addr, Option<String>) -> ControlFlow<()>,
+    mut on_name: impl FnMut(A, Option<String>) -> ControlFlow<()>,
 ) {
     const WORKERS: usize = 16;
     if ips.is_empty() {
@@ -534,7 +534,7 @@ fn lookup_names(
             let Some(ip) = queue.lock().ok().and_then(|mut q| q.pop()) else {
                 return;
             };
-            let name = hoplens_lookup::system_name(IpAddr::V4(ip));
+            let name = hoplens_lookup::system_name(ip.into());
             if tx.send((ip, name)).is_err() {
                 return;
             }

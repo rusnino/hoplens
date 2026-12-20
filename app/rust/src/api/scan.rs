@@ -71,6 +71,23 @@ pub enum LanPhase {
     Services,
     /// Names from the network's resolver.
     Names,
+    /// The IPv6 all-nodes ping (ff02::1) on the network's interface, after
+    /// the rest; Android only.
+    Ipv6,
+}
+
+/// A device that answered the IPv6 all-nodes ping.
+pub struct LanNeighbour6 {
+    /// Link-local first (without its interface zone), then global and
+    /// unique-local ones.
+    pub addresses: Vec<String>,
+    pub rtt_ms: f64,
+    /// "00:1a:2b:3c:4d:5e", from an EUI-64 interface identifier.
+    pub mac: Option<String>,
+    /// The network's DNS name for one of its addresses.
+    pub name: Option<String>,
+    /// The IPv4 device it also is, matched by that name.
+    pub ipv4: Option<String>,
 }
 
 /// A device on the local network.
@@ -100,6 +117,10 @@ pub struct LanEvent {
     pub done: u32,
     pub total: u32,
     pub host: Option<LanHost>,
+    /// At the end of the IPv6 phase: who answered (empty otherwise).
+    pub neighbours6: Vec<LanNeighbour6>,
+    /// The interface the IPv6 phase asked on ("wlan0").
+    pub interface6: Option<String>,
 }
 
 /// Scan an IPv4 subnet (at most 1024 addresses, e.g. "192.168.1.0/24").
@@ -120,7 +141,8 @@ fn lan_scan_to(cidr: String, events: &StreamSink<LanEvent>) -> anyhow::Result<()
         })
         .unwrap_or_default();
     let (mut phase, mut done, mut total) = (scan::LanPhase::Ping, 0, 0);
-    scan::scan_lan(network, prefix, &scan::LanOptions::default(), |e| {
+    let mut stopped = false;
+    let hosts = scan::scan_lan(network, prefix, &scan::LanOptions::default(), |e| {
         let host = match e {
             scan::LanEvent::Phase {
                 phase: p,
@@ -142,14 +164,79 @@ fn lan_scan_to(cidr: String, events: &StreamSink<LanEvent>) -> anyhow::Result<()
             done: done as u32,
             total: total as u32,
             host,
+            neighbours6: Vec::new(),
+            interface6: None,
         };
         match events.add(event) {
             Ok(()) => ControlFlow::Continue(()),
-            Err(_) => ControlFlow::Break(()),
+            Err(_) => {
+                stopped = true;
+                ControlFlow::Break(())
+            }
         }
     })
     .map_err(|e| probe_error(IpAddr::V4(first_host(network)), e))?;
+    if !stopped && !cfg!(target_os = "ios") {
+        neighbours6(network, prefix, &hosts, events);
+    }
     Ok(())
+}
+
+/// The IPv6 phase: who answers the all-nodes ping on the interface of the
+/// scanned network. Not on iOS: multicast needs Apple's entitlement there
+/// (docs/scanning.md). Nothing when the interface has no IPv6.
+fn neighbours6(
+    network: Ipv4Addr,
+    prefix: u8,
+    hosts: &[scan::LanHost],
+    events: &StreamSink<LanEvent>,
+) {
+    let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
+    let Some(iface) = hoplens_netinfo::interfaces().ok().and_then(|list| {
+        list.into_iter().find(|i| {
+            i.addrs.iter().any(|a| match a.ip {
+                IpAddr::V4(v4) => u32::from(v4) & mask == u32::from(network) & mask,
+                IpAddr::V6(_) => false,
+            })
+        })
+    }) else {
+        return;
+    };
+    let own: Vec<std::net::Ipv6Addr> = iface
+        .addrs
+        .iter()
+        .filter_map(|a| match a.ip {
+            IpAddr::V6(v6) => Some(v6),
+            IpAddr::V4(_) => None,
+        })
+        .collect();
+    if own.is_empty() || iface.loopback {
+        return;
+    }
+    let event = |done: u32, neighbours6: Vec<LanNeighbour6>| LanEvent {
+        phase: LanPhase::Ipv6,
+        done,
+        total: 1,
+        host: None,
+        neighbours6,
+        interface6: Some(iface.name.clone()),
+    };
+    if events.add(event(0, Vec::new())).is_err() {
+        return;
+    }
+    let found =
+        scan::ipv6_neighbours(&iface.name, &own, &scan::Lan6Options::default()).unwrap_or_default();
+    let list = found
+        .iter()
+        .map(|n| LanNeighbour6 {
+            addresses: n.addrs.iter().map(ToString::to_string).collect(),
+            rtt_ms: ms(n.rtt),
+            mac: n.mac.as_ref().map(scan::format_mac),
+            name: n.name.clone(),
+            ipv4: scan::match_ipv4(hosts, n).map(|a| a.to_string()),
+        })
+        .collect();
+    let _ = events.add(event(1, list));
 }
 
 fn first_host(network: Ipv4Addr) -> Ipv4Addr {

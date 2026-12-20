@@ -1948,13 +1948,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LanEvent dco_decode_lan_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return LanEvent(
       phase: dco_decode_lan_phase(arr[0]),
       done: dco_decode_u_32(arr[1]),
       total: dco_decode_u_32(arr[2]),
       host: dco_decode_opt_box_autoadd_lan_host(arr[3]),
+      neighbours6: dco_decode_list_lan_neighbour_6(arr[4]),
+      interface6: dco_decode_opt_String(arr[5]),
     );
   }
 
@@ -1974,6 +1976,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       workgroup: dco_decode_opt_String(arr[6]),
       hint: dco_decode_opt_String(arr[7]),
       isSelf: dco_decode_bool(arr[8]),
+    );
+  }
+
+  @protected
+  LanNeighbour6 dco_decode_lan_neighbour_6(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return LanNeighbour6(
+      addresses: dco_decode_list_String(arr[0]),
+      rttMs: dco_decode_f_64(arr[1]),
+      mac: dco_decode_opt_String(arr[2]),
+      name: dco_decode_opt_String(arr[3]),
+      ipv4: dco_decode_opt_String(arr[4]),
     );
   }
 
@@ -2035,6 +2052,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<IfAddress> dco_decode_list_if_address(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_if_address).toList();
+  }
+
+  @protected
+  List<LanNeighbour6> dco_decode_list_lan_neighbour_6(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_lan_neighbour_6).toList();
   }
 
   @protected
@@ -3275,11 +3298,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_done = sse_decode_u_32(deserializer);
     var var_total = sse_decode_u_32(deserializer);
     var var_host = sse_decode_opt_box_autoadd_lan_host(deserializer);
+    var var_neighbours6 = sse_decode_list_lan_neighbour_6(deserializer);
+    var var_interface6 = sse_decode_opt_String(deserializer);
     return LanEvent(
       phase: var_phase,
       done: var_done,
       total: var_total,
       host: var_host,
+      neighbours6: var_neighbours6,
+      interface6: var_interface6,
     );
   }
 
@@ -3305,6 +3332,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       workgroup: var_workgroup,
       hint: var_hint,
       isSelf: var_isSelf,
+    );
+  }
+
+  @protected
+  LanNeighbour6 sse_decode_lan_neighbour_6(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_addresses = sse_decode_list_String(deserializer);
+    var var_rttMs = sse_decode_f_64(deserializer);
+    var var_mac = sse_decode_opt_String(deserializer);
+    var var_name = sse_decode_opt_String(deserializer);
+    var var_ipv4 = sse_decode_opt_String(deserializer);
+    return LanNeighbour6(
+      addresses: var_addresses,
+      rttMs: var_rttMs,
+      mac: var_mac,
+      name: var_name,
+      ipv4: var_ipv4,
     );
   }
 
@@ -3408,6 +3452,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <IfAddress>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_if_address(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<LanNeighbour6> sse_decode_list_lan_neighbour_6(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <LanNeighbour6>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_lan_neighbour_6(deserializer));
     }
     return ans_;
   }
@@ -4899,6 +4957,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.done, serializer);
     sse_encode_u_32(self.total, serializer);
     sse_encode_opt_box_autoadd_lan_host(self.host, serializer);
+    sse_encode_list_lan_neighbour_6(self.neighbours6, serializer);
+    sse_encode_opt_String(self.interface6, serializer);
   }
 
   @protected
@@ -4913,6 +4973,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.workgroup, serializer);
     sse_encode_opt_String(self.hint, serializer);
     sse_encode_bool(self.isSelf, serializer);
+  }
+
+  @protected
+  void sse_encode_lan_neighbour_6(
+    LanNeighbour6 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.addresses, serializer);
+    sse_encode_f_64(self.rttMs, serializer);
+    sse_encode_opt_String(self.mac, serializer);
+    sse_encode_opt_String(self.name, serializer);
+    sse_encode_opt_String(self.ipv4, serializer);
   }
 
   @protected
@@ -5000,6 +5073,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_if_address(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_lan_neighbour_6(
+    List<LanNeighbour6> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_lan_neighbour_6(item, serializer);
     }
   }
 
