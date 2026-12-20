@@ -14,12 +14,13 @@ import 'package:hoplens/history/history_store.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/net/run_network.dart';
+import 'package:hoplens/ui/adaptive.dart' show debugResetKeyCommands;
 import 'package:hoplens/ui/live.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_net_engine.dart';
 import 'tours.dart';
-import 'widget_test.dart' show apple, both, field, openTool, pumpApp;
+import 'widget_test.dart' show apple, both, field, goBack, openTool, pumpApp;
 
 /// ⌘R on iOS, Ctrl+R on Android; [other] the one the platform does not use.
 Future<void> _runAgain(WidgetTester tester, {bool other = false}) async {
@@ -96,6 +97,53 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 3));
   }, variant: both);
+
+  testWidgets('iPadOS key commands: the page in front named and run', (
+    tester,
+  ) async {
+    // AppDelegate.swift lists ⌘R and Esc in the menu bar under the page's
+    // own words and runs them through this channel.
+    debugResetKeyCommands();
+    const channel = MethodChannel('hoplens/keys');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final sent = <Object?>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'front') sent.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> fromMenu(String method) async {
+      await messenger.handlePlatformMessage(
+        'hoplens/keys',
+        const StandardMethodCodec().encodeMethodCall(MethodCall(method)),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    await openTool(tester, 'Ping');
+    await tester.enterText(field.first, '192.0.2.1');
+    await tester.pump();
+    expect(sent.last, {'run': 'Start', 'stop': null});
+    // Stop is not in front: nothing happens.
+    await fromMenu('stop');
+    expect(find.text('Stop'), findsNothing);
+
+    await fromMenu('run');
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Stop'), findsOneWidget);
+    expect(sent.last, {'run': null, 'stop': 'Stop'});
+    await fromMenu('stop');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Stop'), findsNothing);
+    expect(HistoryStore.instance.entries.single.tool, 'ping');
+    expect((sent.last as Map)['run'], isNotNull);
+
+    // Back on the Tools list: no page with an action in front.
+    await goBack(tester);
+    expect(sent.last, {'run': null, 'stop': null});
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('a secondary click opens a hop’s actions', (tester) async {
     await openTool(tester, 'Traceroute');
