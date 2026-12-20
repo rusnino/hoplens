@@ -80,11 +80,23 @@ without a runner the run notes it: re-run it by hand,
 
 GitHub sends no `workflow_run` event for a run that a workflow started with
 its token: `cli-release` dispatched by `tag-release`, and `requeue`'s own
-re-runs. So `requeue` also runs every 20 minutes as a sweep
+re-runs. So `cli-release` asks `requeue` itself: when its macOS build ends
+cancelled, its job **Ask requeue about the macOS build** starts `requeue`
+by `workflow_dispatch` with its own run id (a dispatch with the workflow
+token does start a workflow). `requeue` reads the run's details from the
+API, waits for the run to end and re-runs it as above; the job asks only on
+the first attempt, since `requeue` follows the later ones itself. Before that
+job, a `cli-release` whose macOS build got no runner waited for the sweep
+below, which GitHub started hours apart (v0.66.0 and v0.67.0 waited from
+15:32 and 15:47 until re-run by hand at 16:22).
+
+`requeue` also runs every 20 minutes as a sweep — in practice when GitHub
+gets to scheduled workflows, which was hours apart on 2026-12-18
 (`.github/scripts/requeue-sweep.sh`): it re-runs the last 12 hours' runs of
 the four workflows that got no runner (twice at most), and when the version
 on `main` has no tag yet it starts `tag-release` with `require_ci=true`. By
-hand: Actions → requeue → Run workflow.
+hand: Actions → requeue → Run workflow (empty run id: the sweep; a run id:
+that run).
 
 To need fewer macOS runners, `cli-release` builds both Mac binaries on one
 (the Intel one cross-compiled), and a Mac build that waits for a runner

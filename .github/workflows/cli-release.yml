@@ -180,3 +180,25 @@ jobs:
           [ -n "$sha" ] && args+=(-f sha="$sha")
           gh api -X PUT "repos/$TAP_REPO/contents/$path" "${args[@]}" --jq .commit.html_url
           echo "Formula hoplens $version in $TAP_REPO" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # A macOS build cancelled for want of a runner: hand this run to requeue
+  # at once. A run that a workflow started (tag-release dispatches this one)
+  # sends requeue no workflow_run event, and its scheduled sweep starts
+  # hours apart in practice; a dispatch with the workflow token does start
+  # it. requeue waits for this run to end, re-runs it only when every job
+  # that did not pass got no runner, and handles the later attempts itself
+  # (so only the first attempt asks). No secrets: the workflow token only.
+  requeue-macos:
+    name: Ask requeue about the macOS build
+    needs: build-macos
+    if: always() && needs.build-macos.result == 'cancelled' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write # start requeue
+    steps:
+      - name: Start requeue for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run requeue.yml -R "$GITHUB_REPOSITORY" --ref main -f run_id="$GITHUB_RUN_ID"
+          echo "Asked requeue about run $GITHUB_RUN_ID" >>"$GITHUB_STEP_SUMMARY"
