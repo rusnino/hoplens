@@ -21,8 +21,12 @@ import 'package:hoplens/share/report_image.dart';
 import 'package:hoplens/ui/keep_awake.dart';
 import 'package:hoplens/ui/notify.dart';
 import 'package:hoplens/src/rust/frb_generated.dart';
+import 'package:hoplens/subnet/subnet_screen.dart' show SubnetScreen;
 import 'package:hoplens/target/target_screen.dart';
+import 'package:hoplens/ui/adaptive.dart' show mediumWidth;
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart'
+    show NavigationBar, NavigationRail;
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _live = bool.fromEnvironment('HOPLENS_LIVE');
@@ -494,6 +498,44 @@ void main() {
     // 600 logical pixels at 2×.
     expect(ByteData.sublistView(png, 16, 20).getUint32(0), 1200);
   });
+
+  // The whole app at this device's own size: a phone, the Pixel Tablet
+  // (1280 × 800 dp) and the unfolded Pixel Fold in CI (android.yml). An
+  // overflow anywhere fails the test. Live only: Overview asks for this
+  // network's public addresses as it opens.
+  testWidgets('the app at this screen\'s size: its navigation and a tool', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const HopLensApp(engine: _engine));
+    await tester.pump(const Duration(seconds: 1));
+    final view = tester.view;
+    final width = view.physicalSize.width / view.devicePixelRatio;
+    debugPrint(
+      'Screen: ${width.round()} × '
+      '${(view.physicalSize.height / view.devicePixelRatio).round()} dp',
+    );
+    if (Platform.isAndroid) {
+      // Android: the rail from 600 dp, the bottom bar below.
+      final wide = mediumWidth(width);
+      expect(find.byType(NavigationRail), wide ? findsOneWidget : findsNothing);
+      expect(find.byType(NavigationBar), wide ? findsNothing : findsOneWidget);
+    }
+    await tester.tap(find.text('Tools').first);
+    await _pumpUntil(tester, find.text('Traceroute'));
+    final subnet = find.text('Subnet calculator');
+    await tester.scrollUntilVisible(
+      subnet,
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.text('Traceroute').first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.tap(subnet.last);
+    await _pumpUntil(tester, find.byType(SubnetScreen));
+  }, skip: !_live);
 
   testWidgets('target screen traces 127.0.0.1 with the real core', (
     tester,
