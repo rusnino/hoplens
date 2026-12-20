@@ -33,6 +33,7 @@ import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/doctor/doctor_baseline.dart';
+import 'package:hoplens/workspace/workspace_targets.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/main.dart';
 import 'package:hoplens/monitor/path_monitor_screen.dart';
@@ -46,6 +47,7 @@ import 'package:hoplens/doctor/doctor_screen.dart';
 import 'package:hoplens/subnet/subnet_screen.dart';
 import 'package:hoplens/tls/tls_screen.dart';
 import 'package:hoplens/wol/wake_screen.dart';
+import 'package:hoplens/workspace/workspace_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../test/fake_net_engine.dart';
@@ -165,6 +167,8 @@ void main() {
     WakeDevices.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     DoctorBaseline.instance.reset();
+    // ignore: invalid_use_of_visible_for_testing_member
+    WorkspaceTargets.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
     HistoryStore.instance.reset();
     // ignore: invalid_use_of_visible_for_testing_member
@@ -454,6 +458,8 @@ void main() {
         await tester.pumpAndSettle();
       },
     ),
+    // Hosts pinned side by side, a minute of pings each.
+    'workspace': (WorkspaceScreen(engine: engine), _workspace),
     // This phone's own network, worked out.
     'subnet-calculator': (SubnetScreen(engine: engine), null),
     // A saved computer woken and answering ping. Android only: iOS lets
@@ -558,6 +564,13 @@ void main() {
       await tester.tap(find.text('Start').last);
       await tester.pumpAndSettle();
     },
+    'workspace': (tester) async {
+      await tester.tap(find.text('Tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Workspace'));
+      await tester.pumpAndSettle();
+      await _workspace(tester);
+    },
     'history-detail': (tester) async {
       _sampleHistory(engine);
       await tester.tap(find.text('History'));
@@ -591,6 +604,18 @@ void main() {
         );
       });
     }
+  }
+}
+
+/// Four hosts pinned to the workspace, a minute of pings each.
+Future<void> _workspace(WidgetTester tester) async {
+  for (final t in ['192.168.1.1', '1.1.1.1', '8.8.8.8', 'example.com']) {
+    await WorkspaceTargets.instance.add(t);
+  }
+  await SavedTargets.instance.toggleFavourite('192.168.1.1');
+  await SavedTargets.instance.rename('192.168.1.1', 'Club router');
+  for (var i = 0; i < 60; i++) {
+    await tester.pump(const Duration(seconds: 1));
   }
 }
 

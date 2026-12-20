@@ -110,6 +110,26 @@ Code: `app/lib/ui/notify.dart` (channel `hoplens/notify`),
 `setState` reports when it starts and ends), `MeasurementNotices.kt` and
 `AppDelegate.swift`.
 
+### Workspace (since v0.71)
+
+Tools › Workspace pins up to four hosts and pings each once a second, as
+PingPlotter's workspace watches a few targets side by side: on each tile
+the name (a favourite's own name), the address, the last round trip, loss,
+average and p95 over the last two minutes, and those two minutes as bars,
+a lost ping as a red mark. Two tiles a row from 520 points of page (an iPad
+or a tablet, also beside the Tools list), one on a phone. A tap opens the
+host's Ping. The set stays on the phone for the next time
+(`WorkspaceTargets`, [privacy.md](privacy.md)); favourites not yet pinned
+are offered under the tiles.
+
+The pings run while the page is open — pausing with **Pause**, ending when
+the page closes — rather than as a measurement left running with Back:
+four continuous pings in the background would be the foreground-service
+question below. Share gives the four as a table, an image or JSON
+(`workspace`, with each host's last two minutes).
+
+Code: `app/lib/workspace/`.
+
 ## Planned (backlog)
 
 ### Android foreground service

@@ -11,6 +11,7 @@ import '../scan/port_scan_screen.dart';
 import '../subnet/subnet_screen.dart';
 import '../tls/tls_screen.dart';
 import '../wol/wake_screen.dart';
+import '../workspace/workspace_screen.dart';
 import '../net/net_engine.dart';
 import '../net/target_kind.dart';
 import '../netinfo/network_info_screen.dart';
@@ -1598,6 +1599,13 @@ final tools = <Tool>[
     Icons.timeline,
     CupertinoIcons.chart_bar_alt_fill,
     open: (engine) => PathMonitorScreen(engine: engine),
+  ),
+  Tool(
+    'Workspace',
+    'Up to four hosts pinged side by side',
+    Icons.dashboard_outlined,
+    CupertinoIcons.square_grid_2x2,
+    open: (engine) => WorkspaceScreen(engine: engine),
   ),
   Tool(
     'Bandwidth',

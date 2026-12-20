@@ -16,6 +16,7 @@ import 'package:hoplens/net/run_network.dart';
 import 'package:hoplens/bandwidth/saved_servers.dart';
 import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/doctor/doctor_baseline.dart';
+import 'package:hoplens/workspace/workspace_targets.dart';
 import 'package:hoplens/home/saved_targets.dart';
 import 'package:hoplens/lookup/dns_settings.dart';
 import 'package:hoplens/main.dart';
@@ -212,6 +213,7 @@ void main() {
     SavedServers.instance.reset();
     WakeDevices.instance.reset();
     DoctorBaseline.instance.reset();
+    WorkspaceTargets.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();

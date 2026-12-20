@@ -39,6 +39,7 @@ import 'package:hoplens/ui/live.dart';
 import 'package:hoplens/ui/notify.dart';
 import 'package:hoplens/wol/wake_devices.dart';
 import 'package:hoplens/doctor/doctor_baseline.dart';
+import 'package:hoplens/workspace/workspace_targets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -302,6 +303,7 @@ void main() {
     SavedServers.instance.reset();
     WakeDevices.instance.reset();
     DoctorBaseline.instance.reset();
+    WorkspaceTargets.instance.reset();
     HistoryStore.instance.reset();
     DnsSettings.instance.reset();
     RunNetworkProbe.instance.reset();
@@ -874,6 +876,7 @@ void main() {
       'TLS check',
       'Subnet calculator',
       'Network doctor',
+      'Workspace',
     ]) {
       await scrollToolsTo(tester, t);
       expect(find.text(t), findsOneWidget);
@@ -1329,6 +1332,74 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Not trusted'), findsOneWidget);
     expect(engine.tlsChecked.last.$1, '192.168.1.1:443');
+  }, variant: both);
+
+  testWidgets('workspace: pin, watch side by side, unpin, kept', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'favouriteTargets': ['192.168.1.1', '1.1.1.1', '8.8.8.8'],
+      'favouriteNames': '{"192.168.1.1":"Club router"}',
+    });
+    final engine = FakeNetEngine();
+    await openTool(tester, 'Workspace', engine: engine);
+    expect(find.text('Pin up to 4 hosts to watch them side by side'), findsOne);
+    expect(find.text('Club router'), findsOneWidget); // a favourite to pin
+
+    // Pinned by hand: it resolves and pings every second.
+    await tester.tap(find.text('Pin a target').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(field.last, 'example.com');
+    await tester.tap(find.text('Pin'));
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('93.184.215.14'), findsOneWidget);
+    expect(find.text('Pinging 1 target every second'), findsOneWidget);
+    expect(find.textContaining(' ms'), findsWidgets);
+
+    // Favourites, one tap each, up to four.
+    for (final f in ['Club router', '1.1.1.1', '8.8.8.8']) {
+      // Pinging: nothing settles, so no pumpAndSettle here.
+      await tester.scrollUntilVisible(
+        find.text(f),
+        100,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      await tester.tap(find.text(f));
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(WorkspaceTargets.instance.targets, [
+      'example.com',
+      '192.168.1.1',
+      '1.1.1.1',
+      '8.8.8.8',
+    ]);
+    expect(find.text('Your favourites'), findsNothing); // full
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('workspaceTargets'), hasLength(4));
+
+    // Unpinned, paused, shared.
+    final unpin = find.byKey(const ValueKey('action:Unpin 1.1.1.1'));
+    await tester.scrollUntilVisible(
+      unpin,
+      -100,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.tap(unpin);
+    await tester.pump(const Duration(seconds: 1));
+    expect(WorkspaceTargets.instance.targets, hasLength(3));
+    await tester.tap(find.text('Pause'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Resume'), findsOneWidget);
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    expect(json['tool'], 'workspace');
+    expect((json['workspace'] as List).first['address'], '93.184.215.14');
+    // Closing the page stops the pings.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
   }, variant: both);
 
   testWidgets('doctor: every layer, the verdict, a layer, sharing', (

@@ -23,8 +23,8 @@ is not affiliated with any of them.
 > monitoring, bandwidth tests against public
 > iperf3 servers or your own iperf3 / xfr server, DNS / WHOIS / ASN lookups,
 > network info, a network doctor (why it does not work, layer by layer, and
-> what changed since it worked), a subnet calculator and Wake-on-LAN
-> (Android) — each shareable as mtr-style text, an image or JSON —
+> what changed since it worked), a workspace of up to four hosts pinged side
+> by side, a subnet calculator and Wake-on-LAN (Android) — each shareable as mtr-style text, an image or JSON —
 > work end to end (Flutter → Rust core → network) over IPv4 and IPv6, tested
 > in CI against real Linux routers, real iperf3 and xfr servers and the live
 > internet; not yet tried on a physical phone. The UI follows Apple's Human
