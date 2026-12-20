@@ -388,3 +388,7 @@ dependencies):
   re-run by `requeue` delays Homebrew alone (v0.60.1 waited half an hour
   for a runner). One composite action with the build steps —
   [docs/release.md](docs/release.md)
+- `main` protected by "require a pull request" (no approval, no bypass)
+  instead of "restrict updates" with an admin bypass: merges need no
+  "bypass rules" tick box, so the GitHub mobile app merges again; direct
+  pushes stay refused to everyone — [docs/self-hosted-runner.md](docs/self-hosted-runner.md)

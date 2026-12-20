@@ -23,17 +23,19 @@ gh repo edit "$repo" \
 # "Report a vulnerability" on the Security tab (SECURITY.md points there).
 gh api -X PUT "repos/$repo/private-vulnerability-reporting" >/dev/null
 
-# Only the owner changes main and the release tags: the "update" rule lets
-# no one but a bypass actor — the repository admin role, which only the owner
-# has — change main, so neither a collaborator, Dependabot nor a workflow's
-# token (a pull request's workflow asking for contents: write) can. The
-# bypass works through pull requests only: main changes by merging one, and
-# a direct push is refused to everyone, the owner and agent sessions acting
-# as him included (those must not merge either — CLAUDE.md). The
-# self-hosted Mac runs only code that main contains
+# main changes only by merging a pull request: the "pull_request" rule (no
+# approval needed — the owner cannot approve his own) refuses every direct
+# push, the owner's and agent sessions' acting as him included, and leaves
+# the ordinary Merge button, the GitHub mobile app's too. Who can merge is
+# whoever has write access: the owner (agent sessions act as him, and
+# CLAUDE.md forbids them to merge). Dependabot cannot, a fork's pull request
+# cannot (its workflows wait for approval and get a read-only token), nor can
+# a collaborator, as there is none. No bypass: a bypass list would only bring
+# back the "bypass rules" tick box, which the mobile app does not show (with
+# the "update" rule every merge needed it). Deleting and force-pushing main
+# are refused too. The self-hosted Mac runs only code that main contains
 # (docs/self-hosted-runner.md), so this is what keeps it to his code.
-admin_bypass='[{"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}]'
-ruleset() { # name, target, ref pattern, bypass actors
+ruleset() { # name, target, ref pattern, rules, bypass actors
   local body id
   body=$(cat <<JSON
 {
@@ -41,12 +43,8 @@ ruleset() { # name, target, ref pattern, bypass actors
   "target": "$2",
   "enforcement": "active",
   "conditions": { "ref_name": { "include": ["$3"], "exclude": [] } },
-  "rules": [
-    { "type": "deletion" },
-    { "type": "non_fast_forward" },
-    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } }
-  ],
-  "bypass_actors": $4
+  "rules": $4,
+  "bypass_actors": $5
 }
 JSON
 )
@@ -57,13 +55,26 @@ JSON
     gh api -X POST "repos/$repo/rulesets" --input - <<<"$body" >/dev/null
   fi
 }
-ruleset "main protected" branch "~DEFAULT_BRANCH" "$admin_bypass"
+ruleset "main protected" branch "~DEFAULT_BRANCH" '[
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "pull_request", "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false } }
+  ]' "[]"
 # Tags stay creatable (tag-release creates them with the workflow token) but
-# no one moves or deletes them. GitHub takes the "pull_request" bypass for
-# branch rulesets only (422 otherwise), and a tag has no pull request, so
-# this ruleset has no bypass: to remove a tag, the owner switches the ruleset
-# off for a moment in Settings › Rules › Rulesets.
-ruleset "release tags" tag "refs/tags/v*" "[]"
+# no one moves or deletes them: the "update" rule, with no bypass (GitHub
+# takes the "pull_request" bypass for branch rulesets only, and a tag has no
+# pull request). To remove a tag, the owner switches the ruleset off for a
+# moment in Settings › Rules › Rulesets.
+ruleset "release tags" tag "refs/tags/v*" '[
+    { "type": "deletion" },
+    { "type": "non_fast_forward" },
+    { "type": "update", "parameters": { "update_allows_fetch_and_merge": false } }
+  ]' "[]"
 
 # Workflows of a pull request from a fork wait for the owner's approval, and
 # a workflow's token reads only unless the workflow asks for more (every
