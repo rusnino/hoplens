@@ -533,8 +533,19 @@ void main() {
           )
           .first,
     );
-    await tester.tap(subnet.last);
-    await _pumpUntil(tester, find.byType(SubnetScreen));
+    // A tap while the list still glides after the drag only stops it: let it
+    // come to rest, and tap again if the page did not open.
+    final page = find.byType(SubnetScreen);
+    for (var i = 0; i < 5 && page.evaluate().isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await tester.pump();
+      await tester.ensureVisible(subnet.last);
+      await tester.pump();
+      await tester.tap(subnet.last, warnIfMissed: false);
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      await tester.pump();
+    }
+    await _pumpUntil(tester, page);
   }, skip: !_live);
 
   testWidgets('target screen traces 127.0.0.1 with the real core', (
