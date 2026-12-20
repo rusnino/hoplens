@@ -108,7 +108,9 @@ mkdir -p "$runner_dir"
 cd "$runner_dir"
 if [ ! -x ./config.sh ] || [ "$(cat .hoplens-version 2>/dev/null)" != "$version" ]; then
   # A runner already configured updates itself; this is the first install.
-  curl -fsSL -o runner.tar.gz \
+  # About 90 MB: show the progress, or the script looks stuck here.
+  echo "Downloading the runner $version…"
+  curl -fL --progress-bar -o runner.tar.gz \
     "https://github.com/actions/runner/releases/download/v$version/actions-runner-osx-arm64-$version.tar.gz"
   echo "$sha  runner.tar.gz" | shasum -a 256 -c
   tar -xzf runner.tar.gz && rm runner.tar.gz
