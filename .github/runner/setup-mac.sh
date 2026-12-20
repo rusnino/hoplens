@@ -24,6 +24,11 @@ die() { printf 'setup-mac.sh: %s\n' "$*" >&2; exit 1; }
 say "Checks"
 [ "$(uname -sm)" = "Darwin arm64" ] || die "an Apple silicon Mac is needed (this is $(uname -sm))"
 [ "$(id -u)" -ne 0 ] || die "run it as the runner's user, not root"
+# The runner is a LaunchAgent of this user's desktop session: launchctl can
+# load it only from that session (Aqua), not from su, sudo -u or ssh.
+session=$(launchctl managername 2>/dev/null || true)
+[ "$session" = Aqua ] ||
+  die "run it in $(id -un)'s own desktop session (fast user switching, then Terminal there), not through su, sudo or ssh (this is launchctl's \"${session:-?}\" session)"
 if dseditgroup -o checkmember -m "$(id -un)" admin >/dev/null 2>&1; then
   die "$(id -un) is an administrator: the runner belongs to a standard user (docs/self-hosted-runner.md)"
 fi
@@ -148,6 +153,9 @@ mv .env.new .env
 grep -q "$HOME/.cargo/bin" .path 2>/dev/null || echo "$PATH" >.path
 
 ./svc.sh install
-./svc.sh start
+./svc.sh start || true
+if ! grep -q '^Started:' <<<"$(./svc.sh status)"; then
+  die "the runner is registered but did not start. In this session: cd ~/actions-runner && ./svc.sh start; if launchctl says \"Input/output error\", allow it in System Settings › General › Login Items & Extensions (Allow in the Background) and look at ~/Library/Logs/actions.runner.*"
+fi
 say "Done: the runner runs while $(id -un) is logged in. Switch it on with"
 echo "  gh variable set MAC_RUNNER --body self -R $repo"
