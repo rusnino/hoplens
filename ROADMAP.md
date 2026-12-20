@@ -323,16 +323,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       Android and check macOS and iOS after the tag, at the price of a
       release whose iOS build is not checked yet —
       [docs/release.md](docs/release.md)
-- [ ] `requeue`'s sweep does not run every 20 minutes: GitHub starts
-      scheduled workflows hours apart (on 2026-12-18 at 02:09, 08:35 and
-      15:23), so a `cli-release` that a workflow started (no
-      `workflow_run` event) and whose macOS build got no runner waits
-      hours for its re-run — v0.66.0 and v0.67.0 had none from 15:32 and
-      15:47 until re-run by hand at 16:22. Possible fix: a job in
-      `cli-release` that runs when the macOS build was cancelled and starts
-      `requeue` by `workflow_dispatch` (which a workflow's token may do) for
-      that run; the self-hosted runner removes most of it —
-      [docs/release.md](docs/release.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
       graphic (1024×500) — [docs/store/listing.md](docs/store/listing.md#graphics)
 - [ ] Google Play: Play Console account, internal testing, closed test
@@ -398,3 +388,7 @@ dependencies):
   instead of "restrict updates" with an admin bypass: merges need no
   "bypass rules" tick box, so the GitHub mobile app merges again; direct
   pushes stay refused to everyone — [docs/self-hosted-runner.md](docs/self-hosted-runner.md)
+- `requeue` for a `cli-release` that a workflow started: when its macOS
+  build is cancelled for want of a runner, `cli-release` starts `requeue`
+  with its run id at once (`workflow_dispatch`), instead of waiting hours
+  for the scheduled sweep — [docs/release.md](docs/release.md#jobs-that-get-no-runner-requeue)

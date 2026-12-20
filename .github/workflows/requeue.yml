@@ -9,9 +9,11 @@ name: requeue
 # Script: .github/scripts/requeue.sh; see docs/release.md.
 #
 # GitHub sends no workflow_run for a run that a workflow started with its
-# token (cli-release dispatched by tag-release, requeue's own re-runs): every
-# 20 minutes a sweep (.github/scripts/requeue-sweep.sh) re-runs such runs
-# and asks tag-release about a version on main that has no tag yet.
+# token (cli-release dispatched by tag-release, requeue's own re-runs). So
+# cli-release starts this workflow itself, with run_id, when its macOS build
+# was cancelled; and a sweep (.github/scripts/requeue-sweep.sh), scheduled
+# every 20 minutes but started by GitHub hours apart in practice, re-runs
+# such runs and asks tag-release about a version on main without a tag.
 
 on:
   workflow_run:
@@ -20,6 +22,10 @@ on:
   schedule:
     - cron: "7,27,47 * * * *"
   workflow_dispatch:
+    inputs:
+      run_id:
+        description: A run to requeue (cli-release passes its own); empty — the sweep
+        required: false
 
 permissions:
   actions: write # re-run the jobs, start tag-release
@@ -29,12 +35,14 @@ permissions:
 # One requeue per run, so a run's re-runs are never asked for twice; one
 # sweep at a time.
 concurrency:
-  group: requeue-${{ github.event.workflow_run.id || 'sweep' }}
+  group: requeue-${{ github.event.workflow_run.id || inputs.run_id || 'sweep' }}
   cancel-in-progress: false
 
 jobs:
   requeue:
-    if: github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+    if: >-
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'))
+      || (github.event_name == 'workflow_dispatch' && inputs.run_id != '')
     runs-on: ubuntu-latest
     # Waits for the re-run: a macOS queue plus the iOS device tests.
     timeout-minutes: 240
@@ -46,7 +54,9 @@ jobs:
       - name: Re-run jobs that got no runner
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          # From workflow_run, or the run_id of a dispatch (the rest of the
+          # run's details then come from the API, in requeue.sh).
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
           EVENT: ${{ github.event.workflow_run.event }}
           BRANCH: ${{ github.event.workflow_run.head_branch }}
@@ -54,7 +64,7 @@ jobs:
         run: .github/scripts/requeue.sh
 
   sweep:
-    if: github.event_name != 'workflow_run'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_id == '')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

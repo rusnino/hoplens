@@ -11,12 +11,14 @@
 # failure is left for a person.
 #
 # Env: GH_TOKEN, GITHUB_REPOSITORY, RUN_ID; WORKFLOW, EVENT, BRANCH, HEAD_SHA
-#      (of the run); MAX_ATTEMPTS (default 3: two re-runs);
+#      (of the run; read from the API when WORKFLOW is empty, as for a
+#      workflow_dispatch with a run id); MAX_ATTEMPTS (default 3: two re-runs);
 #      DRY_RUN=1 — only say what would be done (testing).
 set -euo pipefail
 
 repo=${GITHUB_REPOSITORY:?}
 run=${RUN_ID:?}
+[[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::not a run id: $run"; exit 1; }
 max=${MAX_ATTEMPTS:-3}
 
 # Jobs of one attempt that neither passed nor were skipped: "<id> <conclusion>".
@@ -44,6 +46,15 @@ act() {
 
 # Sourced (tests): only the functions above.
 [[ "${BASH_SOURCE[0]}" == "$0" ]] || return 0
+
+# Started by workflow_dispatch with a run id (cli-release, for its cancelled
+# macOS build): the run's workflow, event, branch and commit from the API.
+if [ -z "${WORKFLOW:-}" ]; then
+  IFS=$'\t' read -r WORKFLOW EVENT BRANCH HEAD_SHA < <(
+    gh api "repos/$repo/actions/runs/$run" --jq '[.name, .event, .head_branch, .head_sha] | @tsv'
+  )
+  echo "Run $run: $WORKFLOW ($EVENT) on $BRANCH at ${HEAD_SHA:0:7}"
+fi
 
 reran=false
 while :; do
