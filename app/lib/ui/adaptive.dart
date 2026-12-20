@@ -10,6 +10,8 @@
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -536,6 +538,18 @@ class _BottomToolbar extends StatelessWidget {
 /// on Android runs the main action of the page in front (Start, Run again);
 /// Esc stops it. The page in front: on screen, in the current route (not
 /// under a sheet or a dialog), not in a hidden tab or tool.
+///
+/// On iPadOS the two are also UIKit key commands (AppDelegate.swift), so the
+/// menu bar (iPadOS 26) or the overlay shown while ⌘ is held (before it)
+/// lists them under Measurement: after each frame the page in front's
+/// action goes to the native side, which names the command after it
+/// ("Check again") and enables only the one that applies; a command it
+/// runs comes back here. A disabled command leaves the key to Flutter.
+/// Tests: forget what went to the native key commands, and that there was
+/// no native side.
+@visibleForTesting
+void debugResetKeyCommands() => _PrimaryKeysState._resetNative();
+
 class _PrimaryKeys extends StatefulWidget {
   const _PrimaryKeys({required this.action, required this.child});
 
@@ -554,6 +568,71 @@ class _PrimaryKeysState extends State<_PrimaryKeys> {
     super.initState();
     if (_pages.isEmpty) HardwareKeyboard.instance.addHandler(_key);
     _pages.add(this);
+    if (!_listening && defaultTargetPlatform == TargetPlatform.iOS) {
+      _listening = true;
+      _native.setMethodCallHandler(_fromNative);
+      SchedulerBinding.instance.addPersistentFrameCallback((_) => _report());
+    }
+  }
+
+  /// The native key commands (iPadOS): see the class comment.
+  static const _native = MethodChannel('hoplens/keys');
+  static bool _listening = false;
+
+  /// No native side (Android, tests without one): nothing more is sent.
+  static bool _nativeGone = false;
+
+  /// The run and stop titles last sent; (null, null) when nothing applies.
+  static (String?, String?) _sent = (null, null);
+
+  static void _resetNative() {
+    _nativeGone = false;
+    _sent = (null, null);
+  }
+
+  /// After a frame: the page in front's action to the native side, when it
+  /// changed.
+  static void _report() {
+    if (_nativeGone) return;
+    (String?, String?) front = (null, null);
+    for (final page in _pages.reversed) {
+      if (!page._inFront) continue;
+      final a = page.widget.action;
+      if (a.onPressed != null) {
+        front = a.stop ? (null, a.label) : (a.label, null);
+      }
+      break;
+    }
+    if (front == _sent) return;
+    _sent = front;
+    _native
+        .invokeMethod<void>('front', {'run': front.$1, 'stop': front.$2})
+        .catchError((Object e) {
+          if (e is MissingPluginException) _nativeGone = true;
+        });
+  }
+
+  static Future<void> _fromNative(MethodCall call) async {
+    switch (call.method) {
+      case 'run':
+        _press(stop: false);
+      case 'stop':
+        _press(stop: true);
+    }
+  }
+
+  /// Runs the page in front's action when it is the kind asked for (Stop
+  /// for [stop]); whether it ran.
+  static bool _press({required bool stop}) {
+    for (final page in _pages.reversed) {
+      if (!page._inFront) continue;
+      final action = page.widget.action;
+      final run = action.onPressed;
+      if (run == null || action.stop != stop) return false;
+      run();
+      return true;
+    }
+    return false;
   }
 
   @override

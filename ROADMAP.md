@@ -88,6 +88,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.72 | The TLS check asks **this phone's own certificate check** too (iOS `SecTrust`, Android's trust manager, through `rustls-platform-verifier`): a company or profile CA reads as trusted by this phone only, not "not trusted"; the port scan's TLS answers and the Network doctor use it as well. The phone's check may ask the CA about revocation online (privacy policy). Core: `Trust::device` / `Trust::with_device`, `check_trusting`, `web_answers_trusting`, the doctor's `Options::trust` — [docs/tls.md](docs/tls.md#in-the-app) |
 | v0.73 | Network doctor, next: **the phone's own proxy** as a fact (Android's for the network or its global one, iOS's per-network HTTP/HTTPS/SOCKS/PAC/WPAD), in the JSON and the comparison; **a saved run per network** (the kind of connection and provider, and the router — ten at most), a check compared with its own network's; **Saved runs**, each opening as its report; **a run from a computer** (`hoplens doctor --save`) opened from a file or pasted, read and compared with on the phone. Bridge: `doctor_open` — [docs/doctor.md](docs/doctor.md#in-the-app) |
 | v0.74 | LAN scan: **IPv6 neighbours** on Android — an all-nodes ping (ff02::1) from the link-local address and from every global or unique-local /64 of the interface; one device per interface identifier, the MAC of an EUI-64 address, names from the network's DNS and matched to the IPv4 devices by name; an **IPv6** section, the share's rows and JSON. Core: `hoplens_probe::all_nodes_v6`, `hoplens_scan::ipv6_neighbours` / `match_ipv4` / `eui64_mac`; netns test on the jumbo LAN — [docs/scanning.md](docs/scanning.md#ipv6-neighbours) |
+| v0.75 | iPad keyboard: **⌘R and Esc listed by iPadOS** — the menu bar (iPadOS 26) or the overlay shown while ⌘ is held — as native `UIKeyCommand`s in a Measurement menu, named after the page in front's action ("Check again", "Stop") and enabled only when it applies; chosen from the menu or pressed, they run it through Dart — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 
 ## Backlog
 
@@ -120,6 +121,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       Open a file picks a `hoplens doctor --save` file AirDropped to the
       iPhone and one sent to the Huawei by a messenger —
       [docs/doctor.md](docs/doctor.md#in-the-app)
+- [ ] On the MacBook (the iPad app on Apple silicon) or an iPad (v0.75): the
+      Measurement menu names ⌘R after the page's action, ⌘R and Esc run it,
+      and Esc still closes a sheet when nothing is measuring —
+      [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 - [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
       with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
       answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
@@ -166,10 +171,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
 **Screen sizes: small and large phones, foldables, tablets** —
 [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md)
 
-- [ ] iPad keyboard: the shortcuts (⌘R, Esc) listed when ⌘ is held —
-      UIKeyCommand discoverability, which Flutter does not offer: native
-      key commands on the Flutter view controller that call into Dart —
-      [docs/ux/tablet-review.md](docs/ux/tablet-review.md) §1
 - [ ] ⛔ Tablet screenshots into the stores: the 13" iPad set to App Store
       Connect, the 10" set to Play (both rendered in
       `docs/screenshots/store/`), and Play's large-screen app quality

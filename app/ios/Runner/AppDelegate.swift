@@ -6,6 +6,15 @@ import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  // The keyboard's ⌘R and Esc as UIKit key commands, so that iPadOS lists
+  // them (the menu bar since iPadOS 26, the overlay shown while ⌘ is held
+  // before it), named after the page in front's action that Dart reports
+  // (lib/ui/adaptive.dart, _PrimaryKeys): "Check again", "Stop". Disabled
+  // when nothing applies, so the key goes on to Flutter as before.
+  private var keys: FlutterMethodChannel?
+  private var runTitle: String?
+  private var stopTitle: String?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -63,6 +72,22 @@ import UserNotifications
         result(FlutterMethodNotImplemented)
       }
     }
+    let keys = FlutterMethodChannel(
+      name: "hoplens/keys",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    keys.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "front", let self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let front = call.arguments as? [String: Any]
+      self.runTitle = front?["run"] as? String
+      self.stopTitle = front?["stop"] as? String
+      UIMenuSystem.main.setNeedsRevalidate()
+      result(nil)
+    }
+    self.keys = keys
     // Notifications when a measurement ends in the background, and the time
     // iOS gives an app to finish what the user started (lib/ui/notify.dart).
     let notify = FlutterMethodChannel(
@@ -121,6 +146,43 @@ import UserNotifications
       }
     }
   }
+
+  override func buildMenu(with builder: UIMenuBuilder) {
+    super.buildMenu(with: builder)
+    guard builder.system == .main else { return }
+    let run = UIKeyCommand(
+      title: "Run", action: #selector(runFront), input: "r", modifierFlags: .command)
+    let stop = UIKeyCommand(
+      title: "Stop", action: #selector(stopFront), input: UIKeyCommand.inputEscape,
+      modifierFlags: [])
+    builder.insertSibling(
+      UIMenu(
+        title: "Measurement",
+        identifier: UIMenu.Identifier("io.github.rusnino.hoplens.measurement"),
+        children: [run, stop]),
+      afterMenu: .view)
+  }
+
+  override func validate(_ command: UICommand) {
+    super.validate(command)
+    switch command.action {
+    case #selector(runFront): command.title = runTitle ?? "Run"
+    case #selector(stopFront): command.title = stopTitle ?? "Stop"
+    default: break
+    }
+  }
+
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    switch action {
+    case #selector(runFront): return runTitle != nil
+    case #selector(stopFront): return stopTitle != nil
+    default: return super.canPerformAction(action, withSender: sender)
+    }
+  }
+
+  @objc private func runFront() { keys?.invokeMethod("run", arguments: nil) }
+
+  @objc private func stopFront() { keys?.invokeMethod("stop", arguments: nil) }
 }
 
 /// The system's document picker for one text file, read as UTF-8.

@@ -86,9 +86,22 @@ Back. Return in a tool's address field already starts it. A secondary
 click (a mouse's right button, a two-finger trackpad click) on a hop opens
 its actions, and on a saved target its menu, as touch and hold does;
 Android's icon buttons name themselves in tooltips and Material controls
-show hover. Known limits: iOS shows no pointer hover effects (Flutter's
-Cupertino controls have none), and the shortcuts are not listed in
-iPadOS's shortcut overlay (holding ⌘).
+show hover. Known limit: iOS shows no pointer hover effects (Flutter's
+Cupertino controls have none) — v0.70 added highlights of its own.
+
+**Since v0.75, the shortcuts listed on iPadOS.** iPadOS shows a
+keyboard's shortcuts only for commands UIKit knows — in the menu bar since
+iPadOS 26, in the overlay shown while ⌘ is held before it — and Flutter
+handles keys itself. So `AppDelegate.swift` declares ⌘R and Esc as
+`UIKeyCommand`s in a **Measurement** menu (`buildMenu(with:)`); after
+every frame `_PrimaryKeys` (`lib/ui/adaptive.dart`) sends the page in
+front's action on the `hoplens/keys` channel, the menu names the command
+after it ("Check again", "Stop") and enables only the one that applies;
+one chosen or pressed comes back to Dart, which runs the page in front's
+action. A disabled command (nothing in front, a sheet over the page)
+leaves the key to Flutter, so Esc still closes a sheet. Verified in
+widget tests and the iOS build, not yet on an iPad (or the iPad app on a
+Mac, which shows the same menu bar).
 
 **Item 6 (store), the part without the stores.** The screenshot tests
 render tablet sets for the stores: a 13" iPad on its side and a 10"
