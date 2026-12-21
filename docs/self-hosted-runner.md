@@ -110,6 +110,10 @@ sudo xcode-select -s /Applications/Xcode.app
 sudo xcodebuild -license accept
 sudo xcodebuild -runFirstLaunch
 xcodebuild -downloadPlatform iOS
+# CocoaPods for the iOS builds (the Rust bridge is a CocoaPods plugin;
+# GitHub's macOS images have it). Homebrew's /opt/homebrew/bin is on the
+# jobs' PATH.
+brew install cocoapods
 # The guard, root's.
 curl -fsSLO https://raw.githubusercontent.com/rusnino/hoplens/main/.github/runner/guard.sh
 sudo mkdir -p /usr/local/libexec
@@ -129,8 +133,9 @@ curl -fsSLO https://raw.githubusercontent.com/rusnino/hoplens/main/.github/runne
 bash setup-mac.sh
 ```
 
-It refuses to run as an administrator or without the guard, checks Xcode and
-the simulator runtime (and gives this user an iPhone simulator), installs
+It refuses to run as an administrator or without the guard, checks Xcode,
+the simulator runtime (and gives this user an iPhone simulator) and
+CocoaPods, installs
 rustup and iperf3 (the bandwidth device tests' server) in this home,
 downloads the newest runner and checks its SHA-256 against the release
 notes, registers it with the label `hoplens` and the guard, and starts it as

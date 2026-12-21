@@ -7,9 +7,11 @@
 #
 #   bash setup-mac.sh          # asks for the runner registration token
 #
-# It installs into this user's home only: rustup, iperf3 (for the bandwidth
-# device tests), the GitHub Actions runner (checksum checked) registered to
-# rusnino/hoplens with the label "hoplens", and the runner's LaunchAgent.
+# It checks what an administrator installs (Xcode, the iOS runtime,
+# CocoaPods, the guard) and installs into this user's home only: rustup,
+# iperf3 (for the bandwidth device tests), the GitHub Actions runner
+# (checksum checked) registered to rusnino/hoplens with the label
+# "hoplens", and the runner's LaunchAgent.
 # Safe to run again; a new token re-registers the runner (--replace).
 set -euo pipefail
 
@@ -42,6 +44,11 @@ esac
 # sed, not head: head exits after the first line, and a later line then
 # kills xcodebuild with SIGPIPE, which pipefail and -e turn into a silent stop.
 xcodebuild -version | sed -n 1p
+# flutter build ios needs CocoaPods (the Rust bridge is a CocoaPods plugin);
+# without it the iOS jobs fail with "CocoaPods not installed". Homebrew's,
+# installed by an administrator, on the jobs' PATH (.path below).
+(PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" && command -v pod >/dev/null) ||
+  die "no CocoaPods: an administrator runs brew install cocoapods"
 runtime=$(xcrun simctl list runtimes available -j | /usr/bin/python3 -c '
 import json, sys
 ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS"]
