@@ -90,6 +90,23 @@ Estimates for this project, not measurements on the owner's Mac:
   the jobs of one merge. An 8-core Mac with warm caches should need roughly
   half, in a row on one runner; a fanless MacBook Air slows down in a long
   build, and the first run downloads everything.
+- **The runner's session on screen for the simulators.** A simulator draws
+  through the GPU, which macOS seems to give only to the session on screen:
+  with `hoplens-ci` switched to the background (fast user switching) the
+  simulator boots but starts no app — `backboardd` logs
+  `IOSurfaceQueryTransactionList got non-success return from kernel` and the
+  screen stays at the Apple logo; with its session in front the same iPhone
+  passed (2026-12-21). Builds, `core` and the CLI do not need it. So leave
+  the Mac on `hoplens-ci`'s session when it is not in use (whether a locked
+  screen is enough is not checked yet),
+  or switch to it before merging: the iOS device jobs check it first and,
+  if another session is on screen, fail at once with what to do — switch to
+  `hoplens-ci`, then **Re-run failed jobs** (a release waits for the
+  iPhone's).
+- **Flutter from the tool cache.** The SDK stays in the runner's tool cache
+  (`_work/_tool/flutter`) between jobs, so the iOS jobs restore GitHub's
+  2 GB Flutter cache only on GitHub's runners: on the Mac the download
+  crawled for up to 12 minutes and then timed out.
 - **Awake, online and on power** when merging. A MacBook sleeps with the lid
   closed (unless it runs closed with a display);
   `sudo pmset -c sleep 0` keeps it awake on the charger.

@@ -48,7 +48,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # The self-hosted Mac keeps the SDK in its tool cache between jobs;
+          # restoring GitHub's 2 GB cache there took up to 12 minutes and
+          # then timed out.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: flutter pub get
       - run: flutter test
       # Unsigned build: proves the iOS toolchain and the Rust bridge link.
@@ -97,6 +100,20 @@ jobs:
       run:
         working-directory: app
     steps:
+      # A simulator draws through the GPU, which macOS gives only to the
+      # session on screen (docs/self-hosted-runner.md): on the Mac, stop at
+      # once, with what to do, when the runner user's session is in the
+      # background, instead of a simulator that starts no app.
+      - name: The runner's session is on screen
+        if: runner.environment == 'self-hosted'
+        working-directory: .
+        run: |
+          me=$(id -un)
+          console=$(stat -f %Su /dev/console)
+          if [ "$console" != "$me" ]; then
+            echo "::error::The simulators need $me's session on screen, and $console's is: switch to $me on the Mac (fast user switching), then Re-run failed jobs."
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -111,7 +128,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # The self-hosted Mac keeps the SDK in its tool cache between jobs;
+          # restoring GitHub's 2 GB cache there took up to 12 minutes and
+          # then timed out.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: flutter pub get
       - name: Boot an ${{ matrix.device }} simulator
         env:
@@ -148,6 +168,7 @@ jobs:
       - name: Start Settings on the simulator
         env:
           DEVICE: ${{ matrix.device }}
+          RUNNER_KIND: ${{ runner.environment }}
         run: |
           start=$SECONDS
           xcrun simctl launch "$SIMULATOR" com.apple.Preferences &
@@ -159,10 +180,11 @@ jobs:
           if kill -0 "$pid" 2>/dev/null; then
             kill "$pid" || true
             # The app would hang the same way (on the Mac the iPad did, for
-            # 40 minutes): the iPad's job stops here, and the screenshot
-            # below shows why. The iPhone's, which a release waits for, goes
-            # on: its first launch on a fresh runner can be slow.
-            if [ "$DEVICE" = iPad ]; then
+            # 40 minutes): the job stops here, and the screenshot below
+            # shows why. Only the iPhone's on GitHub's runners goes on: a
+            # release waits for it, and its first launch on a fresh runner
+            # can be slow.
+            if [ "$DEVICE" = iPad ] || [ "$RUNNER_KIND" = self-hosted ]; then
               echo "::error::Settings did not start on the simulator in 2 minutes: it starts no app"
               exit 1
             fi
