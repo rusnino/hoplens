@@ -7,6 +7,12 @@ on:
   pull_request:
     paths: ["app/**", "core/**", ".github/workflows/ios.yml", ".github/scripts/check-privacy-manifest.py", ".github/scripts/device-tests.sh"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: Device tests on this simulator only, without the build (iPhone, iPad); all — everything
+        type: choice
+        options: [all, iPhone, iPad]
+        default: all
 
 permissions:
   contents: read
@@ -19,6 +25,8 @@ env:
 
 jobs:
   build:
+    # Not for a run of one simulator's device tests (Run workflow › only).
+    if: github.event_name != 'workflow_dispatch' || inputs.only == 'all'
     # GitHub's macOS runners are free and unlimited for public repositories.
     # main and v* tags go to Ruslan's Mac when the repository variable
     # MAC_RUNNER is 'self' (docs/self-hosted-runner.md); pull requests and
@@ -82,8 +90,9 @@ jobs:
       matrix:
         # The iPad only where the jobs run on Ruslan's Mac (main, v* tags):
         # GitHub's macOS runners are scarce, so pull requests test an iPhone.
-        # One runner there, so the iPad job runs after the iPhone's.
-        device: ${{ fromJSON(vars.MAC_RUNNER == 'self' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && '["iPhone","iPad"]' || '["iPhone"]') }}
+        # One runner there, so the iPad job runs after the iPhone's. Run
+        # workflow with "only": that simulator alone, wherever the run goes.
+        device: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.only != 'all' && format('["{0}"]', inputs.only) || (vars.MAC_RUNNER == 'self' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && '["iPhone","iPad"]' || '["iPhone"]')) }}
     defaults:
       run:
         working-directory: app
@@ -132,6 +141,26 @@ jobs:
           echo "$runtime: $(xcrun simctl list devices | grep "$udid")"
           xcrun simctl bootstatus "$udid" -b
           echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+      # Can the simulator start an app at all? Settings, at most 2 minutes:
+      # on the Mac the iPad's launch of the app hung (docs/testing.md); this
+      # tells a simulator that starts nothing from the app's own trouble,
+      # and a first launch done here is not the tests' to wait for.
+      - name: Start Settings on the simulator
+        run: |
+          start=$SECONDS
+          xcrun simctl launch "$SIMULATOR" com.apple.Preferences &
+          pid=$!
+          for _ in $(seq 120); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" || true
+            echo "::warning::Settings did not start on the simulator in 2 minutes"
+          else
+            echo "Settings started in $((SECONDS - start)) s"
+            xcrun simctl terminate "$SIMULATOR" com.apple.Preferences || true
+          fi
       # Real iperf3 and xfr servers on the host for the bandwidth device
       # tests; the simulator shares the host's network.
       - name: Bandwidth servers on the host
@@ -152,6 +181,29 @@ jobs:
           cat "$RUNNER_TEMP/xfr.log"
           exit 1
       - run: bash ../.github/scripts/device-tests.sh "$SIMULATOR" 127.0.0.1
+      # What the simulator shows and logged when the tests did not pass: a
+      # screenshot (a system alert over the app, a stuck launch screen), the
+      # launch's log lines and what runs. An artifact of the run.
+      - name: What the simulator shows
+        if: failure() && env.SIMULATOR != ''
+        working-directory: .
+        run: |
+          out="$RUNNER_TEMP/simulator"
+          mkdir -p "$out"
+          xcrun simctl io "$SIMULATOR" screenshot "$out/screen.png" || true
+          xcrun simctl spawn "$SIMULATOR" launchctl list > "$out/launchctl.txt" 2>&1 || true
+          xcrun simctl spawn "$SIMULATOR" log show --last 20m --style compact \
+            --predicate 'process == "SpringBoard" OR process == "Runner" OR process == "FrontBoard" OR subsystem BEGINSWITH "com.apple.FrontBoard" OR eventMessage CONTAINS[c] "hoplens"' \
+            2>&1 | tail -n 3000 > "$out/log.txt" || true
+          xcrun simctl list devices | grep "$SIMULATOR" > "$out/device.txt" || true
+          ls -la "$out"
+      - name: Keep the simulator's screenshot and log
+        if: failure() && env.SIMULATOR != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-${{ matrix.device }}
+          path: ${{ runner.temp }}/simulator
+          retention-days: 7
       # A booted simulator keeps 1–2 GB of the self-hosted Mac's memory until
       # it is shut down; GitHub's runners are thrown away anyway.
       - name: Shut the simulator down
