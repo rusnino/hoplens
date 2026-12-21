@@ -175,9 +175,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       Connect, the 10" set to Play (both rendered in
       `docs/screenshots/store/`), and Play's large-screen app quality
       checklist — [docs/store/listing.md](docs/store/listing.md)
-- [ ] In CI: the iPad simulator for the device tests (the Pixel Tablet and
-      Pixel Fold emulators run them since the CI change below) —
-      [docs/testing.md](docs/testing.md#device-tests)
 
 **Features**
 
@@ -404,3 +401,7 @@ dependencies):
   `pixel_tablet`, `pixel_fold`, API 35), with a test of the whole app at
   the device's own size (the rail or the bottom bar, a tool, no overflow);
   not yet holding back a release — [docs/testing.md](docs/testing.md#device-tests)
+- An iPad simulator for the device tests where the iOS jobs run on the
+  owner's Mac (`main`, `v*` tags; pull requests keep the iPhone only), not
+  yet holding back a release; every simulator shut down after the tests, so
+  none stays booted on the Mac — [docs/testing.md](docs/testing.md#device-tests)

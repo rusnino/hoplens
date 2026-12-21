@@ -19,7 +19,7 @@
 | Keyboard and pointer | ⌘R / Ctrl+R starts a tool (the other platform's shortcut does nothing), Esc stops it and it is saved; only the page in front answers (not a measurement kept running out of sight); iPadOS's native key commands: the page in front's action sent to them ("Start", then "Stop", nothing on the Tools list), the commands run from the menu; a secondary click opens a hop's actions | `flutter test test/keyboard_pointer_test.dart` |
 | Screenshots | Golden images of both UIs, light and dark (a screen only one platform has, such as the iOS hop context menu, only there) | `flutter test screenshots` |
 | Builds | Android APK, unsigned iOS build with a symbol check of the Rust bridge | CI `android`, `ios` |
-| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop (and a UDP one on Android), a DNS lookup, the target screen tracing end to end, the whole app at the device's own size (the rail or the bottom bar, Tools, a tool; no overflow), keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators: API 29 and 35, and API 35 as the Pixel Tablet and the Pixel Fold) and `ios / device` (simulator) |
+| Device tests | The built app with the real Rust core: interfaces, ICMP ping of 127.0.0.1 and ::1, a traceroute hop (and a UDP one on Android), a DNS lookup, the target screen tracing end to end, the whole app at the device's own size (the rail or the bottom bar, Tools, a tool; no overflow), keep-awake, report images, bandwidth against real iperf3 and xfr servers on the host | `flutter test integration_test -d <device>`; CI `android / device` (emulators: API 29 and 35, and API 35 as the Pixel Tablet and the Pixel Fold) and `ios / device` (an iPhone simulator; on the owner's Mac an iPad one too) |
 
 **Netns multipath flake (fixed in December 2026).** Three times the
 IPv6 multipath test lost every probe through one second-hop router in one
@@ -54,9 +54,14 @@ emulators run them at large sizes, with the AVD hardware profiles
 `pixel_fold` (unfolded, about 840 dp wide), so "the app at this screen's
 size" sees the rail and real fonts at those widths; they are
 `continue-on-error` for now — a failure shows on the run but does not hold
-back a release — until they have proved as steady as the phone ones. The
-iPad simulator is not in CI yet (macOS runners are scarce, see
-[self-hosted-runner.md](self-hosted-runner.md)). CI runs them through
+back a release — until they have proved as steady as the phone ones. Where
+the iOS jobs run on the owner's Mac (`main` and `v*` tags,
+[self-hosted-runner.md](self-hosted-runner.md)) an iPad simulator runs them
+after the iPhone, `continue-on-error` too; pull requests test the iPhone
+only, as GitHub's macOS runners are scarce. On the Mac both take its newest
+iOS runtime (the current Xcode's), on GitHub's runners the image's; a
+simulator of the kind missing for that runtime is made from the newest
+device type it takes, and every simulator is shut down after the tests. CI runs them through
 `.github/scripts/device-tests.sh`, which runs them once more when the Dart
 Development Service fails to start (the API 35 emulator does that often,
 before any test runs) and never for a failing test. Before that second run

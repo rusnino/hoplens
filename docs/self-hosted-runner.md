@@ -13,6 +13,7 @@ GitHub's runners. It is off until the repository variable `MAC_RUNNER` is
 | `core` | Rust core (macos-latest) | a push to `main` | 1–5 min |
 | `ios` | build (unsigned) | a push to `main` | 13–16 min |
 | `ios` | Device tests (iOS simulator) | a push to `main` | 13–21 min |
+| `ios` | Device tests (iOS simulator, iPad) | a push to `main` | — (only here) |
 | `cli-release` | Build (macos) | a `v*` tag | 3–4 min |
 
 Each job's `runs-on` sends it to the runner labelled `hoplens` when
