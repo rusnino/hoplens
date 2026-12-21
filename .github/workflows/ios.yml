@@ -48,7 +48,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # The self-hosted Mac keeps the SDK in its tool cache between jobs;
+          # restoring GitHub's 2 GB cache there took up to 12 minutes and
+          # then timed out.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: flutter pub get
       - run: flutter test
       # Unsigned build: proves the iOS toolchain and the Rust bridge link.
@@ -111,7 +114,10 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+          # The self-hosted Mac keeps the SDK in its tool cache between jobs;
+          # restoring GitHub's 2 GB cache there took up to 12 minutes and
+          # then timed out.
+          cache: ${{ runner.environment == 'github-hosted' }}
       - run: flutter pub get
       - name: Boot an ${{ matrix.device }} simulator
         env:
