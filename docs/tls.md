@@ -177,8 +177,13 @@ want two or more. The **Transparency** line counts the embedded ones and
 `--chain` lists each log's ID and date. A company CA or an interceptor
 usually embeds none — another sign of the interception the trust stores
 already show. The timestamps' signatures are not checked (that needs the
-browsers' list of logs), and SCTs a server sends in the handshake instead
-are not seen.
+browsers' list of logs). A server can also send SCTs in the handshake
+instead of the CA embedding them: since v0.78 the app reads them with
+`hoplens_tls::handshake_scts`, one more hello built by hand ([versions and
+ciphers](#versions-and-ciphers)) — TLS 1.2 with the
+signed_certificate_timestamp extension, whose ServerHello comes in plain
+text. TLS 1.3 sends them encrypted, with the certificate, out of reach of
+a hello read without a key; a server of TLS 1.3 only shows none.
 
 **OCSP stapling**: the server can attach its CA's signed answer about its
 certificate to the handshake (rustls asks for it). The **OCSP** line shows
@@ -187,6 +192,33 @@ the verdict to **revoked** (a failure in the doctor). The answer's signature
 is not checked: a server gains nothing by stapling a forged "good" over
 stapling none. Not stapled is normal and not shown: many CAs, Let's Encrypt
 among them, no longer run OCSP and publish revocations in CRLs only.
+
+## Revocation from the CA
+
+Since v0.78, `hoplens_tls::revocation` (`core/tls/src/revocation.rs`) asks
+the certificate's CA itself, at the addresses the certificate names, and
+the app does it after each check (`check_addr_chain` hands it the
+certificates as sent):
+
+1. **OCSP**: the responder in Authority Information Access gets an
+   RFC 6960 request (the issuer's name and key hashed with SHA-1, the
+   serial) by `POST` over plain HTTP. The issuer is the next certificate
+   the server sent, or the one AIA's caIssuers points at.
+2. **CRL**, if OCSP is not named or does not answer: the CRL Distribution
+   Point is downloaded (12 MB at most) and searched for the serial.
+
+The answer comes over plain HTTP, where anyone in between could forge it,
+so its **signature is checked** — by the issuer's key, or an OCSP
+responder certificate the issuer signed for OCSP signing (x509-parser's
+`verify` with ring). A signature that does not check is no answer (the next
+source is asked); one ring cannot check (an unusual algorithm) is kept and
+said so. A signed *revoked* makes the app's verdict **revoked**; no answer
+leaves the verdict as it was, with why (no addresses, self-signed, the
+responder down, the list too big). Times: 5 s for each connection and read,
+redirects followed twice.
+
+The CA learns which certificate was asked about and from which address,
+as with the phone's own check ([privacy.md](privacy.md)).
 
 ## Versions and ciphers
 
@@ -278,8 +310,10 @@ the IP version chosen for the target (NAT64 on an IPv6-only network).
 
 The screen shows the verdict as a card (a headline and the core's
 sentence), then the certificate (names, validity and days left, the issuer
-chain, the key), trust (the public web, the stapled OCSP answer, the
-Certificate Transparency logs embedded in the certificate), STARTTLS with
+chain, the key), trust (the public web, revocation from its CA — since
+v0.78, asked once the check is done, [above](#revocation-from-the-ca) —
+the stapled OCSP answer, the Certificate Transparency logs embedded in the
+certificate and those of a TLS 1.2 handshake), STARTTLS with
 the server's greeting, the
 connection, the HTTP answer, the time of each step and the chain as sent,
 each certificate with its SHA-256 (a tap copies it). Shared as text, an
@@ -342,7 +376,8 @@ a TLS port opens its TLS check.
 
 ## Not checked
 
-Revocation beyond a stapled answer (asking the CA's OCSP responder, CRLs),
-the signatures of SCTs and OCSP answers, HSTS, SSL 2.0 (its hello has
-another format), the key exchange groups a server accepts, and client
-certificates — the backlog in [ROADMAP.md](../ROADMAP.md).
+In `hoplens tls` and the doctor, revocation beyond a stapled answer; the
+signatures of SCTs and of stapled OCSP answers; SCTs in a TLS 1.3
+handshake; delta and partitioned CRLs; HSTS, SSL 2.0 (its hello has another
+format), the key exchange groups a server accepts, and client certificates
+— the backlog in [ROADMAP.md](../ROADMAP.md).

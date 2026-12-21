@@ -276,6 +276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LanNetwork> dco_decode_list_lan_network(dynamic raw);
 
   @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
+
+  @protected
   List<MonitorEvent> dco_decode_list_monitor_event(dynamic raw);
 
   @protected
@@ -423,6 +426,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
+  List<TlsSct>? dco_decode_opt_list_tls_sct(dynamic raw);
+
+  @protected
   PathMtu dco_decode_path_mtu(dynamic raw);
 
   @protected
@@ -460,6 +466,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TlsReport dco_decode_tls_report(dynamic raw);
+
+  @protected
+  TlsRevocation dco_decode_tls_revocation(dynamic raw);
 
   @protected
   TlsSct dco_decode_tls_sct(dynamic raw);
@@ -750,6 +759,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LanNetwork> sse_decode_list_lan_network(SseDeserializer deserializer);
 
   @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<MonitorEvent> sse_decode_list_monitor_event(
     SseDeserializer deserializer,
   );
@@ -917,6 +931,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  List<TlsSct>? sse_decode_opt_list_tls_sct(SseDeserializer deserializer);
+
+  @protected
   PathMtu sse_decode_path_mtu(SseDeserializer deserializer);
 
   @protected
@@ -954,6 +971,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TlsReport sse_decode_tls_report(SseDeserializer deserializer);
+
+  @protected
+  TlsRevocation sse_decode_tls_revocation(SseDeserializer deserializer);
 
   @protected
   TlsSct sse_decode_tls_sct(SseDeserializer deserializer);
@@ -1299,6 +1319,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_list_prim_u_8_strict(
+    List<Uint8List> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_monitor_event(
     List<MonitorEvent> self,
     SseSerializer serializer,
@@ -1527,6 +1553,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_tls_sct(
+    List<TlsSct>? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_path_mtu(PathMtu self, SseSerializer serializer);
 
   @protected
@@ -1564,6 +1596,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tls_report(TlsReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_revocation(TlsRevocation self, SseSerializer serializer);
 
   @protected
   void sse_encode_tls_sct(TlsSct self, SseSerializer serializer);

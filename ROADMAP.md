@@ -91,6 +91,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.75 | iPad keyboard: **⌘R and Esc listed by iPadOS** — the menu bar (iPadOS 26) or the overlay shown while ⌘ is held — as native `UIKeyCommand`s in a Measurement menu, named after the page in front's action ("Check again", "Stop") and enabled only when it applies; chosen from the menu or pressed, they run it through Dart — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.76 | Network doctor: **Open in HopLens** — a run `hoplens doctor --save` wrote opens straight from AirDrop, Files, a file manager or a messenger (an iOS document type for JSON, Android `VIEW` / `SEND` intents), is kept with the saved runs and shown as its report — [docs/doctor.md](docs/doctor.md#in-the-app) |
 | v0.77 | TLS check: **versions and ciphers** a server accepts — SSL 3.0 to TLS 1.3 and every cipher suite, graded (strong, CBC, no forward secrecy, weak) with the server's own order, from hand-built ClientHellos in `core/tls` (no raw sockets), on a tap — [docs/tls.md](docs/tls.md#versions-and-ciphers) |
+| v0.78 | TLS check: **revocation from the CA** — its OCSP responder, else its CRL, at the addresses in the certificate, the answer's signature checked against the issuer (`hoplens_tls::revocation`); a signed *revoked* is the verdict — and the **SCTs of a TLS 1.2 handshake** (`handshake_scts`); asked once the check is done — [docs/tls.md](docs/tls.md#revocation-from-the-ca) |
 
 ## Backlog
 
@@ -136,6 +137,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       router's web interface and a mail server's STARTTLS port, on Wi-Fi and
       mobile data (a carrier's middlebox may answer old hellos itself) —
       [docs/tls.md](docs/tls.md#versions-and-ciphers)
+- [ ] On real phones (v0.78): Revocation, from its CA for a Let's Encrypt
+      site (CRL only), a DigiCert or Sectigo one (OCSP), and revoked.badssl.com
+      (revoked), on Wi-Fi and mobile data —
+      [docs/tls.md](docs/tls.md#revocation-from-the-ca)
 - [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
       with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
       answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
@@ -257,14 +262,18 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] TLS check, next: revocation from the CA (asking its OCSP responder,
-      CRLs), checking SCT and OCSP signatures (the browsers' log list), SCTs
-      sent in the handshake; the key exchange groups a server accepts;
+- [ ] TLS check, next: checking SCT signatures (the browsers' log list)
+      and stapled OCSP signatures; SCTs in a TLS 1.3 handshake (needs the
+      key); delta and partitioned CRLs; the key exchange groups a server accepts;
       post-quantum key exchange once rustls' ring provider has it; service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
 - [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
       Wake-on-LAN since v0.68), with `--to` and `--port` —
       [docs/scanning.md](docs/scanning.md#wake-on-lan)
+- [ ] CLI: `hoplens tls --revocation` over `hoplens_tls::revocation` and
+      `check_addr_chain` (the app asks the CA since v0.78), and the
+      handshake's SCTs (`handshake_scts`) in `--chain` —
+      [docs/tls.md](docs/tls.md#revocation-from-the-ca)
 - [ ] CLI: `hoplens tls --versions` over `hoplens_tls::accepts` (the
       app's Versions and ciphers since v0.77), with the `accepts` object in
       `--json` — [docs/tls.md](docs/tls.md#versions-and-ciphers)

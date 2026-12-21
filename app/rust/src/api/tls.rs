@@ -30,6 +30,8 @@ pub struct TlsCert {
     /// Embedded Certificate Transparency timestamps (signatures not
     /// checked).
     pub scts: Vec<TlsSct>,
+    /// The certificate itself (DER), for asking its CA ([tls_revocation]).
+    pub der: Vec<u8>,
 }
 
 /// A log's promise to publish the certificate.
@@ -124,7 +126,7 @@ pub struct TlsReport {
 pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> {
     let (t, ip, dns) = resolve(&target, family)?;
     let opts = t.options(TIMEOUT, tls::IpVersion::Any);
-    let mut r = tls::check_addr(
+    let (mut r, certs) = tls::check_addr_chain(
         SocketAddr::new(ip, t.port),
         &t.host,
         &opts,
@@ -132,7 +134,11 @@ pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> 
     )
     .map_err(|e| connect_error(ip, &t, e))?;
     r.timings.dns = dns;
-    Ok(tls_report(&r))
+    let mut report = tls_report(&r);
+    for (cert, der) in report.chain.iter_mut().zip(&certs) {
+        cert.der = der.to_vec();
+    }
+    Ok(report)
 }
 
 /// The target read as `hoplens tls` reads it, its address of the IP
@@ -251,6 +257,76 @@ pub fn tls_accepts(target: String, family: IpFamily) -> anyhow::Result<TlsAccept
     })
 }
 
+/// What the certificate's CA says about it, asked by the app.
+pub struct TlsRevocation {
+    /// "ocsp", "crl"; none when nothing answered.
+    pub source: Option<String>,
+    /// The address asked last.
+    pub url: Option<String>,
+    /// "good", "revoked", "unknown", "unavailable".
+    pub status: String,
+    /// When it was revoked, Unix seconds.
+    pub revoked: Option<i64>,
+    pub this_update: Option<i64>,
+    pub next_update: Option<i64>,
+    /// The answer's signature checked against the issuer's key.
+    pub signed: bool,
+    /// Why there is no answer ("unavailable").
+    pub reason: Option<String>,
+    /// What failed on the way: "OCSP http://…: no answer in 5 s".
+    pub tried: Vec<String>,
+    /// The answer in a sentence, lowercase first.
+    pub summary: String,
+}
+
+/// Asks the CA of `chain`'s first certificate (DER, as [TlsCert::der])
+/// whether it was revoked: its OCSP responder, else its CRL, at the
+/// addresses the certificate names (`hoplens_tls::revocation`). The CA
+/// learns which certificate was asked about.
+pub fn tls_revocation(chain: Vec<Vec<u8>>) -> TlsRevocation {
+    let certs: Vec<_> = chain
+        .into_iter()
+        .map(rustls::pki_types::CertificateDer::from)
+        .collect();
+    let r = tls::revocation(&certs, TIMEOUT);
+    TlsRevocation {
+        source: r.source.map(|s| s.id().to_owned()),
+        url: r.url.clone(),
+        status: r.status.id().to_owned(),
+        revoked: match r.status {
+            tls::RevocationStatus::Revoked(at) => at,
+            _ => None,
+        },
+        this_update: r.this_update,
+        next_update: r.next_update,
+        signed: r.signed,
+        reason: match &r.status {
+            tls::RevocationStatus::Unavailable(why) => Some(why.clone()),
+            _ => None,
+        },
+        tried: r.tried.clone(),
+        summary: r.summary(),
+    }
+}
+
+/// The Certificate Transparency timestamps the server at `target` sends in
+/// a TLS 1.2 ServerHello (`hoplens_tls::handshake_scts`); none when it
+/// speaks TLS 1.3 only, where they come encrypted.
+pub fn tls_handshake_scts(target: String, family: IpFamily) -> anyhow::Result<Option<Vec<TlsSct>>> {
+    let (t, ip, _) = resolve(&target, family)?;
+    let opts = t.options(TIMEOUT, tls::IpVersion::Any);
+    let scts = tls::handshake_scts(SocketAddr::new(ip, t.port), &t.host, &opts)
+        .map_err(|e| anyhow!("{e}"))?;
+    Ok(scts.map(|list| {
+        list.into_iter()
+            .map(|s| TlsSct {
+                log_id: s.log_id,
+                logged: s.timestamp,
+            })
+            .collect()
+    }))
+}
+
 fn connect_error(ip: IpAddr, t: &tls::Target, e: io::Error) -> anyhow::Error {
     let (host, port) = (&t.host, t.port);
     match e.kind() {
@@ -315,6 +391,7 @@ pub(crate) fn tls_report(r: &tls::Report) -> TlsReport {
                         logged: t.timestamp,
                     })
                     .collect(),
+                der: Vec::new(),
             })
             .collect(),
         public_trusted,

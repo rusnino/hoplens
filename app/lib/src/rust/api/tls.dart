@@ -32,6 +32,24 @@ Future<TlsAccepts> tlsAccepts({
 }) =>
     RustLib.instance.api.crateApiTlsTlsAccepts(target: target, family: family);
 
+/// Asks the CA of `chain`'s first certificate (DER, as [TlsCert::der])
+/// whether it was revoked: its OCSP responder, else its CRL, at the
+/// addresses the certificate names (`hoplens_tls::revocation`). The CA
+/// learns which certificate was asked about.
+Future<TlsRevocation> tlsRevocation({required List<Uint8List> chain}) =>
+    RustLib.instance.api.crateApiTlsTlsRevocation(chain: chain);
+
+/// The Certificate Transparency timestamps the server at `target` sends in
+/// a TLS 1.2 ServerHello (`hoplens_tls::handshake_scts`); none when it
+/// speaks TLS 1.3 only, where they come encrypted.
+Future<List<TlsSct>?> tlsHandshakeScts({
+  required String target,
+  required IpFamily family,
+}) => RustLib.instance.api.crateApiTlsTlsHandshakeScts(
+  target: target,
+  family: family,
+);
+
 /// The versions and cipher suites a server accepts.
 class TlsAccepts {
   final String host;
@@ -112,6 +130,9 @@ class TlsCert {
   /// checked).
   final List<TlsSct> scts;
 
+  /// The certificate itself (DER), for asking its CA ([tls_revocation]).
+  final Uint8List der;
+
   const TlsCert({
     required this.subject,
     required this.issuer,
@@ -122,6 +143,7 @@ class TlsCert {
     required this.selfSigned,
     required this.sha256,
     required this.scts,
+    required this.der,
   });
 
   @override
@@ -134,7 +156,8 @@ class TlsCert {
       key.hashCode ^
       selfSigned.hashCode ^
       sha256.hashCode ^
-      scts.hashCode;
+      scts.hashCode ^
+      der.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -149,7 +172,8 @@ class TlsCert {
           key == other.key &&
           selfSigned == other.selfSigned &&
           sha256 == other.sha256 &&
-          scts == other.scts;
+          scts == other.scts &&
+          der == other.der;
 }
 
 /// The answer to `GET /` over the connection.
@@ -385,6 +409,77 @@ class TlsReport {
           interceptor == other.interceptor &&
           daysLeft == other.daysLeft &&
           rootIssuer == other.rootIssuer;
+}
+
+/// What the certificate's CA says about it, asked by the app.
+class TlsRevocation {
+  /// "ocsp", "crl"; none when nothing answered.
+  final String? source;
+
+  /// The address asked last.
+  final String? url;
+
+  /// "good", "revoked", "unknown", "unavailable".
+  final String status;
+
+  /// When it was revoked, Unix seconds.
+  final PlatformInt64? revoked;
+  final PlatformInt64? thisUpdate;
+  final PlatformInt64? nextUpdate;
+
+  /// The answer's signature checked against the issuer's key.
+  final bool signed;
+
+  /// Why there is no answer ("unavailable").
+  final String? reason;
+
+  /// What failed on the way: "OCSP http://…: no answer in 5 s".
+  final List<String> tried;
+
+  /// The answer in a sentence, lowercase first.
+  final String summary;
+
+  const TlsRevocation({
+    this.source,
+    this.url,
+    required this.status,
+    this.revoked,
+    this.thisUpdate,
+    this.nextUpdate,
+    required this.signed,
+    this.reason,
+    required this.tried,
+    required this.summary,
+  });
+
+  @override
+  int get hashCode =>
+      source.hashCode ^
+      url.hashCode ^
+      status.hashCode ^
+      revoked.hashCode ^
+      thisUpdate.hashCode ^
+      nextUpdate.hashCode ^
+      signed.hashCode ^
+      reason.hashCode ^
+      tried.hashCode ^
+      summary.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsRevocation &&
+          runtimeType == other.runtimeType &&
+          source == other.source &&
+          url == other.url &&
+          status == other.status &&
+          revoked == other.revoked &&
+          thisUpdate == other.thisUpdate &&
+          nextUpdate == other.nextUpdate &&
+          signed == other.signed &&
+          reason == other.reason &&
+          tried == other.tried &&
+          summary == other.summary;
 }
 
 /// A log's promise to publish the certificate.

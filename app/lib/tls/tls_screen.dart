@@ -69,6 +69,12 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   bool _asking = false;
   String? _askError;
 
+  /// What the certificate's CA says, and the SCTs of a TLS 1.2 handshake:
+  /// asked once the check is done.
+  TlsRevocation? _revocation;
+  List<TlsSct>? _handshakeScts;
+  bool _askingCa = false;
+
   @override
   void initState() {
     super.initState();
@@ -99,6 +105,9 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
       _accepts = null;
       _asking = false;
       _askError = null;
+      _revocation = null;
+      _handshakeScts = null;
+      _askingCa = false;
     });
     try {
       final r = await widget.engine.tlsCheck(asked, family: _family);
@@ -111,6 +120,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
       });
       verdictHaptic(context, [tlsVerdict(r).severity]);
       saveToHistory(_shared(r), engine: widget.engine);
+      unawaited(_askCa(r, run));
     } catch (e) {
       if (!mounted || run != _run) return;
       setState(() {
@@ -118,6 +128,31 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
         _busy = false;
       });
     }
+  }
+
+  /// Revocation from the certificate's CA (OCSP, else its CRL) and the
+  /// SCTs a TLS 1.2 handshake carries; added to the run's history entry.
+  Future<void> _askCa(TlsReport r, int run) async {
+    final chain = [for (final c in r.chain) c.der];
+    if (chain.isEmpty || chain.first.isEmpty) return;
+    setState(() => _askingCa = true);
+    final revocation = widget.engine
+        .tlsRevocation(chain)
+        .then<TlsRevocation?>((r) => r, onError: (Object _) => null);
+    final scts = widget.engine
+        .tlsHandshakeScts(_asked, family: _family)
+        .then<List<TlsSct>?>((s) => s, onError: (Object _) => null);
+    final (ca, sent) = await (revocation, scts).wait;
+    if (!mounted || run != _run) return;
+    final before = tlsVerdictWith(r, null).severity;
+    setState(() {
+      _revocation = ca;
+      _handshakeScts = sent;
+      _askingCa = false;
+    });
+    final now = tlsVerdictWith(r, ca).severity;
+    if (now != before) verdictHaptic(context, [now]);
+    saveToHistory(_shared(r), engine: widget.engine);
   }
 
   /// Which versions and suites the server accepts; added to the run's
@@ -162,7 +197,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   }
 
   Report _shared(TlsReport r) {
-    final v = tlsVerdict(r);
+    final v = tlsVerdictWith(r, _revocation);
     final leaf = r.chain.firstOrNull;
     final accepts = _accepts;
     return Report(
@@ -206,8 +241,13 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
         ('Public web (Mozilla roots)', _trustText(r)),
         if (r.deviceTrusted != null) ('This phone', _deviceText(r)),
         if (leaf != null) ...[
+          if (_revocation case final ca?)
+            ('Revocation (its CA)', revocationText(ca)),
           ('Revocation (stapled OCSP)', ocspText(r.ocsp)),
-          ('Certificate Transparency', transparencyText(leaf)),
+          (
+            'Certificate Transparency',
+            transparencyText(leaf, handshake: _handshakeScts),
+          ),
         ],
         if (accepts != null) ...[
           ('Versions and ciphers', acceptsVerdict(accepts).detail ?? ''),
@@ -254,7 +294,14 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
               ],
             ),
       // Nested: its `version` (TLS) would take the app's place.
-      json: {'tls': tlsJson(r, accepts: accepts)},
+      json: {
+        'tls': tlsJson(
+          r,
+          accepts: accepts,
+          revocation: _revocation,
+          handshakeScts: _handshakeScts,
+        ),
+      },
     );
   }
 
@@ -304,7 +351,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   List<Widget> _results(BuildContext context, TlsReport r) {
     final leaf = r.chain.firstOrNull;
     return [
-      VerdictCard(tlsVerdict(r)),
+      VerdictCard(tlsVerdictWith(r, _revocation)),
       if (leaf != null)
         AdaptiveSection(
           header: 'Certificate',
@@ -345,17 +392,30 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           footer:
               'Public web: the roots browsers trust (Mozilla’s). This phone: '
               'its own check, as its apps make it — with the CAs a profile, '
-              'a device manager or you installed; it may ask the CA online '
-              'whether the certificate was revoked. The stapled OCSP answer '
-              'and the logs’ timestamps are read as the server sends them; '
-              'their signatures are not checked.',
+              'a device manager or you installed. Its CA: the app asks the '
+              'CA’s OCSP responder, else its revocation list, at the '
+              'addresses in the certificate, and checks the answer’s '
+              'signature; the CA learns which certificate was asked about. '
+              'The stapled OCSP answer and the logs’ timestamps (in the '
+              'certificate, or a TLS 1.2 handshake) are read as sent; their '
+              'signatures are not checked.',
           children: [
             _row(context, 'Public web', _trustText(r)),
             if (r.deviceTrusted != null)
               _row(context, 'This phone', _deviceText(r)),
             if (leaf != null) ...[
-              _row(context, 'Revocation (OCSP)', ocspText(r.ocsp)),
-              _row(context, 'Certificate Transparency', transparencyText(leaf)),
+              if (_askingCa || _revocation != null)
+                AdaptiveTile(
+                  title: 'Revocation, from its CA',
+                  subtitle: revocationText(_revocation, asking: _askingCa),
+                  trailing: _askingCa ? const AdaptiveSpinner() : null,
+                ),
+              _row(context, 'Stapled OCSP', ocspText(r.ocsp)),
+              _row(
+                context,
+                'Certificate Transparency',
+                transparencyText(leaf, handshake: _handshakeScts),
+              ),
             ],
           ],
         ),
