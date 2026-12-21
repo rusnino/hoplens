@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 15 December 2026 (updated for v0.45)_
+_Effective: 22 December 2026 (updated for v0.76)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -37,7 +37,7 @@ In its own settings on your phone, HopLens also stores:
   pre-shared key;
 - the Network doctor runs you saved with **Save as when it worked** (one
   per network, ten at most) and the runs from a computer you opened in
-  **Saved runs**: their results and what they saw — the device's interface
+  **Saved runs** or with **Open in HopLens** from another app: their results and what they saw — the device's interface
   addresses, router, DNS servers, proxy settings, public addresses,
   provider and the clock — and, for a run of this phone, the kind of
   connection and the provider it was saved on, until you save that
@@ -141,7 +141,11 @@ there are public and need a GitHub account; GitHub handles them under its
 own privacy policy.
 
 The app does not access your location, contacts, files, camera, microphone,
-or hardware identifiers (MAC addresses are not read).
+or hardware identifiers (MAC addresses are not read). A file you open in
+HopLens from another app (since v0.76: AirDrop, Files, a file manager or a
+messenger) or pick in **Saved runs** is the only file it receives; it is
+read on your device, kept only if it is a Network doctor run, and the copy
+the system handed over is removed.
 
 ## Children
 

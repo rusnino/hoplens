@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,7 +20,10 @@ import '../netinfo/network_info_screen.dart';
 import '../ping/ping_screen.dart';
 import '../target/target_screen.dart';
 import '../trace/traceroute_screen.dart';
+import '../doctor/doctor_baseline.dart' show SavedRun;
 import '../doctor/doctor_screen.dart';
+import '../doctor/saved_runs.dart'
+    show OpenedFiles, SavedRunPage, keepComputerRun, savedRunTitle;
 import '../history/history_screen.dart';
 import '../ui/numbers.dart';
 import '../ui/pointer.dart';
@@ -86,6 +91,37 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     _local.addListener(_tabChanged);
     LiveMeasurements.instance.reveal = _reveal;
+    OpenedFiles.onOpened = _opened;
+    // A file that started the app is taken once the tabs are built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => OpenedFiles.listen());
+  }
+
+  /// "Open in HopLens": a run `hoplens doctor --save` wrote, kept with the
+  /// saved runs and shown over Overview; what is wrong with it otherwise.
+  Future<void> _opened({String? text, String? error}) async {
+    if (!mounted) return;
+    if (text == null) {
+      showNotice(context, 'Not opened: ${error ?? 'no file'}', error: true);
+      return;
+    }
+    final SavedRun run;
+    try {
+      run = await keepComputerRun(widget.engine, text);
+    } on FormatException catch (e) {
+      if (mounted) showNotice(context, e.message, error: true);
+      return;
+    }
+    if (!mounted) return;
+    final navigator = _showOverview();
+    if (navigator == null) return;
+    unawaited(
+      pushPage<bool>(
+        context,
+        navigator: navigator,
+        title: savedRunTitle(run),
+        builder: (_) => SavedRunPage(engine: widget.engine, run: run),
+      ),
+    );
   }
 
   /// A measurement opened from a Measuring list, still on its page: its
@@ -116,6 +152,7 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     final live = LiveMeasurements.instance;
     if (live.reveal == _reveal) live.reveal = null;
+    if (OpenedFiles.onOpened == _opened) OpenedFiles.onOpened = null;
     _sections.removeListener(_tabChanged);
     _local.dispose();
     _iosTabs.dispose();

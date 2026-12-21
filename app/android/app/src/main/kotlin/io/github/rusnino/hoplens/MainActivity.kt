@@ -14,6 +14,12 @@ class MainActivity : FlutterActivity() {
     /// The answer waiting for the file the user picks (openText).
     private var picked: MethodChannel.Result? = null
 
+    /// A file another app opened in HopLens ("Open in HopLens": a run
+    /// `hoplens doctor --save` wrote), until Dart takes it (takeOpened):
+    /// {"text": …} or {"error": …}.
+    private var opened: Map<String, String>? = null
+    private var files: MethodChannel? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The TLS check asks this phone's trust store too (PlatformTrust.kt).
@@ -57,25 +63,32 @@ class MainActivity : FlutterActivity() {
             }
         // A text file the user picks in the system's file picker (a run
         // `hoplens doctor --save` wrote on a computer, lib/doctor): the
-        // Storage Access Framework, so no storage permission.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/files")
-            .setMethodCallHandler { call, result ->
-                if (call.method != "openText") {
-                    result.notImplemented()
-                    return@setMethodCallHandler
+        // Storage Access Framework, so no storage permission. And the file
+        // another app opened in HopLens (receive below), when Dart takes it.
+        val files = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/files")
+        this.files = files
+        files.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "takeOpened" -> {
+                    result.success(opened)
+                    opened = null
                 }
-                picked?.success(null)
-                picked = result
-                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("*/*")
-                try {
-                    startActivityForResult(pick, OPEN_TEXT)
-                } catch (e: android.content.ActivityNotFoundException) {
-                    picked = null
-                    result.error("openText", "no file picker on this phone", null)
+                "openText" -> {
+                    picked?.success(null)
+                    picked = result
+                    val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                    try {
+                        startActivityForResult(pick, OPEN_TEXT)
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        picked = null
+                        result.error("openText", "no file picker on this phone", null)
+                    }
                 }
+                else -> result.notImplemented()
             }
+        }
         // The DNS servers of the active network, for lookups on networks that
         // block public resolvers (lib/lookup). Needs ACCESS_NETWORK_STATE.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hoplens/net")
@@ -120,6 +133,8 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Started by "Open in HopLens".
+        receive(intent)
     }
 
     // FlutterActivity is no ComponentActivity, so no Activity Result API.
@@ -133,33 +148,56 @@ class MainActivity : FlutterActivity() {
             result.success(null)
             return
         }
+        readText(uri) { text, error ->
+            if (error != null) result.error("openText", error, null) else result.success(text)
+        }
+    }
+
+    /** At most 256 KB of text from [uri], read off the main thread. */
+    private fun readText(uri: android.net.Uri, done: (String?, String?) -> Unit) {
         Thread {
-            val answer = runCatching {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    // One byte past the limit tells "too big" from "just fits".
-                    val bytes = input.readNBytesCompat(MAX_TEXT + 1)
-                    if (bytes.size > MAX_TEXT) null else String(bytes, Charsets.UTF_8)
+            val (text, error) = try {
+                // One byte past the limit tells "too big" from "just fits".
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readNBytesCompat(MAX_TEXT + 1) }
+                when {
+                    bytes == null -> null to "the file cannot be read"
+                    bytes.size > MAX_TEXT -> null to "the file is larger than 256 KB"
+                    else -> String(bytes, Charsets.UTF_8) to null
                 }
+            } catch (e: Exception) {
+                null to (e.message ?: "the file cannot be read")
             }
-            runOnUiThread {
-                answer.fold(
-                    { text ->
-                        if (text == null) {
-                            result.error("openText", "the file is larger than 256 KB", null)
-                        } else {
-                            result.success(text)
-                        }
-                    },
-                    { e -> result.error("openText", e.message ?: "the file cannot be read", null) },
-                )
-            }
+            runOnUiThread { done(text, error) }
         }.start()
     }
 
-    // A tapped notification brings the running app back (singleTop).
+    /**
+     * "Open in HopLens" (the manifest's VIEW and SEND filters for JSON): the
+     * file another app hands over, kept for Dart, which is told it came.
+     */
+    private fun receive(intent: Intent?) {
+        // Reopened from Recents: the file was taken already, and its access
+        // has ended with the app's process.
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        val uri = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> streamOf(intent)
+            else -> null
+        } ?: return
+        // Handled once, not again if the activity is made anew.
+        setIntent(Intent(this, MainActivity::class.java))
+        readText(uri) { text, error ->
+            opened = if (text != null) mapOf("text" to text) else mapOf("error" to (error ?: "the file cannot be read"))
+            files?.invokeMethod("opened", null)
+        }
+    }
+
+    // A tapped notification, or a file opened in HopLens, brings the running
+    // app back (singleTop).
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         notices?.opened(intent)
+        receive(intent)
     }
 
     override fun onRequestPermissionsResult(
@@ -186,3 +224,12 @@ private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
     }
     return out.toByteArray()
 }
+
+/** The file of a SEND intent (getParcelableExtra(String, Class) needs API 33). */
+@Suppress("DEPRECATION")
+private fun streamOf(intent: Intent): android.net.Uri? =
+    if (Build.VERSION.SDK_INT >= 33) {
+        intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+    } else {
+        intent.getParcelableExtra(Intent.EXTRA_STREAM)
+    }

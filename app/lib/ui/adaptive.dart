@@ -708,18 +708,19 @@ class _Fab extends StatelessWidget {
 
 /// Pushes a page with the platform transition: Cupertino (edge swipe-back,
 /// back label with the previous title) on iOS, Material (predictive back) on
-/// Android.
+/// Android. Onto [navigator] if given (an iOS tab's), else the nearest.
 Future<T?> pushPage<T>(
   BuildContext context, {
   required String title,
   required WidgetBuilder builder,
+  NavigatorState? navigator,
 }) {
   // A measurement on the page keeps running when it is left (live.dart).
   Widget page(BuildContext _) => LivePage(title: title, builder: builder);
   final route = isApple(context)
       ? CupertinoPageRoute<T>(title: title, builder: page)
       : MaterialPageRoute<T>(builder: page);
-  return Navigator.of(context).push(route);
+  return (navigator ?? Navigator.of(context)).push(route);
 }
 
 /// Text is scaled to 150% or more (Dynamic Type / Font size): rows that put
