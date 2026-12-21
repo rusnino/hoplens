@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The path of hops inside the lens, as in app/assets/icon/glyph.svg. -->
+  <polyline points="318,566 418,430 522,508 618,372" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="318" cy="566" r="32" fill="#FFFFFF"/>
+  <circle cx="418" cy="430" r="32" fill="#FFFFFF"/>
+  <circle cx="522" cy="508" r="32" fill="#FFFFFF"/>
+</svg>
