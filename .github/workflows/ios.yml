@@ -146,6 +146,8 @@ jobs:
       # tells a simulator that starts nothing from the app's own trouble,
       # and a first launch done here is not the tests' to wait for.
       - name: Start Settings on the simulator
+        env:
+          DEVICE: ${{ matrix.device }}
         run: |
           start=$SECONDS
           xcrun simctl launch "$SIMULATOR" com.apple.Preferences &
@@ -156,6 +158,14 @@ jobs:
           done
           if kill -0 "$pid" 2>/dev/null; then
             kill "$pid" || true
+            # The app would hang the same way (on the Mac the iPad did, for
+            # 40 minutes): the iPad's job stops here, and the screenshot
+            # below shows why. The iPhone's, which a release waits for, goes
+            # on: its first launch on a fresh runner can be slow.
+            if [ "$DEVICE" = iPad ]; then
+              echo "::error::Settings did not start on the simulator in 2 minutes: it starts no app"
+              exit 1
+            fi
             echo "::warning::Settings did not start on the simulator in 2 minutes"
           else
             echo "Settings started in $((SECONDS - start)) s"
@@ -181,11 +191,13 @@ jobs:
           cat "$RUNNER_TEMP/xfr.log"
           exit 1
       - run: bash ../.github/scripts/device-tests.sh "$SIMULATOR" 127.0.0.1
-      # What the simulator shows and logged when the tests did not pass: a
-      # screenshot (a system alert over the app, a stuck launch screen), the
-      # launch's log lines and what runs. An artifact of the run.
+      # What the simulator shows and logged when the job did not pass —
+      # Settings that did not start, tests that failed, or the job stopped
+      # at its time limit: a screenshot (a system prompt over everything, a
+      # stuck launch screen), the launch's log lines and what runs. An
+      # artifact of the run.
       - name: What the simulator shows
-        if: failure() && env.SIMULATOR != ''
+        if: ${{ !success() && env.SIMULATOR != '' }}
         working-directory: .
         run: |
           out="$RUNNER_TEMP/simulator"
@@ -193,12 +205,12 @@ jobs:
           xcrun simctl io "$SIMULATOR" screenshot "$out/screen.png" || true
           xcrun simctl spawn "$SIMULATOR" launchctl list > "$out/launchctl.txt" 2>&1 || true
           xcrun simctl spawn "$SIMULATOR" log show --last 20m --style compact \
-            --predicate 'process == "SpringBoard" OR process == "Runner" OR process == "FrontBoard" OR subsystem BEGINSWITH "com.apple.FrontBoard" OR eventMessage CONTAINS[c] "hoplens"' \
+            --predicate 'process == "SpringBoard" OR process == "backboardd" OR process == "Runner" OR process == "Preferences" OR subsystem BEGINSWITH "com.apple.FrontBoard" OR eventMessage CONTAINS[c] "hoplens"' \
             2>&1 | tail -n 3000 > "$out/log.txt" || true
           xcrun simctl list devices | grep "$SIMULATOR" > "$out/device.txt" || true
           ls -la "$out"
       - name: Keep the simulator's screenshot and log
-        if: failure() && env.SIMULATOR != ''
+        if: ${{ !success() && env.SIMULATOR != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: simulator-${{ matrix.device }}
