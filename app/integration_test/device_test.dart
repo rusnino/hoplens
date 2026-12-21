@@ -464,7 +464,8 @@ void main() {
     final device = await readDevice();
     debugPrint('device: $device');
     expect(device, isNotNull);
-    expect(device!.system, matches(RegExp(r'^(Android \d|iOS \d)')));
+    // An iPad names its system iPadOS ("iPadOS 26.5").
+    expect(device!.system, matches(RegExp(r'^(Android \d|iOS \d|iPadOS \d)')));
     expect(device.model, isNotEmpty);
   });
 
