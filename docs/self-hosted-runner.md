@@ -96,7 +96,13 @@ Estimates for this project, not measurements on the owner's Mac:
   simulator boots but starts no app — `backboardd` logs
   `IOSurfaceQueryTransactionList got non-success return from kernel` and the
   screen stays at the Apple logo; with its session in front the same iPhone
-  passed (2026-12-21). Builds, `core` and the CLI do not need it.
+  passed (2026-12-21). Builds, `core` and the CLI do not need it. So leave
+  the Mac on `hoplens-ci`'s session when it is not in use (whether a locked
+  screen is enough is not checked yet),
+  or switch to it before merging: the iOS device jobs check it first and,
+  if another session is on screen, fail at once with what to do — switch to
+  `hoplens-ci`, then **Re-run failed jobs** (a release waits for the
+  iPhone's).
 - **Flutter from the tool cache.** The SDK stays in the runner's tool cache
   (`_work/_tool/flutter`) between jobs, so the iOS jobs restore GitHub's
   2 GB Flutter cache only on GitHub's runners: on the Mac the download
