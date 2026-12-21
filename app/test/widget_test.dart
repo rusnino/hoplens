@@ -1903,6 +1903,67 @@ void main() {
     expect(HistoryStore.instance.entries.first.tool, 'tls');
   }, variant: both);
 
+  testWidgets('TLS check: the versions and ciphers a server accepts', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'TLS check', engine: engine);
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    const ask = 'Check which versions and ciphers it accepts';
+    await scrollTo(tester, find.text(ask));
+    expect(engine.tlsAsked, isEmpty);
+    await tester.tap(find.text(ask));
+    await tester.pumpAndSettle();
+    expect(engine.tlsAsked, ['example.com']);
+    expect(find.text('Current versions and ciphers'), findsOneWidget);
+    expect(
+      find.text(
+        'Accepts TLS 1.2 and TLS 1.3, with 6 cipher suites, all with forward '
+        'secrecy.',
+      ),
+      findsOneWidget,
+    );
+    await scrollTo(tester, find.textContaining('TLS13_AES_256_GCM_SHA384'));
+    expect(find.textContaining('In the server’s own order.'), findsNWidgets(2));
+    await scrollTo(tester, find.text('SSL 3.0'));
+    expect(find.text('Refused: protocol_version.'), findsNWidgets(2));
+
+    // Kept in the check's own history entry, and shared with it.
+    expect(HistoryStore.instance.entries, hasLength(1));
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    final accepts = (json['tls'] as Map)['accepts'] as Map;
+    expect(accepts['grade'], 'ok');
+    final versions = accepts['versions'] as List;
+    expect((versions.first as Map)['version'], 'tls1.3');
+    expect(((versions.first as Map)['suites'] as List).length, 3);
+
+    // An old router: deprecated versions and 3DES.
+    await tester.scrollUntilVisible(
+      field,
+      -200,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tester.enterText(field, '192.168.1.1');
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(find.text('Weak versions or ciphers'), findsNothing);
+    await scrollTo(tester, find.text(ask));
+    await tester.tap(find.text(ask));
+    await tester.pumpAndSettle();
+    expect(find.text('Weak versions or ciphers'), findsOneWidget);
+    await scrollTo(
+      tester,
+      find
+          .textContaining('TLS_RSA_WITH_3DES_EDE_CBC_SHA — 3DES, 64-bit blocks')
+          .first,
+    );
+    expect(find.text('Yes, deprecated'), findsNWidgets(2));
+    expect(HistoryStore.instance.entries, hasLength(2));
+    await tester.pump(const Duration(seconds: 1));
+  }, variant: both);
+
   testWidgets(
     'TLS check: interception, a self-signed router, STARTTLS, errors',
     (tester) async {

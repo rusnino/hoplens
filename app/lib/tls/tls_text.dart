@@ -157,9 +157,63 @@ String transparencyText(TlsCert leaf) => switch (leaf.scts.length) {
   final n => '$n logs',
 };
 
+/// The versions and cipher suites a server accepts, as a card.
+PathVerdict acceptsVerdict(TlsAccepts a) {
+  final (Severity severity, String headline) = switch (a.grade) {
+    'ok' => (Severity.good, 'Current versions and ciphers'),
+    'dated' => (Severity.warning, 'Outdated versions or ciphers'),
+    'weak' => (Severity.problem, 'Weak versions or ciphers'),
+    _ => (Severity.problem, 'No TLS version accepted'),
+  };
+  return PathVerdict(
+    severity: severity,
+    headline: headline,
+    detail: _sentence(a.summary),
+  );
+}
+
+/// A version's suites, one a line, with why one is not strong; or why the
+/// version is not accepted.
+String versionText(TlsVersionAnswer v) {
+  if (!v.accepted) return _sentence(v.note ?? 'not accepted');
+  return [
+    for (final s in v.suites) s.note == null ? s.name : '${s.name} — ${s.note}',
+    if (v.serverOrder == true) 'In the server’s own order.',
+    if (v.note case final n?) _sentence(n),
+  ].join('\n');
+}
+
+/// "Yes", "Yes, deprecated", "No".
+String versionAnswer(TlsVersionAnswer v) => switch ((v.accepted, v.outdated)) {
+  (false, _) => 'No',
+  (true, false) => 'Yes',
+  (true, true) => v.id == 'ssl3' ? 'Yes, broken' : 'Yes, deprecated',
+};
+
+/// The versions and suites in [tlsJson] (`accepts`).
+Map<String, Object?> acceptsJson(TlsAccepts a) => {
+  'versions': [
+    for (final v in a.versions)
+      {
+        'version': v.id,
+        'accepted': v.accepted,
+        'server_order': v.serverOrder,
+        'note': v.note,
+        'suites': [
+          for (final s in v.suites)
+            {'name': s.name, 'id': s.code, 'strength': s.strength},
+        ],
+      },
+  ],
+  'grade': a.grade,
+  'text': a.summary,
+  'hellos': a.hellos,
+};
+
 /// `hoplens-tls/1`, the CLI's JSON (`hoplens tls --json`); `system` is
-/// `null`: phones do not let an app read their trust store.
-Map<String, Object?> tlsJson(TlsReport r) => {
+/// `null`: phones do not let an app read their trust store. With
+/// [accepts], the versions and suites the server accepts.
+Map<String, Object?> tlsJson(TlsReport r, {TlsAccepts? accepts}) => {
   'format': 'hoplens-tls/1',
   'host': r.host,
   'sni': r.sni,
@@ -230,4 +284,5 @@ Map<String, Object?> tlsJson(TlsReport r) => {
         : (r.verdict == 'untrusted' ? r.rootIssuer : null),
     'days_left': r.daysLeft,
   },
+  if (accepts != null) 'accepts': acceptsJson(accepts),
 };

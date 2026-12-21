@@ -1223,6 +1223,112 @@ class FakeNetEngine implements NetEngine {
   /// Every [tlsCheck] call: target and IP version, in order.
   final tlsChecked = <(String, IpFamily)>[];
 
+  /// Every [tlsAccepts] call's target, in order.
+  final tlsAsked = <String>[];
+
+  /// The versions and suites of example.com: TLS 1.2 and 1.3, strong
+  /// suites; the router's: TLS 1.0 to 1.2, 3DES among them.
+  @override
+  Future<TlsAccepts> tlsAccepts(
+    String target, {
+    IpFamily family = IpFamily.auto,
+  }) async {
+    tlsAsked.add(target);
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final host = target
+        .replaceFirst(RegExp(r'^[a-z0-9]+://'), '')
+        .split(RegExp('[:/]'))[0];
+    if (host == 'closed.test') {
+      throw Exception(
+        'closed.test refused the connection on port 443: nothing listens there',
+      );
+    }
+    TlsSuite suite(String name, String code, [String? note]) => TlsSuite(
+      name: name,
+      code: code,
+      strength: switch (note) {
+        null => 'strong',
+        'CBC' => 'legacy',
+        final n when n.contains('forward secrecy') => 'no_forward_secrecy',
+        _ => 'weak',
+      },
+      note: note,
+    );
+    TlsVersionAnswer version(
+      String name,
+      List<TlsSuite> suites, {
+      bool? serverOrder,
+      String? note,
+    }) => TlsVersionAnswer(
+      name: name,
+      id: name == 'SSL 3.0' ? 'ssl3' : name.toLowerCase().replaceAll(' ', ''),
+      accepted: suites.isNotEmpty,
+      outdated: name == 'SSL 3.0' || name == 'TLS 1.0' || name == 'TLS 1.1',
+      suites: suites,
+      serverOrder: serverOrder,
+      note: note,
+    );
+    if (host == '192.168.1.1') {
+      final old = [
+        suite('TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA', '0xc013', 'CBC'),
+        suite(
+          'TLS_RSA_WITH_AES_128_CBC_SHA',
+          '0x002f',
+          'RSA key exchange: no forward secrecy',
+        ),
+        suite('TLS_RSA_WITH_3DES_EDE_CBC_SHA', '0x000a', '3DES, 64-bit blocks'),
+      ];
+      return TlsAccepts(
+        host: host,
+        sni: host,
+        address: host,
+        port: 443,
+        versions: [
+          version('TLS 1.3', [], note: 'refused: protocol_version'),
+          version('TLS 1.2', [
+            suite('TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', '0xc02f'),
+            ...old,
+          ], serverOrder: true),
+          version('TLS 1.1', old, serverOrder: true),
+          version('TLS 1.0', old, serverOrder: true),
+          version('SSL 3.0', [], note: 'closed'),
+        ],
+        hellos: 23,
+        grade: 'weak',
+        summary:
+            'accepts TLS 1.0, TLS 1.1 and TLS 1.2; TLS 1.0 and TLS 1.1 are '
+            'deprecated (RFC 8996); weak ciphers: 3DES; 1 cipher suite '
+            'without forward secrecy; no TLS 1.3',
+      );
+    }
+    return TlsAccepts(
+      host: host,
+      sni: host,
+      address: exampleV4,
+      port: 443,
+      versions: [
+        version('TLS 1.3', [
+          suite('TLS13_AES_256_GCM_SHA384', '0x1302'),
+          suite('TLS13_CHACHA20_POLY1305_SHA256', '0x1303'),
+          suite('TLS13_AES_128_GCM_SHA256', '0x1301'),
+        ], serverOrder: true),
+        version('TLS 1.2', [
+          suite('TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384', '0xc02c'),
+          suite('TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256', '0xcca9'),
+          suite('TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256', '0xc02b'),
+        ], serverOrder: true),
+        version('TLS 1.1', [], note: 'refused: protocol_version'),
+        version('TLS 1.0', [], note: 'refused: protocol_version'),
+        version('SSL 3.0', [], note: 'closed'),
+      ],
+      hellos: 14,
+      grade: 'ok',
+      summary:
+          'accepts TLS 1.2 and TLS 1.3, with 6 cipher suites, all with '
+          'forward secrecy',
+    );
+  }
+
   /// 2026-12-18, the fake world's today, as Unix seconds.
   static const tlsNow = 1797552000;
 

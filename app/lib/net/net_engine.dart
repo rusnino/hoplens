@@ -42,7 +42,15 @@ export '../src/rust/api/scan.dart'
         PortScanEvent,
         PortWeb;
 export '../src/rust/api/tls.dart'
-    show TlsCert, TlsHttp, TlsOcsp, TlsReport, TlsSct;
+    show
+        TlsAccepts,
+        TlsCert,
+        TlsHttp,
+        TlsOcsp,
+        TlsReport,
+        TlsSct,
+        TlsSuite,
+        TlsVersionAnswer;
 export '../src/rust/api/wol.dart' show WakeResult;
 export '../src/rust/api/probe.dart'
     show
@@ -153,6 +161,14 @@ abstract class NetEngine {
   /// `https://` address (port 443 by default). A certificate problem is in
   /// the report's verdict; it throws only when no connection is made.
   Future<tls.TlsReport> tlsCheck(
+    String target, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  });
+
+  /// Which TLS versions (SSL 3.0 to 1.3) and cipher suites the server at
+  /// [target] accepts: hand-built ClientHellos, one connection each. Throws
+  /// when no connection is made or STARTTLS is refused.
+  Future<tls.TlsAccepts> tlsAccepts(
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   });
@@ -408,6 +424,12 @@ class RustNetEngine implements NetEngine {
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   }) => tls.tlsCheck(target: target, family: family);
+
+  @override
+  Future<tls.TlsAccepts> tlsAccepts(
+    String target, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  }) => tls.tlsAccepts(target: target, family: family);
 
   @override
   List<dr.DoctorLayer> get doctorLayers => dr.doctorLayers();

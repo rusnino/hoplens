@@ -1040,3 +1040,248 @@ fn live_smtp_starttls() {
     );
     assert!(banner(&r).is_some_and(|b| b.contains("ESMTP")), "{r:?}");
 }
+
+/// A rustls server for every connection that comes: TLS 1.2 and 1.3 with
+/// ring's suites for an ECDSA certificate.
+fn serve_many(server_order: bool) -> SocketAddr {
+    let ca = ca("HopLens Test CA");
+    let (cert, key) = leaf(&ca, false);
+    let mut config = ServerConfig::builder_with_provider(Arc::new(crypto_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![cert], key)
+        .unwrap();
+    config.ignore_client_order = server_order;
+    let config = Arc::new(config);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            let config = Arc::clone(&config);
+            thread::spawn(move || {
+                let mut sock = sock;
+                sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut conn = ServerConnection::new(config).unwrap();
+                while conn.complete_io(&mut sock).is_ok() && conn.is_handshaking() {}
+            });
+        }
+    });
+    addr
+}
+
+fn names(v: &VersionAnswer) -> Vec<&str> {
+    v.suites.iter().map(|s| s.name).collect()
+}
+
+fn version(a: &Accepts, p: Protocol) -> &VersionAnswer {
+    a.versions.iter().find(|v| v.protocol == p).unwrap()
+}
+
+#[test]
+fn versions_and_suites_of_a_modern_server() {
+    let opts = Options {
+        timeout: Duration::from_secs(2),
+        ..Options::default()
+    };
+    let a = accepts_addr(serve_many(false), "localhost", &opts).unwrap();
+    assert_eq!(a.versions.len(), 5);
+    let v13 = version(&a, Protocol::Tls13);
+    assert_eq!(
+        names(v13),
+        [
+            "TLS13_AES_128_GCM_SHA256",
+            "TLS13_AES_256_GCM_SHA384",
+            "TLS13_CHACHA20_POLY1305_SHA256"
+        ],
+        "{a:?}"
+    );
+    // rustls follows the client's order by default.
+    assert_eq!(v13.server_order, Some(false));
+    let v12 = version(&a, Protocol::Tls12);
+    assert_eq!(v12.suites.len(), 3, "{a:?}");
+    assert!(v12
+        .suites
+        .iter()
+        .all(|s| s.name.starts_with("TLS_ECDHE_ECDSA_") && s.strength == Strength::Strong));
+    for old in [Protocol::Tls11, Protocol::Tls10, Protocol::Ssl3] {
+        let v = version(&a, old);
+        assert!(!v.accepted(), "{v:?}");
+        assert!(v.note.is_some(), "{v:?}");
+    }
+    assert_eq!(a.grade(), Grade::Good);
+    assert_eq!(
+        a.summary(),
+        "accepts TLS 1.2 and TLS 1.3, with 6 cipher suites, all with forward secrecy"
+    );
+    assert!(a.hellos >= 12, "{}", a.hellos);
+
+    let a = accepts_addr(serve_many(true), "localhost", &opts).unwrap();
+    assert_eq!(
+        version(&a, Protocol::Tls13).server_order,
+        Some(true),
+        "{a:?}"
+    );
+}
+
+/// What a ClientHello asks: its version (supported_versions for TLS 1.3)
+/// and suites.
+fn read_hello(sock: &mut TcpStream) -> Option<(u16, Vec<u16>)> {
+    let mut head = [0u8; 5];
+    sock.read_exact(&mut head).ok()?;
+    let mut b = vec![0u8; u16::from_be_bytes([head[3], head[4]]) as usize];
+    sock.read_exact(&mut b).ok()?;
+    let mut version = u16::from_be_bytes([b[4], b[5]]);
+    let mut p = 4 + 2 + 32;
+    p += 1 + b[p] as usize;
+    let n = u16::from_be_bytes([b[p], b[p + 1]]) as usize;
+    let suites = b[p + 2..p + 2 + n]
+        .chunks(2)
+        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+        .collect();
+    p += 2 + n;
+    p += 1 + b[p] as usize;
+    if p + 2 <= b.len() {
+        p += 2;
+        while p + 4 <= b.len() {
+            let kind = u16::from_be_bytes([b[p], b[p + 1]]);
+            let len = u16::from_be_bytes([b[p + 2], b[p + 3]]) as usize;
+            if kind == 0x002b {
+                version = u16::from_be_bytes([b[p + 5], b[p + 6]]);
+            }
+            p += 4 + len;
+        }
+    }
+    Some((version, suites))
+}
+
+/// An old server's ServerHello.
+fn server_hello_record(version: u16, suite: u16) -> Vec<u8> {
+    let mut b = version.to_be_bytes().to_vec();
+    b.extend([9u8; 32]);
+    b.push(0);
+    b.extend(suite.to_be_bytes());
+    b.push(0);
+    let mut hs = vec![2, 0, 0, b.len() as u8];
+    hs.extend(b);
+    let mut rec = vec![22, 3, version as u8];
+    rec.extend((hs.len() as u16).to_be_bytes());
+    rec.extend(hs);
+    rec
+}
+
+/// A server of long ago: TLS 1.0 and 1.2, 3DES and the RSA key exchange,
+/// its own order; TLS 1.1 gets a TLS 1.0 answer, SSL 3.0 a closed
+/// connection, TLS 1.3 a protocol_version alert.
+fn serve_old() -> SocketAddr {
+    const PREFERS: [u16; 3] = [0xc030, 0x002f, 0x000a];
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            thread::spawn(move || {
+                let mut sock = sock;
+                let Some((version, suites)) = read_hello(&mut sock) else {
+                    return;
+                };
+                let answer = match version {
+                    0x0301..=0x0303 => {
+                        let version = if version == 0x0302 { 0x0301 } else { version };
+                        match PREFERS.iter().find(|s| suites.contains(s)) {
+                            Some(&s) => server_hello_record(version, s),
+                            None => vec![21, 3, 1, 0, 2, 2, 40],
+                        }
+                    }
+                    0x0304 => vec![21, 3, 3, 0, 2, 2, 70],
+                    _ => return,
+                };
+                let _ = sock.write_all(&answer);
+            });
+        }
+    });
+    addr
+}
+
+#[test]
+fn versions_and_suites_of_an_old_server() {
+    let opts = Options {
+        timeout: Duration::from_secs(2),
+        ..Options::default()
+    };
+    let a = accepts_addr(serve_old(), "localhost", &opts).unwrap();
+    let v12 = version(&a, Protocol::Tls12);
+    assert_eq!(
+        names(v12),
+        [
+            "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+            "TLS_RSA_WITH_AES_128_CBC_SHA",
+            "TLS_RSA_WITH_3DES_EDE_CBC_SHA"
+        ]
+    );
+    assert_eq!(v12.server_order, Some(true));
+    assert_eq!(
+        v12.suites[2].note(),
+        Some("3DES, 64-bit blocks"),
+        "{:?}",
+        v12.suites
+    );
+    assert!(version(&a, Protocol::Tls10).accepted());
+    let v11 = version(&a, Protocol::Tls11);
+    assert_eq!(v11.note.as_deref(), Some("answers with TLS 1.0"));
+    assert_eq!(
+        version(&a, Protocol::Tls13).note.as_deref(),
+        Some("refused: protocol_version")
+    );
+    assert_eq!(version(&a, Protocol::Ssl3).note.as_deref(), Some("closed"));
+    assert_eq!(a.grade(), Grade::Weak);
+    assert_eq!(
+        a.summary(),
+        "accepts TLS 1.0 and TLS 1.2; TLS 1.0 is deprecated (RFC 8996); weak ciphers: 3DES; \
+         1 cipher suite without forward secrecy; no TLS 1.3"
+    );
+}
+
+#[test]
+fn versions_behind_a_refused_starttls() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            thread::spawn(move || {
+                let mut sock = sock;
+                let _ = chat(
+                    "220 mx.test ESMTP\r\n",
+                    &[("EHLO", "250 mx.test\r\n"), ("STARTTLS", "502 no\r\n")],
+                )(&mut sock);
+            });
+        }
+    });
+    let opts = Options {
+        timeout: Duration::from_secs(2),
+        starttls: Some(StartTls::Smtp),
+        ..Options::default()
+    };
+    let e = accepts_addr(addr, "localhost", &opts).unwrap_err();
+    assert!(e.to_string().starts_with("STARTTLS refused"), "{e}");
+}
+
+#[test]
+fn versions_of_nothing_listening() {
+    let addr = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    assert!(accepts_addr(addr, "localhost", &Options::default()).is_err());
+}
+
+/// A real web server: TLS 1.2 or 1.3, strong suites.
+#[test]
+fn live_versions() {
+    if std::env::var("HOPLENS_LIVE").as_deref() != Ok("1") {
+        eprintln!("skipping: set HOPLENS_LIVE=1 to query the real internet");
+        return;
+    }
+    let a = accepts("www.google.com", 443, &Options::default()).unwrap();
+    assert!(version(&a, Protocol::Tls13).accepted(), "{a:?}");
+    eprintln!("{}: {} hellos", a.summary(), a.hellos);
+}

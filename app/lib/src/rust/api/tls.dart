@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'probe.dart';
 
-// These functions are ignored because they are not marked as `pub`: `connect_error`, `ms`, `tls_report`
+// These functions are ignored because they are not marked as `pub`: `connect_error`, `ms`, `resolve`, `tls_report`
 
 /// Check TLS to `target`: "host", "host:port", "[v6]:port" or a URL —
 /// `https://host[:port][/path]`, `smtp://`, `imaps://`, `ldaps://`,
@@ -21,6 +21,72 @@ Future<TlsReport> tlsCheck({
   required String target,
   required IpFamily family,
 }) => RustLib.instance.api.crateApiTlsTlsCheck(target: target, family: family);
+
+/// Which protocol versions (SSL 3.0 to TLS 1.3) and cipher suites the
+/// server at `target` accepts (`hoplens_tls::accepts_addr`): hand-built
+/// ClientHellos, one connection each, STARTTLS first where the check
+/// does it. An error means no TCP connection or STARTTLS refused.
+Future<TlsAccepts> tlsAccepts({
+  required String target,
+  required IpFamily family,
+}) =>
+    RustLib.instance.api.crateApiTlsTlsAccepts(target: target, family: family);
+
+/// The versions and cipher suites a server accepts.
+class TlsAccepts {
+  final String host;
+  final String sni;
+  final String address;
+  final int port;
+
+  /// Newest first: TLS 1.3 to SSL 3.0.
+  final List<TlsVersionAnswer> versions;
+
+  /// ClientHellos sent, one connection each.
+  final int hellos;
+
+  /// "ok", "dated", "weak", "none".
+  final String grade;
+
+  /// The versions and what to look at, lowercase first.
+  final String summary;
+
+  const TlsAccepts({
+    required this.host,
+    required this.sni,
+    required this.address,
+    required this.port,
+    required this.versions,
+    required this.hellos,
+    required this.grade,
+    required this.summary,
+  });
+
+  @override
+  int get hashCode =>
+      host.hashCode ^
+      sni.hashCode ^
+      address.hashCode ^
+      port.hashCode ^
+      versions.hashCode ^
+      hellos.hashCode ^
+      grade.hashCode ^
+      summary.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsAccepts &&
+          runtimeType == other.runtimeType &&
+          host == other.host &&
+          sni == other.sni &&
+          address == other.address &&
+          port == other.port &&
+          versions == other.versions &&
+          hellos == other.hellos &&
+          grade == other.grade &&
+          summary == other.summary;
+}
 
 /// One certificate, as the server sent it.
 class TlsCert {
@@ -341,4 +407,97 @@ class TlsSct {
           runtimeType == other.runtimeType &&
           logId == other.logId &&
           logged == other.logged;
+}
+
+/// A cipher suite the server accepted.
+class TlsSuite {
+  /// IANA's name, as rustls spells it: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+  /// "TLS13_AES_256_GCM_SHA384".
+  final String name;
+
+  /// "0xc02f".
+  final String code;
+
+  /// "strong", "legacy", "no_forward_secrecy", "weak".
+  final String strength;
+
+  /// Why it is not strong: "3DES, 64-bit blocks", "CBC".
+  final String? note;
+
+  const TlsSuite({
+    required this.name,
+    required this.code,
+    required this.strength,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ code.hashCode ^ strength.hashCode ^ note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsSuite &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          code == other.code &&
+          strength == other.strength &&
+          note == other.note;
+}
+
+/// What the server said to one protocol version.
+class TlsVersionAnswer {
+  /// "TLS 1.2".
+  final String name;
+
+  /// "tls1.2".
+  final String id;
+  final bool accepted;
+
+  /// SSL 3.0 (broken), TLS 1.0 and 1.1 (deprecated).
+  final bool outdated;
+
+  /// In the order the server chose them.
+  final List<TlsSuite> suites;
+
+  /// The server keeps an order of its own; none with fewer than two.
+  final bool? serverOrder;
+
+  /// Why not ("refused: protocol_version", "answers with TLS 1.2",
+  /// "closed"), or why the list may be incomplete.
+  final String? note;
+
+  const TlsVersionAnswer({
+    required this.name,
+    required this.id,
+    required this.accepted,
+    required this.outdated,
+    required this.suites,
+    this.serverOrder,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      id.hashCode ^
+      accepted.hashCode ^
+      outdated.hashCode ^
+      suites.hashCode ^
+      serverOrder.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsVersionAnswer &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          id == other.id &&
+          accepted == other.accepted &&
+          outdated == other.outdated &&
+          suites == other.suites &&
+          serverOrder == other.serverOrder &&
+          note == other.note;
 }

@@ -122,7 +122,26 @@ pub struct TlsReport {
 /// HTTPS ports and URLs get their `GET` answer. A certificate problem is a verdict, not an error;
 /// an error means no TCP connection.
 pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> {
-    let t = tls::Target::parse(&target).map_err(|e| anyhow!(e))?;
+    let (t, ip, dns) = resolve(&target, family)?;
+    let opts = t.options(TIMEOUT, tls::IpVersion::Any);
+    let mut r = tls::check_addr(
+        SocketAddr::new(ip, t.port),
+        &t.host,
+        &opts,
+        &crate::device_trust::trust(),
+    )
+    .map_err(|e| connect_error(ip, &t, e))?;
+    r.timings.dns = dns;
+    Ok(tls_report(&r))
+}
+
+/// The target read as `hoplens tls` reads it, its address of the IP
+/// version chosen (NAT64 on an IPv6-only network) and the lookup's time.
+fn resolve(
+    target: &str,
+    family: IpFamily,
+) -> anyhow::Result<(tls::Target, IpAddr, Option<Duration>)> {
+    let t = tls::Target::parse(target).map_err(|e| anyhow!(e))?;
     let chosen = match family {
         IpFamily::Auto => hoplens_probe::Family::Auto,
         IpFamily::V4 => hoplens_probe::Family::V4,
@@ -135,16 +154,101 @@ pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> 
         .parse::<IpAddr>()
         .is_err()
         .then(|| looked_up.elapsed());
+    Ok((t, ip, dns))
+}
+
+/// A cipher suite the server accepted.
+pub struct TlsSuite {
+    /// IANA's name, as rustls spells it: "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+    /// "TLS13_AES_256_GCM_SHA384".
+    pub name: String,
+    /// "0xc02f".
+    pub code: String,
+    /// "strong", "legacy", "no_forward_secrecy", "weak".
+    pub strength: String,
+    /// Why it is not strong: "3DES, 64-bit blocks", "CBC".
+    pub note: Option<String>,
+}
+
+/// What the server said to one protocol version.
+pub struct TlsVersionAnswer {
+    /// "TLS 1.2".
+    pub name: String,
+    /// "tls1.2".
+    pub id: String,
+    pub accepted: bool,
+    /// SSL 3.0 (broken), TLS 1.0 and 1.1 (deprecated).
+    pub outdated: bool,
+    /// In the order the server chose them.
+    pub suites: Vec<TlsSuite>,
+    /// The server keeps an order of its own; none with fewer than two.
+    pub server_order: Option<bool>,
+    /// Why not ("refused: protocol_version", "answers with TLS 1.2",
+    /// "closed"), or why the list may be incomplete.
+    pub note: Option<String>,
+}
+
+/// The versions and cipher suites a server accepts.
+pub struct TlsAccepts {
+    pub host: String,
+    pub sni: String,
+    pub address: String,
+    pub port: u16,
+    /// Newest first: TLS 1.3 to SSL 3.0.
+    pub versions: Vec<TlsVersionAnswer>,
+    /// ClientHellos sent, one connection each.
+    pub hellos: u32,
+    /// "ok", "dated", "weak", "none".
+    pub grade: String,
+    /// The versions and what to look at, lowercase first.
+    pub summary: String,
+}
+
+/// Which protocol versions (SSL 3.0 to TLS 1.3) and cipher suites the
+/// server at `target` accepts (`hoplens_tls::accepts_addr`): hand-built
+/// ClientHellos, one connection each, STARTTLS first where the check
+/// does it. An error means no TCP connection or STARTTLS refused.
+pub fn tls_accepts(target: String, family: IpFamily) -> anyhow::Result<TlsAccepts> {
+    let (t, ip, _) = resolve(&target, family)?;
     let opts = t.options(TIMEOUT, tls::IpVersion::Any);
-    let mut r = tls::check_addr(
-        SocketAddr::new(ip, t.port),
-        &t.host,
-        &opts,
-        &crate::device_trust::trust(),
-    )
-    .map_err(|e| connect_error(ip, &t, e))?;
-    r.timings.dns = dns;
-    Ok(tls_report(&r))
+    let a = tls::accepts_addr(SocketAddr::new(ip, t.port), &t.host, &opts).map_err(|e| {
+        if e.to_string().starts_with("STARTTLS") {
+            anyhow!("{e}")
+        } else {
+            connect_error(ip, &t, e)
+        }
+    })?;
+    Ok(TlsAccepts {
+        host: t.host.clone(),
+        sni: a.sni.clone(),
+        address: a.addr.ip().to_string(),
+        port: a.addr.port(),
+        versions: a
+            .versions
+            .iter()
+            .map(|v| TlsVersionAnswer {
+                name: v.protocol.name().to_owned(),
+                id: v.protocol.id().to_owned(),
+                accepted: v.accepted(),
+                outdated: v.protocol.outdated(),
+                suites: v
+                    .suites
+                    .iter()
+                    .map(|s| TlsSuite {
+                        name: s.name.to_owned(),
+                        code: format!("{:#06x}", s.id),
+                        strength: s.strength.id().to_owned(),
+                        note: s.note().map(str::to_owned),
+                    })
+                    .collect(),
+                server_order: v.server_order,
+                note: v.note.clone(),
+            })
+            .collect(),
+        hellos: a.hellos,
+        grade: a.grade().id().to_owned(),
+        summary: a.summary(),
+    })
 }
 
 fn connect_error(ip: IpAddr, t: &tls::Target, e: io::Error) -> anyhow::Error {
