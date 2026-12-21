@@ -180,8 +180,9 @@ Answers for the store forms; see [compliance.md](compliance.md) for why.
   catalog's flat icons (above) for iOS 15 to 18 instead of a flattened
   glass one. To edit it, open the file in Icon Composer (Xcode › Open
   Developer Tool) on a Mac; a changed glyph means changing `glyph.svg` and
-  these layers together. CI's iOS build prints what Assets.car holds under
-  AppIcon (needs Xcode 26).
+  these layers together. CI's iOS build checks that Assets.car holds both under
+  AppIcon — the glass icon as IconImageStacks, the flat one as MultiSized
+  Images (Xcode 26.6 compiles them so).
 - Screenshots: `docs/screenshots/ios/*.png` for the App Store and
   `docs/screenshots/android/*.png` for Google Play (780×1688) are rendered from the
   real widgets with simulated data. Tablets (HopLens supports iPad, so App
