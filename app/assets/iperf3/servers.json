@@ -2,7 +2,7 @@
  "source": "https://github.com/R0GGER/public-iperf3-servers",
  "export": "https://export.iperf3serverlist.net/listed_iperf3_servers.json",
  "license": "MIT License, Copyright (c) 2022 R0GGER",
- "fetched": "2026-12-13",
+ "fetched": "2026-12-21",
  "servers": [
   {
    "host": "102.130.68.171",
@@ -119,20 +119,6 @@
    "provider": "Mweb"
   },
   {
-   "host": "speedtest-ntt-cpt.as20011.net",
-   "ports": [
-    5201,
-    5210
-   ],
-   "reverse": true,
-   "udp": false,
-   "ipv6": true,
-   "continent": "Africa",
-   "country": "ZA",
-   "city": "Cape Town",
-   "provider": "NTT DATA"
-  },
-  {
    "host": "speedtest-wa-cpt.as20011.net",
    "ports": [
     5201,
@@ -161,20 +147,6 @@
    "provider": "Mweb"
   },
   {
-   "host": "speedtest-ntt-dbn.as20011.net",
-   "ports": [
-    5201,
-    5210
-   ],
-   "reverse": true,
-   "udp": false,
-   "ipv6": true,
-   "continent": "Africa",
-   "country": "ZA",
-   "city": "Durban",
-   "provider": "NTT DATA"
-  },
-  {
    "host": "speedtest-wa-dbn.as20011.net",
    "ports": [
     5201,
@@ -201,20 +173,6 @@
    "country": "ZA",
    "city": "Johannesburg",
    "provider": "Mweb"
-  },
-  {
-   "host": "speedtest-ntt-jhb.as20011.net",
-   "ports": [
-    5201,
-    5210
-   ],
-   "reverse": true,
-   "udp": false,
-   "ipv6": true,
-   "continent": "Africa",
-   "country": "ZA",
-   "city": "Johannesburg",
-   "provider": "NTT DATA"
   },
   {
    "host": "speedtest-wa-jhb.as20011.net",
