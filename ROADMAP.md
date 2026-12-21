@@ -298,10 +298,14 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       XCFramework plan stays ready: [docs/ios-swiftpm.md](docs/ios-swiftpm.md)
 - [ ] Report upstream: rcgen 0.14.12 breaks xfr's QUIC certificate (pinned
       to 0.14.10) — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] Device tests in CI use iOS 26.5, the newest simulator runtime on
-      `macos-latest` in December 2026; move to iOS 27 when the runner image
-      has it (until then iOS 27 is covered on a phone) —
-      [docs/testing.md](docs/testing.md)
+- [ ] Device tests of pull requests use iOS 26.5, the newest simulator
+      runtime on `macos-latest` in December 2026; `main` and tags run them
+      on iOS 27.3 on the owner's Mac since 2026-12-21 — move pull requests
+      to iOS 27 when the runner image has it —
+      [docs/testing.md](docs/testing.md#device-tests)
+- [ ] The iPad's device tests hold back a release like the iPhone's (drop
+      `continue-on-error`) once they have passed steadily on the Mac —
+      [docs/testing.md](docs/testing.md#device-tests)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 
@@ -405,3 +409,7 @@ dependencies):
   owner's Mac (`main`, `v*` tags; pull requests keep the iPhone only), not
   yet holding back a release; every simulator shut down after the tests, so
   none stays booted on the Mac — [docs/testing.md](docs/testing.md#device-tests)
+- iOS device tests on the owner's Mac on iOS 27.3, an iPhone 18 Pro and an
+  iPad mini (A20 Pro), 36 of 36 each (2026-12-21); the simulators need the
+  runner user's session on screen, which the jobs check first; Flutter from
+  the runner's tool cache — [docs/self-hosted-runner.md](docs/self-hosted-runner.md)
