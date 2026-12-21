@@ -35,8 +35,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
             <!-- "Open in HopLens" from a file manager or a messenger: a JSON
-                 file, such as a run `hoplens doctor --save` wrote, read once
-                 into the app (MainActivity.receive); no storage permission. -->
+                 file, such as a run that hoplens doctor saved on a computer,
+                 read once into the app (MainActivity.receive); no storage
+                 permission. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
