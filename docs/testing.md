@@ -61,7 +61,14 @@ after the iPhone, `continue-on-error` too; pull requests test the iPhone
 only, as GitHub's macOS runners are scarce. On the Mac both take its newest
 iOS runtime (the current Xcode's), on GitHub's runners the image's; a
 simulator of the kind missing for that runtime is made from the newest
-device type it takes, and every simulator is shut down after the tests. CI runs them through
+device type it takes, and every simulator is shut down after the tests.
+Before the tests the job starts Settings on the simulator (at most 2
+minutes, a warning otherwise), so a simulator that starts no app shows as
+such; when the tests fail, a screenshot of the simulator and its launch log
+are kept as the run's artifact `simulator-<device>` (7 days). One
+simulator's tests alone, without the build: Actions › ios › Run workflow,
+"only" iPhone or iPad — on `main` that runs on the owner's Mac, on another
+branch on GitHub's runners. CI runs them through
 `.github/scripts/device-tests.sh`, which runs them once more when the Dart
 Development Service fails to start (the API 35 emulator does that often,
 before any test runs) and never for a failing test. Before that second run
