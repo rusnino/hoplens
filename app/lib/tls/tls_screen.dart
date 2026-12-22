@@ -64,7 +64,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   DateTime? _at;
 
   /// The versions and cipher suites the server accepts, asked on demand:
-  /// some 10 to 40 connections.
+  /// some 30 to 60 connections.
   TlsAccepts? _accepts;
   bool _asking = false;
   String? _askError;
@@ -252,6 +252,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
         ],
         if (accepts != null) ...[
           ('Versions and ciphers', acceptsVerdict(accepts).detail ?? ''),
+          ('Key exchange (TLS 1.3)', groupsText(accepts)),
           for (final version in accepts.versions)
             if (version.accepted)
               (
@@ -502,7 +503,8 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           header: 'Versions and ciphers',
           footer:
               'Asks the server with each version, SSL 3.0 to TLS 1.3, and '
-              'each cipher suite it takes until it refuses: some 10 to 40 '
+              'each cipher suite it takes until it refuses, and each TLS 1.3 '
+              'key exchange group: some 30 to 60 '
               'connections, each closed after its first answer.',
           children: [
             AdaptiveTile(
@@ -528,8 +530,21 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
             'certificate. Without forward secrecy (the RSA key exchange), a '
             'stolen server key decrypts recorded traffic. CBC is safe in '
             'practice; TLS 1.3 dropped it. TLS 1.0 and 1.1 are deprecated '
-            '(RFC 8996), SSL 3.0 is broken. ${a.hellos} connections.',
+            '(RFC 8996), SSL 3.0 is broken. Key exchange: a post-quantum '
+            'group (ML-KEM) keeps traffic recorded today private from a '
+            'quantum computer later. ${a.hellos} connections.',
         children: [
+          AdaptiveTile(
+            title: 'Key exchange (TLS 1.3)',
+            subtitle: groupsText(a),
+            trailing: largeText(context) || a.groups.isEmpty
+                ? null
+                : Text(
+                    a.groups.any((g) => g.postQuantum)
+                        ? 'Post-quantum'
+                        : 'Classic',
+                  ),
+          ),
           for (final v in a.versions)
             // With large text the answer leaves the title no room beside it.
             largeText(context)

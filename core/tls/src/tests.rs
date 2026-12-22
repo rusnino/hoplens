@@ -1116,11 +1116,105 @@ fn versions_and_suites_of_a_modern_server() {
     );
     assert!(a.hellos >= 12, "{}", a.hellos);
 
+    // TLS 1.3's groups: ring's three, none post-quantum; the one it takes
+    // from all of them is one of these.
+    let names: Vec<&str> = a.groups.accepted.iter().map(|g| g.name).collect();
+    assert_eq!(
+        names,
+        ["x25519", "secp256r1", "secp384r1"],
+        "{:?}",
+        a.groups
+    );
+    let preferred = a.groups.preferred.expect("a preferred group");
+    assert!(a.groups.accepted.contains(&preferred));
+    assert!(!a.groups.post_quantum());
+    assert!(
+        a.groups.summary().ends_with(": none post-quantum"),
+        "{}",
+        a.groups.summary()
+    );
+
     let a = accepts_addr(serve_many(true), "localhost", &opts).unwrap();
     assert_eq!(
         version(&a, Protocol::Tls13).server_order,
         Some(true),
         "{a:?}"
+    );
+}
+
+/// A TLS 1.3 server that takes `groups` (its preference first): a
+/// HelloRetryRequest naming the first of them the client offers.
+fn serve_groups(groups: &'static [u16]) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            thread::spawn(move || {
+                let mut sock = sock;
+                let mut head = [0u8; 5];
+                if sock.read_exact(&mut head).is_err() {
+                    return;
+                }
+                let mut b = vec![0u8; u16::from_be_bytes([head[3], head[4]]) as usize];
+                sock.read_exact(&mut b).unwrap();
+                // The offered groups, from supported_groups.
+                let mut offered = Vec::new();
+                let mut p = 4 + 2 + 32;
+                p += 1 + b[p] as usize;
+                p += 2 + u16::from_be_bytes([b[p], b[p + 1]]) as usize;
+                p += 1 + b[p] as usize + 2;
+                while p + 4 <= b.len() {
+                    let kind = u16::from_be_bytes([b[p], b[p + 1]]);
+                    let len = u16::from_be_bytes([b[p + 2], b[p + 3]]) as usize;
+                    if kind == 0x000a {
+                        offered = b[p + 6..p + 4 + len]
+                            .chunks(2)
+                            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                            .collect();
+                    }
+                    p += 4 + len;
+                }
+                let Some(&group) = groups.iter().find(|g| offered.contains(g)) else {
+                    let _ = sock.write_all(&[21, 3, 3, 0, 2, 2, 40]);
+                    return;
+                };
+                let mut body = vec![3, 3];
+                body.extend([0xcfu8; 32]);
+                body.push(0);
+                body.extend([0x13, 0x01, 0]);
+                let mut ext = vec![0, 0x2b, 0, 2, 3, 4, 0, 0x33, 0, 2];
+                ext.extend(group.to_be_bytes());
+                body.extend((ext.len() as u16).to_be_bytes());
+                body.extend(ext);
+                let mut hs = vec![2, 0, 0, body.len() as u8];
+                hs.extend(body);
+                let mut rec = vec![22, 3, 3];
+                rec.extend((hs.len() as u16).to_be_bytes());
+                rec.extend(hs);
+                let _ = sock.write_all(&rec);
+            });
+        }
+    });
+    addr
+}
+
+#[test]
+fn post_quantum_groups() {
+    let opts = Options {
+        timeout: Duration::from_secs(2),
+        ..Options::default()
+    };
+    let a = accepts_addr(serve_groups(&[0x11ec, 0x001d]), "localhost", &opts).unwrap();
+    let g = &a.groups;
+    assert_eq!(
+        g.accepted.iter().map(|g| g.name).collect::<Vec<_>>(),
+        ["X25519MLKEM768", "x25519"]
+    );
+    assert!(g.post_quantum());
+    assert_eq!(g.preferred.map(|g| g.id), Some(0x11ec));
+    assert_eq!(
+        g.summary(),
+        "X25519MLKEM768 (post-quantum, preferred) and x25519"
     );
 }
 
@@ -1233,6 +1327,8 @@ fn versions_and_suites_of_an_old_server() {
         Some("refused: protocol_version")
     );
     assert_eq!(version(&a, Protocol::Ssl3).note.as_deref(), Some("closed"));
+    assert!(a.groups.accepted.is_empty());
+    assert_eq!(a.groups.summary(), "TLS 1.3 is not accepted");
     assert_eq!(a.grade(), Grade::Weak);
     assert_eq!(
         a.summary(),

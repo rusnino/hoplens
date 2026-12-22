@@ -319,6 +319,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TlsCert> dco_decode_list_tls_cert(dynamic raw);
 
   @protected
+  List<TlsGroup> dco_decode_list_tls_group(dynamic raw);
+
+  @protected
   List<TlsSct> dco_decode_list_tls_sct(dynamic raw);
 
   @protected
@@ -455,6 +458,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TlsCert dco_decode_tls_cert(dynamic raw);
+
+  @protected
+  TlsGroup dco_decode_tls_group(dynamic raw);
 
   @protected
   TlsHttp dco_decode_tls_http(dynamic raw);
@@ -816,6 +822,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TlsCert> sse_decode_list_tls_cert(SseDeserializer deserializer);
 
   @protected
+  List<TlsGroup> sse_decode_list_tls_group(SseDeserializer deserializer);
+
+  @protected
   List<TlsSct> sse_decode_list_tls_sct(SseDeserializer deserializer);
 
   @protected
@@ -966,6 +975,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   TlsCert sse_decode_tls_cert(SseDeserializer deserializer);
+
+  @protected
+  TlsGroup sse_decode_tls_group(SseDeserializer deserializer);
 
   @protected
   TlsHttp sse_decode_tls_http(SseDeserializer deserializer);
@@ -1407,6 +1419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_tls_cert(List<TlsCert> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_tls_group(List<TlsGroup> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_tls_sct(List<TlsSct> self, SseSerializer serializer);
 
   @protected
@@ -1597,6 +1612,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tls_cert(TlsCert self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_group(TlsGroup self, SseSerializer serializer);
 
   @protected
   void sse_encode_tls_http(TlsHttp self, SseSerializer serializer);

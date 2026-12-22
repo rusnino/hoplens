@@ -201,6 +201,16 @@ pub struct TlsVersionAnswer {
     pub note: Option<String>,
 }
 
+/// A TLS 1.3 key exchange group a server accepts.
+pub struct TlsGroup {
+    /// IANA's name: "X25519MLKEM768", "x25519".
+    pub name: String,
+    /// "0x11ec".
+    pub code: String,
+    /// ML-KEM, alone or with a classic curve.
+    pub post_quantum: bool,
+}
+
 /// The versions and cipher suites a server accepts.
 pub struct TlsAccepts {
     pub host: String,
@@ -209,6 +219,14 @@ pub struct TlsAccepts {
     pub port: u16,
     /// Newest first: TLS 1.3 to SSL 3.0.
     pub versions: Vec<TlsVersionAnswer>,
+    /// TLS 1.3's key exchange groups it accepts, the newest kinds first.
+    pub groups: Vec<TlsGroup>,
+    /// The one it takes when offered all.
+    pub preferred_group: Option<String>,
+    /// Why the groups were not asked, or may be incomplete.
+    pub groups_note: Option<String>,
+    /// The groups in a sentence, lowercase first.
+    pub groups_summary: String,
     /// ClientHellos sent, one connection each.
     pub hellos: u32,
     /// "ok", "dated", "weak", "none".
@@ -258,6 +276,19 @@ pub fn tls_accepts(target: String, family: IpFamily) -> anyhow::Result<TlsAccept
                 note: v.note.clone(),
             })
             .collect(),
+        groups: a
+            .groups
+            .accepted
+            .iter()
+            .map(|g| TlsGroup {
+                name: g.name.to_owned(),
+                code: format!("{:#06x}", g.id),
+                post_quantum: g.post_quantum,
+            })
+            .collect(),
+        preferred_group: a.groups.preferred.map(|g| g.name.to_owned()),
+        groups_note: a.groups.note.clone(),
+        groups_summary: a.groups.summary(),
         hellos: a.hellos,
         grade: a.grade().id().to_owned(),
         summary: a.summary(),

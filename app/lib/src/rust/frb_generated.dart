@@ -2272,6 +2272,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TlsGroup> dco_decode_list_tls_group(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tls_group).toList();
+  }
+
+  @protected
   List<TlsSct> dco_decode_list_tls_sct(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_tls_sct).toList();
@@ -2693,17 +2699,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TlsAccepts dco_decode_tls_accepts(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return TlsAccepts(
       host: dco_decode_String(arr[0]),
       sni: dco_decode_String(arr[1]),
       address: dco_decode_String(arr[2]),
       port: dco_decode_u_16(arr[3]),
       versions: dco_decode_list_tls_version_answer(arr[4]),
-      hellos: dco_decode_u_32(arr[5]),
-      grade: dco_decode_String(arr[6]),
-      summary: dco_decode_String(arr[7]),
+      groups: dco_decode_list_tls_group(arr[5]),
+      preferredGroup: dco_decode_opt_String(arr[6]),
+      groupsNote: dco_decode_opt_String(arr[7]),
+      groupsSummary: dco_decode_String(arr[8]),
+      hellos: dco_decode_u_32(arr[9]),
+      grade: dco_decode_String(arr[10]),
+      summary: dco_decode_String(arr[11]),
     );
   }
 
@@ -2724,6 +2734,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sha256: dco_decode_String(arr[7]),
       scts: dco_decode_list_tls_sct(arr[8]),
       der: dco_decode_list_prim_u_8_strict(arr[9]),
+    );
+  }
+
+  @protected
+  TlsGroup dco_decode_tls_group(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return TlsGroup(
+      name: dco_decode_String(arr[0]),
+      code: dco_decode_String(arr[1]),
+      postQuantum: dco_decode_bool(arr[2]),
     );
   }
 
@@ -3896,6 +3919,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TlsGroup> sse_decode_list_tls_group(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TlsGroup>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tls_group(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<TlsSct> sse_decode_list_tls_sct(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -4509,6 +4544,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_address = sse_decode_String(deserializer);
     var var_port = sse_decode_u_16(deserializer);
     var var_versions = sse_decode_list_tls_version_answer(deserializer);
+    var var_groups = sse_decode_list_tls_group(deserializer);
+    var var_preferredGroup = sse_decode_opt_String(deserializer);
+    var var_groupsNote = sse_decode_opt_String(deserializer);
+    var var_groupsSummary = sse_decode_String(deserializer);
     var var_hellos = sse_decode_u_32(deserializer);
     var var_grade = sse_decode_String(deserializer);
     var var_summary = sse_decode_String(deserializer);
@@ -4518,6 +4557,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       address: var_address,
       port: var_port,
       versions: var_versions,
+      groups: var_groups,
+      preferredGroup: var_preferredGroup,
+      groupsNote: var_groupsNote,
+      groupsSummary: var_groupsSummary,
       hellos: var_hellos,
       grade: var_grade,
       summary: var_summary,
@@ -4548,6 +4591,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       sha256: var_sha256,
       scts: var_scts,
       der: var_der,
+    );
+  }
+
+  @protected
+  TlsGroup sse_decode_tls_group(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_code = sse_decode_String(deserializer);
+    var var_postQuantum = sse_decode_bool(deserializer);
+    return TlsGroup(
+      name: var_name,
+      code: var_code,
+      postQuantum: var_postQuantum,
     );
   }
 
@@ -5702,6 +5758,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_tls_group(
+    List<TlsGroup> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tls_group(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_tls_sct(List<TlsSct> self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
@@ -6206,6 +6274,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.address, serializer);
     sse_encode_u_16(self.port, serializer);
     sse_encode_list_tls_version_answer(self.versions, serializer);
+    sse_encode_list_tls_group(self.groups, serializer);
+    sse_encode_opt_String(self.preferredGroup, serializer);
+    sse_encode_opt_String(self.groupsNote, serializer);
+    sse_encode_String(self.groupsSummary, serializer);
     sse_encode_u_32(self.hellos, serializer);
     sse_encode_String(self.grade, serializer);
     sse_encode_String(self.summary, serializer);
@@ -6224,6 +6296,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.sha256, serializer);
     sse_encode_list_tls_sct(self.scts, serializer);
     sse_encode_list_prim_u_8_strict(self.der, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_group(TlsGroup self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.code, serializer);
+    sse_encode_bool(self.postQuantum, serializer);
   }
 
   @protected

@@ -47,8 +47,8 @@ mod target;
 mod transparency;
 
 pub use accepts::{
-    accepts, accepts_addr, handshake_sct_list, handshake_scts, Accepts, Grade, Protocol, Strength,
-    Suite, VersionAnswer,
+    accepts, accepts_addr, handshake_sct_list, handshake_scts, Accepts, Grade, Group, Groups,
+    Protocol, Strength, Suite, VersionAnswer, GROUPS,
 };
 pub use cert::{CertInfo, Sct};
 pub use ocsp::{Ocsp, OcspStatus};

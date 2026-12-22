@@ -64,6 +64,18 @@ class TlsAccepts {
   /// Newest first: TLS 1.3 to SSL 3.0.
   final List<TlsVersionAnswer> versions;
 
+  /// TLS 1.3's key exchange groups it accepts, the newest kinds first.
+  final List<TlsGroup> groups;
+
+  /// The one it takes when offered all.
+  final String? preferredGroup;
+
+  /// Why the groups were not asked, or may be incomplete.
+  final String? groupsNote;
+
+  /// The groups in a sentence, lowercase first.
+  final String groupsSummary;
+
   /// ClientHellos sent, one connection each.
   final int hellos;
 
@@ -79,6 +91,10 @@ class TlsAccepts {
     required this.address,
     required this.port,
     required this.versions,
+    required this.groups,
+    this.preferredGroup,
+    this.groupsNote,
+    required this.groupsSummary,
     required this.hellos,
     required this.grade,
     required this.summary,
@@ -91,6 +107,10 @@ class TlsAccepts {
       address.hashCode ^
       port.hashCode ^
       versions.hashCode ^
+      groups.hashCode ^
+      preferredGroup.hashCode ^
+      groupsNote.hashCode ^
+      groupsSummary.hashCode ^
       hellos.hashCode ^
       grade.hashCode ^
       summary.hashCode;
@@ -105,6 +125,10 @@ class TlsAccepts {
           address == other.address &&
           port == other.port &&
           versions == other.versions &&
+          groups == other.groups &&
+          preferredGroup == other.preferredGroup &&
+          groupsNote == other.groupsNote &&
+          groupsSummary == other.groupsSummary &&
           hellos == other.hellos &&
           grade == other.grade &&
           summary == other.summary;
@@ -178,6 +202,36 @@ class TlsCert {
           sha256 == other.sha256 &&
           scts == other.scts &&
           der == other.der;
+}
+
+/// A TLS 1.3 key exchange group a server accepts.
+class TlsGroup {
+  /// IANA's name: "X25519MLKEM768", "x25519".
+  final String name;
+
+  /// "0x11ec".
+  final String code;
+
+  /// ML-KEM, alone or with a classic curve.
+  final bool postQuantum;
+
+  const TlsGroup({
+    required this.name,
+    required this.code,
+    required this.postQuantum,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ code.hashCode ^ postQuantum.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsGroup &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          code == other.code &&
+          postQuantum == other.postQuantum;
 }
 
 /// The answer to `GET /` over the connection.

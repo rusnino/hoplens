@@ -94,6 +94,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.78 | TLS check: **revocation from the CA** — its OCSP responder, else its CRL, at the addresses in the certificate, the answer's signature checked against the issuer (`hoplens_tls::revocation`); a signed *revoked* is the verdict — and the **SCTs of a TLS 1.2 handshake** (`handshake_scts`); asked once the check is done — [docs/tls.md](docs/tls.md#revocation-from-the-ca) |
 | v0.79 | iOS 26 **Liquid Glass app icon**: an Icon Composer file (`ios/Runner/AppIcon.icon`) with the lens, the path and the target hop as glass layers over the brand teal; the asset catalog's icons stay for iOS 15–18 — [docs/store/listing.md](docs/store/listing.md#graphics) |
 | v0.80 | TLS check: **signatures checked** — each SCT by its log's key from Chromium's CT log list, with Chrome's policy (two or three valid, two operators), and the stapled OCSP answer by its CA; **delta and partitioned CRLs** in the revocation check — [docs/tls.md](docs/tls.md#transparency-and-ocsp) |
+| v0.81 | TLS check: the **key exchange groups** a server accepts in TLS 1.3 — post-quantum X25519MLKEM768 and the other ML-KEM hybrids, the curves, FFDHE — and the one it prefers, each asked with a hello without a key share (the HelloRetryRequest names it), in Versions and ciphers — [docs/tls.md](docs/tls.md#key-exchange-groups) |
 
 ## Backlog
 
@@ -151,6 +152,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       public sites (logs named, signatures checking, Chrome's policy met)
       and a stapled OCSP answer "signed by its CA" (a DigiCert site) —
       [docs/tls.md](docs/tls.md#transparency-and-ocsp)
+- [ ] On real phones (v0.81): Key exchange (TLS 1.3) for Cloudflare and
+      Google sites (post-quantum expected), a router and a mail server —
+      [docs/tls.md](docs/tls.md#key-exchange-groups)
 - [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
       with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
       answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
@@ -268,9 +272,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] TLS check, next: SCTs in a TLS 1.3 handshake (needs the key); the
-      key exchange groups a server accepts;
-      post-quantum key exchange once rustls' ring provider has it; service
+- [ ] TLS check, next: SCTs in a TLS 1.3 handshake (needs the key);
+      post-quantum key exchange in hoplens' own handshake once rustls'
+      ring provider has it (the server's groups are asked since v0.81); service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
 - [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
       Wake-on-LAN since v0.68), with `--to` and `--port` —

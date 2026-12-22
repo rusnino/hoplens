@@ -44,6 +44,7 @@ export '../src/rust/api/scan.dart'
 export '../src/rust/api/tls.dart'
     show
         TlsAccepts,
+        TlsGroup,
         TlsCert,
         TlsHttp,
         TlsOcsp,

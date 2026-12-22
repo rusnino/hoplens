@@ -2022,6 +2022,15 @@ void main() {
       ),
       findsOneWidget,
     );
+    // TLS 1.3's key exchange groups, a post-quantum one first.
+    await scrollTo(tester, find.text('Key exchange (TLS 1.3)'));
+    expect(
+      find.text(
+        'X25519MLKEM768 (post-quantum, preferred), x25519 and secp256r1.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Post-quantum'), findsOneWidget);
     await scrollTo(tester, find.textContaining('TLS13_AES_256_GCM_SHA384'));
     expect(find.textContaining('In the server’s own order.'), findsNWidgets(2));
     await scrollTo(tester, find.text('SSL 3.0'));
@@ -2035,6 +2044,7 @@ void main() {
     expect(accepts['grade'], 'ok');
     final versions = accepts['versions'] as List;
     expect((versions.first as Map)['version'], 'tls1.3');
+    expect((accepts['groups'] as Map)['preferred'], 'X25519MLKEM768');
     expect(((versions.first as Map)['suites'] as List).length, 3);
 
     // An old router: deprecated versions and 3DES.
@@ -2051,6 +2061,7 @@ void main() {
     await tester.tap(find.text(ask));
     await tester.pumpAndSettle();
     expect(find.text('Weak versions or ciphers'), findsOneWidget);
+    await scrollTo(tester, find.text('TLS 1.3 is not accepted.'));
     await scrollTo(
       tester,
       find

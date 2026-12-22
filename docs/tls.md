@@ -72,7 +72,9 @@ Burp). The list is `INTERCEPTORS` in `core/tls/src/lib.rs`.
 - **Connection**: the TLS version, cipher suite and key exchange group
   agreed with hoplens, and ALPN when HTTP is asked (`http/1.1` is offered).
   ring has no post-quantum key exchange, so a server that would agree
-  X25519MLKEM768 with a browser agrees X25519 with hoplens.
+  X25519MLKEM768 with a browser agrees X25519 with hoplens; which groups
+  the server takes is asked separately in the app ([key exchange
+  groups](#key-exchange-groups), since v0.81).
 - **HTTP** (web ports — 443, 4443, 5001, 6443, 8443, 9443 — or an
   `https://` URL; `--no-http` skips it):
   `GET path` over HTTP/1.1: the status, the `Server` header and a redirect's
@@ -295,9 +297,31 @@ Each suite is graded by its name:
 The whole is **ok** with TLS 1.3, no older version than 1.2 and forward
 secrecy only; **dated** with TLS 1.0 or 1.1 (deprecated, RFC 8996), a suite
 without forward secrecy, or no TLS 1.3; **weak** with SSL 3.0 or a weak
-suite. A typical server takes 10 to 40 connections; a server that drops
-hellos it does not like without answering costs the timeout (5 s) for
-that version.
+suite. A typical server takes 30 to 60 connections (the groups below
+included); a server that drops hellos it does not like without answering
+costs the timeout (5 s) for that version.
+
+### Key exchange groups
+
+Since v0.81 the same check asks which TLS 1.3 key exchange groups the
+server accepts, beside the versions (`Accepts::groups`): one hello for
+each of 21 groups — the hybrid post-quantum X25519MLKEM768,
+SecP256r1MLKEM768 and SecP384r1MLKEM1024, ML-KEM alone, x25519, the NIST
+and brainpool curves, x448, curveSM2, FFDHE 2048 to 8192 and Kyber's 2024
+draft — naming only that group in supported_groups and sending **no key
+share**. A server that takes it answers with a HelloRetryRequest naming it
+(RFC 8446 4.1.4), one that does not with an alert; no key is agreed and
+nothing is computed, so ML-KEM needs no code in hoplens. A last hello
+offers all of them: the group it names is the one the server **prefers**
+(its own choice, or the client's first if it follows the client). A
+`protocol_version` alert ends the groups at once: TLS 1.3 is not
+accepted. **Post-quantum** means ML-KEM, alone or with a classic curve:
+traffic recorded today stays private when a quantum computer can break
+the curves ("harvest now, decrypt later"). The app shows them as
+**Key exchange (TLS 1.3)**: "X25519MLKEM768 (post-quantum, preferred),
+x25519 and secp256r1", Post-quantum or Classic beside it. TLS 1.2's
+curves are not asked (their choice comes in the ServerKeyExchange, after
+the certificate).
 
 The app asks on request (below); `hoplens tls` does not yet (the backlog).
 The app's JSON adds it to `hoplens-tls/1` as `accepts`:
@@ -310,8 +334,14 @@ The app's JSON adds it to `hoplens-tls/1` as `accepts`:
     {"version": "tls1.1", "accepted": false, "server_order": null,
      "note": "refused: protocol_version", "suites": []}
   ],
+  "groups": {
+    "accepted": [{"name": "X25519MLKEM768", "id": "0x11ec", "post_quantum": true},
+                 {"name": "x25519", "id": "0x001d", "post_quantum": false}],
+    "preferred": "X25519MLKEM768", "note": null,
+    "text": "X25519MLKEM768 (post-quantum, preferred) and x25519"
+  },
   "grade": "ok", "text": "accepts TLS 1.2 and TLS 1.3, with 6 cipher suites, all with forward secrecy",
-  "hellos": 15
+  "hellos": 38
 }
 ```
 
@@ -357,7 +387,7 @@ it again.
 
 **Versions and ciphers** (since v0.77): below the connection, **Check
 which versions and ciphers it accepts** asks the server
-([above](#versions-and-ciphers)) — some 10 to 40 connections, so only on a
+([above](#versions-and-ciphers)) — some 30 to 60 connections, so only on a
 tap. A card grades the whole (current, outdated, weak) with the core's
 sentence, then each version from TLS 1.3 to SSL 3.0 says Yes (deprecated
 or broken for the old ones) or No with the server's answer, and lists its
@@ -412,6 +442,6 @@ a TLS port opens its TLS check.
 
 In `hoplens tls` and the doctor, revocation beyond a stapled answer and
 the signatures of SCTs and stapled OCSP answers (the app checks them); SCTs
-in a TLS 1.3 handshake; HSTS, SSL 2.0 (its hello has another format), the
-key exchange groups a server accepts, and client certificates — the
-backlog in [ROADMAP.md](../ROADMAP.md).
+in a TLS 1.3 handshake; HSTS, SSL 2.0 (its hello has another format),
+TLS 1.2's curves, and client certificates — the backlog in
+[ROADMAP.md](../ROADMAP.md).
