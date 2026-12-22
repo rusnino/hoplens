@@ -39,15 +39,19 @@ Future<TlsAccepts> tlsAccepts({
 Future<TlsRevocation> tlsRevocation({required List<Uint8List> chain}) =>
     RustLib.instance.api.crateApiTlsTlsRevocation(chain: chain);
 
-/// The Certificate Transparency timestamps the server at `target` sends in
-/// a TLS 1.2 ServerHello (`hoplens_tls::handshake_scts`); none when it
-/// speaks TLS 1.3 only, where they come encrypted.
-Future<List<TlsSct>?> tlsHandshakeScts({
+/// The SCTs embedded in `chain`'s first certificate (DER, as
+/// [TlsCert::der], its issuer next) and those the server at `target` sends
+/// in a TLS 1.2 handshake, their signatures checked by the logs of
+/// Chromium's list (`hoplens_tls::transparency`). Offline but for the one
+/// hello to the server.
+Future<TlsTransparency> tlsTransparency({
   required String target,
   required IpFamily family,
-}) => RustLib.instance.api.crateApiTlsTlsHandshakeScts(
+  required List<Uint8List> chain,
+}) => RustLib.instance.api.crateApiTlsTlsTransparency(
   target: target,
   family: family,
+  chain: chain,
 );
 
 /// The versions and cipher suites a server accepts.
@@ -209,12 +213,18 @@ class TlsOcsp {
   final PlatformInt64? thisUpdate;
   final PlatformInt64? nextUpdate;
 
+  /// Signed by the certificate's CA (or a responder it certified) and
+  /// about this certificate (`hoplens_tls::stapled_signed`); none when
+  /// that cannot be told (no issuer sent, an unusual algorithm).
+  final bool? signed;
+
   const TlsOcsp({
     required this.status,
     this.revoked,
     this.produced,
     this.thisUpdate,
     this.nextUpdate,
+    this.signed,
   });
 
   @override
@@ -223,7 +233,8 @@ class TlsOcsp {
       revoked.hashCode ^
       produced.hashCode ^
       thisUpdate.hashCode ^
-      nextUpdate.hashCode;
+      nextUpdate.hashCode ^
+      signed.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -234,7 +245,8 @@ class TlsOcsp {
           revoked == other.revoked &&
           produced == other.produced &&
           thisUpdate == other.thisUpdate &&
-          nextUpdate == other.nextUpdate;
+          nextUpdate == other.nextUpdate &&
+          signed == other.signed;
 }
 
 /// What a TLS check found.
@@ -436,6 +448,9 @@ class TlsRevocation {
   /// What failed on the way: "OCSP http://…: no answer in 5 s".
   final List<String> tried;
 
+  /// The delta CRL read after the full one.
+  final String? delta;
+
   /// The answer in a sentence, lowercase first.
   final String summary;
 
@@ -449,6 +464,7 @@ class TlsRevocation {
     required this.signed,
     this.reason,
     required this.tried,
+    this.delta,
     required this.summary,
   });
 
@@ -463,6 +479,7 @@ class TlsRevocation {
       signed.hashCode ^
       reason.hashCode ^
       tried.hashCode ^
+      delta.hashCode ^
       summary.hashCode;
 
   @override
@@ -479,6 +496,7 @@ class TlsRevocation {
           signed == other.signed &&
           reason == other.reason &&
           tried == other.tried &&
+          delta == other.delta &&
           summary == other.summary;
 }
 
@@ -502,6 +520,69 @@ class TlsSct {
           runtimeType == other.runtimeType &&
           logId == other.logId &&
           logged == other.logged;
+}
+
+/// One SCT, checked against the browsers' log list.
+class TlsSctCheck {
+  /// The log's ID, base64.
+  final String logId;
+
+  /// "Google Argon2026h2"; none for a log not in the list.
+  final String? log;
+
+  /// The log's operator: "Google".
+  final String? logOperator;
+
+  /// "usable", "qualified", "readonly", "retired".
+  final String? logState;
+
+  /// When the log saw the certificate, Unix seconds.
+  final PlatformInt64 logged;
+
+  /// "certificate" (embedded) or "handshake" (a TLS 1.2 ServerHello).
+  final String source;
+
+  /// "valid", "invalid", "unknown_log", "unchecked".
+  final String status;
+
+  /// Why "unchecked".
+  final String? reason;
+
+  const TlsSctCheck({
+    required this.logId,
+    this.log,
+    this.logOperator,
+    this.logState,
+    required this.logged,
+    required this.source,
+    required this.status,
+    this.reason,
+  });
+
+  @override
+  int get hashCode =>
+      logId.hashCode ^
+      log.hashCode ^
+      logOperator.hashCode ^
+      logState.hashCode ^
+      logged.hashCode ^
+      source.hashCode ^
+      status.hashCode ^
+      reason.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsSctCheck &&
+          runtimeType == other.runtimeType &&
+          logId == other.logId &&
+          log == other.log &&
+          logOperator == other.logOperator &&
+          logState == other.logState &&
+          logged == other.logged &&
+          source == other.source &&
+          status == other.status &&
+          reason == other.reason;
 }
 
 /// A cipher suite the server accepted.
@@ -539,6 +620,56 @@ class TlsSuite {
           code == other.code &&
           strength == other.strength &&
           note == other.note;
+}
+
+/// The certificate's Certificate Transparency, checked.
+class TlsTransparency {
+  final List<TlsSctCheck> scts;
+
+  /// The server answered a TLS 1.2 hello, so its handshake SCTs were seen
+  /// (TLS 1.3 sends them encrypted).
+  final bool handshakeSeen;
+
+  /// Valid SCTs Chrome's policy asks of it (2, or 3 embedded in a
+  /// certificate valid over 180 days), from at least 2 operators.
+  final int requiredScts;
+  final bool policyMet;
+
+  /// The SCTs in a sentence, lowercase first.
+  final String summary;
+
+  /// When the browsers' log list in the app was made.
+  final String listTime;
+
+  const TlsTransparency({
+    required this.scts,
+    required this.handshakeSeen,
+    required this.requiredScts,
+    required this.policyMet,
+    required this.summary,
+    required this.listTime,
+  });
+
+  @override
+  int get hashCode =>
+      scts.hashCode ^
+      handshakeSeen.hashCode ^
+      requiredScts.hashCode ^
+      policyMet.hashCode ^
+      summary.hashCode ^
+      listTime.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TlsTransparency &&
+          runtimeType == other.runtimeType &&
+          scts == other.scts &&
+          handshakeSeen == other.handshakeSeen &&
+          requiredScts == other.requiredScts &&
+          policyMet == other.policyMet &&
+          summary == other.summary &&
+          listTime == other.listTime;
 }
 
 /// What the server said to one protocol version.

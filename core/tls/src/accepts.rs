@@ -893,12 +893,23 @@ fn hello_extension(b: &[u8], kind: u16) -> Option<&[u8]> {
 /// way to log a certificate without reissuing it. TLS 1.3 sends them
 /// encrypted, with the certificate, out of reach of a hello read in plain
 /// text. `None` when the server does not take TLS 1.2; their signatures are
-/// not checked.
+/// not checked ([handshake_sct_list] and [crate::transparency] do).
 pub fn handshake_scts(
     addr: SocketAddr,
     host: &str,
     opts: &Options,
 ) -> io::Result<Option<Vec<Sct>>> {
+    Ok(handshake_sct_list(addr, host, opts)?.map(|data| sct_list(&data)))
+}
+
+/// [handshake_scts] as sent: the extension's data, a
+/// SignedCertificateTimestampList (empty when the server sent none), for
+/// [crate::transparency].
+pub fn handshake_sct_list(
+    addr: SocketAddr,
+    host: &str,
+    opts: &Options,
+) -> io::Result<Option<Vec<u8>>> {
     let sni = opts.sni.clone().unwrap_or_else(|| host.to_owned());
     let asker = Asker {
         addr,
@@ -929,7 +940,9 @@ pub fn handshake_scts(
         return Ok(None);
     }
     Ok(Some(
-        hello_extension(&body, 18).map(sct_list).unwrap_or_default(),
+        hello_extension(&body, 18)
+            .map(<[u8]>::to_vec)
+            .unwrap_or_default(),
     ))
 }
 

@@ -324,6 +324,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TlsSct> dco_decode_list_tls_sct(dynamic raw);
 
   @protected
+  List<TlsSctCheck> dco_decode_list_tls_sct_check(dynamic raw);
+
+  @protected
   List<TlsSuite> dco_decode_list_tls_suite(dynamic raw);
 
   @protected
@@ -426,9 +429,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
-  List<TlsSct>? dco_decode_opt_list_tls_sct(dynamic raw);
-
-  @protected
   PathMtu dco_decode_path_mtu(dynamic raw);
 
   @protected
@@ -474,7 +474,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TlsSct dco_decode_tls_sct(dynamic raw);
 
   @protected
+  TlsSctCheck dco_decode_tls_sct_check(dynamic raw);
+
+  @protected
   TlsSuite dco_decode_tls_suite(dynamic raw);
+
+  @protected
+  TlsTransparency dco_decode_tls_transparency(dynamic raw);
 
   @protected
   TlsVersionAnswer dco_decode_tls_version_answer(dynamic raw);
@@ -815,6 +821,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TlsSct> sse_decode_list_tls_sct(SseDeserializer deserializer);
 
   @protected
+  List<TlsSctCheck> sse_decode_list_tls_sct_check(SseDeserializer deserializer);
+
+  @protected
   List<TlsSuite> sse_decode_list_tls_suite(SseDeserializer deserializer);
 
   @protected
@@ -931,9 +940,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
-  List<TlsSct>? sse_decode_opt_list_tls_sct(SseDeserializer deserializer);
-
-  @protected
   PathMtu sse_decode_path_mtu(SseDeserializer deserializer);
 
   @protected
@@ -979,7 +985,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TlsSct sse_decode_tls_sct(SseDeserializer deserializer);
 
   @protected
+  TlsSctCheck sse_decode_tls_sct_check(SseDeserializer deserializer);
+
+  @protected
   TlsSuite sse_decode_tls_suite(SseDeserializer deserializer);
+
+  @protected
+  TlsTransparency sse_decode_tls_transparency(SseDeserializer deserializer);
 
   @protected
   TlsVersionAnswer sse_decode_tls_version_answer(SseDeserializer deserializer);
@@ -1400,6 +1412,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_tls_sct(List<TlsSct> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_tls_sct_check(
+    List<TlsSctCheck> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_tls_suite(List<TlsSuite> self, SseSerializer serializer);
 
   @protected
@@ -1553,12 +1571,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
-  void sse_encode_opt_list_tls_sct(
-    List<TlsSct>? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_path_mtu(PathMtu self, SseSerializer serializer);
 
   @protected
@@ -1604,7 +1616,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_tls_sct(TlsSct self, SseSerializer serializer);
 
   @protected
+  void sse_encode_tls_sct_check(TlsSctCheck self, SseSerializer serializer);
+
+  @protected
   void sse_encode_tls_suite(TlsSuite self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tls_transparency(
+    TlsTransparency self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_tls_version_answer(

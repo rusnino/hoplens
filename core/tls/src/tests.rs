@@ -1340,6 +1340,11 @@ fn http_server(
 /// A certificate for localhost from `ca` with serial 0x1234, naming an
 /// OCSP responder and a CRL at `at`.
 fn leaf_with_addresses(ca: &CertifiedIssuer<'static, KeyPair>, at: SocketAddr) -> Vec<u8> {
+    leaf_naming(ca, at, false)
+}
+
+/// [leaf_with_addresses], and a delta CRL at `at`/delta if `delta`.
+fn leaf_naming(ca: &CertifiedIssuer<'static, KeyPair>, at: SocketAddr, delta: bool) -> Vec<u8> {
     use rcgen::{CrlDistributionPoint, CustomExtension, SerialNumber};
     let el = crate::ocsp::build::el;
     let mut p = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
@@ -1359,6 +1364,14 @@ fn leaf_with_addresses(ca: &CertifiedIssuer<'static, KeyPair>, at: SocketAddr) -
         &[1, 3, 6, 1, 5, 5, 7, 1, 1],
         el(0x30, &ocsp),
     )];
+    if delta {
+        // FreshestCRL: distributionPoint [0] → fullName [0] → URI [6].
+        let uri = el(0x86, format!("http://{at}/delta").as_bytes());
+        p.custom_extensions.push(CustomExtension::from_oid_content(
+            &[2, 5, 29, 46],
+            el(0x30, &el(0x30, &el(0xa0, &el(0xa0, &uri)))),
+        ));
+    }
     let key = KeyPair::generate().unwrap();
     p.signed_by(&key, ca).unwrap().der().to_vec()
 }
@@ -1425,17 +1438,33 @@ fn ocsp_signed(status: &[u8], key: &KeyPair) -> Vec<u8> {
 
 /// A CRL from `ca`, listing serial 0x1234 if `revoked`.
 fn crl(ca: &CertifiedIssuer<'static, KeyPair>, revoked: bool) -> Vec<u8> {
-    use rcgen::{CertificateRevocationListParams, KeyIdMethod, RevokedCertParams, SerialNumber};
+    crl_with(ca, revoked, None, None)
+}
+
+/// [crl] with the entry's reason code and an issuing distribution point.
+fn crl_with(
+    ca: &CertifiedIssuer<'static, KeyPair>,
+    revoked: bool,
+    reason: Option<u8>,
+    issuing_distribution_point: Option<rcgen::CrlIssuingDistributionPoint>,
+) -> Vec<u8> {
+    use rcgen::{
+        CertificateRevocationListParams, KeyIdMethod, RevocationReason, RevokedCertParams,
+        SerialNumber,
+    };
     let params = CertificateRevocationListParams {
         this_update: rcgen::date_time_ymd(2026, 12, 1),
         next_update: rcgen::date_time_ymd(2027, 1, 1),
         crl_number: SerialNumber::from(1u64),
-        issuing_distribution_point: None,
+        issuing_distribution_point,
         revoked_certs: if revoked {
             vec![RevokedCertParams {
                 serial_number: SerialNumber::from_slice(&[0x12, 0x34]),
                 revocation_time: rcgen::date_time_ymd(2026, 12, 10),
-                reason_code: None,
+                reason_code: reason.map(|r| match r {
+                    6 => RevocationReason::CertificateHold,
+                    _ => RevocationReason::Unspecified,
+                }),
                 invalidity_date: None,
             }]
         } else {
@@ -1454,11 +1483,22 @@ fn revocation_of(
         + Sync
         + 'static,
 ) -> Revocation {
+    revocation_naming(false, answer)
+}
+
+/// [revocation_of], the certificate naming a delta CRL if `delta`.
+fn revocation_naming(
+    delta: bool,
+    answer: impl Fn(&str, &[u8], &CertifiedIssuer<'static, KeyPair>) -> (u16, Vec<u8>)
+        + Send
+        + Sync
+        + 'static,
+) -> Revocation {
     let ca = Arc::new(ca("HopLens Test CA"));
     let ca_der = ca.der().clone();
     let served = Arc::clone(&ca);
     let at = http_server(move |path, body| answer(path, body, &served));
-    let leaf = leaf_with_addresses(&ca, at);
+    let leaf = leaf_naming(&ca, at, delta);
     revocation(
         &[CertificateDer::from(leaf), ca_der],
         Duration::from_secs(2),
@@ -1616,4 +1656,181 @@ fn serve_old_tls13_only() -> SocketAddr {
         }
     });
     addr
+}
+
+/// A delta CRL from `ca` for its full list number 1, listing serial
+/// 0x1234 with `reason` (rcgen makes no delta lists: built and signed by
+/// hand).
+fn delta_crl(ca: &CertifiedIssuer<'static, KeyPair>, reason: Option<u8>) -> Vec<u8> {
+    use rcgen::SigningKey;
+    let el = crate::ocsp::build::el;
+    let (_, ca_cert) = x509_parser::parse_x509_certificate(ca.der()).unwrap();
+    let algorithm = el(0x30, &el(0x06, b"\x2a\x86\x48\xce\x3d\x04\x03\x02"));
+    let time = |s: &str| el(0x17, s.as_bytes());
+    let mut entry = [el(0x02, &[0x12, 0x34]), time("261220000000Z")].concat();
+    if let Some(r) = reason {
+        // reasonCode: an ENUMERATED in an OCTET STRING.
+        let ext = el(
+            0x30,
+            &[el(0x06, b"\x55\x1d\x15"), el(0x04, &el(0x0a, &[r]))].concat(),
+        );
+        entry.extend(el(0x30, &ext));
+    }
+    let extensions = el(
+        0xa0,
+        &el(
+            0x30,
+            &[
+                // DeltaCRLIndicator, critical: for full list 1.
+                el(
+                    0x30,
+                    &[
+                        el(0x06, b"\x55\x1d\x1b"),
+                        el(0x01, &[0xff]),
+                        el(0x04, &el(0x02, &[1])),
+                    ]
+                    .concat(),
+                ),
+                // CRLNumber 2.
+                el(
+                    0x30,
+                    &[el(0x06, b"\x55\x1d\x14"), el(0x04, &el(0x02, &[2]))].concat(),
+                ),
+            ]
+            .concat(),
+        ),
+    );
+    let tbs = el(
+        0x30,
+        &[
+            el(0x02, &[1]),
+            algorithm.clone(),
+            ca_cert.subject().as_raw().to_vec(),
+            time("261215000000Z"),
+            time("270115000000Z"),
+            el(0x30, &el(0x30, &entry)),
+            extensions,
+        ]
+        .concat(),
+    );
+    let signature = ca.key().sign(&tbs).unwrap();
+    el(
+        0x30,
+        &[tbs, algorithm, el(0x03, &[&[0u8][..], &signature].concat())].concat(),
+    )
+}
+
+#[test]
+fn revocation_from_a_delta_crl() {
+    // The full list does not have it; its delta, made since, does.
+    let r = revocation_naming(true, |path, _, ca| match path {
+        "/ocsp" => (404, Vec::new()),
+        "/delta" => (200, delta_crl(ca, None)),
+        _ => (200, crl(ca, false)),
+    });
+    assert!(
+        matches!(r.status, RevocationStatus::Revoked(Some(_))),
+        "{r:?}"
+    );
+    assert_eq!(r.source, Some(RevocationSource::Crl));
+    assert!(
+        r.delta.as_deref().is_some_and(|d| d.ends_with("/delta")),
+        "{r:?}"
+    );
+    assert!(r.summary().contains("and its delta"), "{}", r.summary());
+
+    // Put on hold in the full list, taken off in the delta: good.
+    let r = revocation_naming(true, |path, _, ca| match path {
+        "/ocsp" => (404, Vec::new()),
+        "/delta" => (200, delta_crl(ca, Some(8))),
+        _ => (200, crl_with(ca, true, Some(6), None)),
+    });
+    assert_eq!(r.status, RevocationStatus::Good, "{r:?}");
+
+    // A delta that cannot be read leaves the full list's answer, and says so.
+    let r = revocation_naming(true, |path, _, ca| match path {
+        "/ocsp" => (404, Vec::new()),
+        "/delta" => (200, crl(ca, true)),
+        _ => (200, crl(ca, false)),
+    });
+    assert_eq!(r.status, RevocationStatus::Good, "{r:?}");
+    assert_eq!(r.delta, None);
+    assert!(
+        r.tried
+            .iter()
+            .any(|t| t.contains("delta CRL") && t.ends_with("not a delta list")),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn revocation_from_a_partitioned_crl() {
+    use rcgen::{CrlDistributionPoint, CrlIssuingDistributionPoint, CrlScope};
+    // Another partition is no answer for this certificate.
+    let r = revocation_of(|path, _, ca| match path {
+        "/ocsp" => (404, Vec::new()),
+        _ => (
+            200,
+            crl_with(
+                ca,
+                false,
+                None,
+                Some(CrlIssuingDistributionPoint {
+                    distribution_point: CrlDistributionPoint {
+                        uris: vec!["http://crl.example/7.crl".into()],
+                    },
+                    scope: Some(CrlScope::UserCertsOnly),
+                }),
+            ),
+        ),
+    });
+    assert!(
+        matches!(r.status, RevocationStatus::Unavailable(_)),
+        "{r:?}"
+    );
+    assert!(
+        r.tried
+            .iter()
+            .any(|t| t.ends_with("the partition of http://crl.example/7.crl")),
+        "{r:?}"
+    );
+
+    // A list of CA certificates only, neither.
+    let r = revocation_of(|path, _, ca| match path {
+        "/ocsp" => (404, Vec::new()),
+        _ => (
+            200,
+            crl_with(
+                ca,
+                false,
+                None,
+                Some(CrlIssuingDistributionPoint {
+                    distribution_point: CrlDistributionPoint {
+                        uris: vec!["http://crl.example/ca.crl".into()],
+                    },
+                    scope: Some(CrlScope::CaCertsOnly),
+                }),
+            ),
+        ),
+    });
+    assert!(
+        r.tried
+            .iter()
+            .any(|t| t.ends_with("a list of CA certificates only")),
+        "{r:?}"
+    );
+}
+
+#[test]
+fn stapled_ocsp_signatures() {
+    let ca = ca("HopLens Test CA");
+    let leaf = leaf_with_addresses(&ca, "127.0.0.1:9".parse().unwrap());
+    let chain = [CertificateDer::from(leaf.clone()), ca.der().clone()];
+    let good = ocsp_signed(&[0x80, 0], ca.key());
+    assert_eq!(stapled_signed(&good, &chain), Some(true));
+    let forged = ocsp_signed(&[0x80, 0], &KeyPair::generate().unwrap());
+    assert_eq!(stapled_signed(&forged, &chain), Some(false));
+    // Without the issuer it cannot be told; nor from what is not OCSP.
+    assert_eq!(stapled_signed(&good, &chain[..1]), None);
+    assert_eq!(stapled_signed(b"nope", &chain), None);
 }

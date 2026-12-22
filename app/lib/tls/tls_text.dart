@@ -133,38 +133,83 @@ String? tlsFlag(TlsReport r) => switch (r.verdict) {
   _ => 'Invalid',
 };
 
-/// The stapled OCSP answer for a person: "Good, as of 15 Dec 2026",
-/// "Revoked on 1 Dec 2026", "Not stapled".
-String ocspText(TlsOcsp? o) => switch (o?.status) {
-  null => 'Not stapled',
-  'good' => switch (o!.thisUpdate) {
-    final t? => 'Good, as of ${certDate(t)}',
-    null => 'Good',
-  },
-  'revoked' => switch (o!.revoked) {
-    final t? => 'Revoked on ${certDate(t)}',
-    null => 'Revoked',
-  },
-  'unknown' => 'Unknown to the CA',
-  _ => 'Unreadable answer',
-};
+/// The stapled OCSP answer for a person: "Good, as of 15 Dec 2026, signed
+/// by its CA", "Revoked on 1 Dec 2026", "Not stapled"; "…; its signature
+/// does not check" when it was not signed by the CA.
+String ocspText(TlsOcsp? o) {
+  final said = switch (o?.status) {
+    null => 'Not stapled',
+    'good' => switch (o!.thisUpdate) {
+      final t? => 'Good, as of ${certDate(t)}',
+      null => 'Good',
+    },
+    'revoked' => switch (o!.revoked) {
+      final t? => 'Revoked on ${certDate(t)}',
+      null => 'Revoked',
+    },
+    'unknown' => 'Unknown to the CA',
+    _ => 'Unreadable answer',
+  };
+  return switch (o?.signed) {
+    true => '$said, signed by its CA',
+    false => '$said; its signature does not check',
+    null => said,
+  };
+}
 
 /// The leaf's embedded Certificate Transparency timestamps: "2 logs",
-/// "None in the certificate"; with those of a TLS 1.2 [handshake] when it
-/// sent any: "2 logs, 1 more in the handshake".
-String transparencyText(TlsCert leaf, {List<TlsSct>? handshake}) {
-  final embedded = switch (leaf.scts.length) {
-    0 => 'None in the certificate',
-    1 => '1 log',
-    final n => '$n logs',
-  };
-  final sent = handshake?.length ?? 0;
-  if (sent == 0) return embedded;
-  final more = sent == 1 ? '1' : '$sent';
-  return leaf.scts.isEmpty
-      ? '$more in the handshake, none in the certificate'
-      : '$embedded, $more more in the handshake';
+/// "None in the certificate"; once [checked], what their signatures say
+/// ("2 SCTs from 2 operators, signatures check — enough for Chrome."), each
+/// log on a line of its own.
+String transparencyText(TlsCert leaf, {TlsTransparency? checked}) {
+  if (checked == null) {
+    return switch (leaf.scts.length) {
+      0 => 'None in the certificate',
+      1 => '1 log',
+      final n => '$n logs',
+    };
+  }
+  return [
+    _sentence(checked.summary),
+    for (final s in checked.scts) sctLine(s),
+  ].join('\n');
 }
+
+/// One SCT: "Google Argon2026h2, 14 Mar 2026 — checks", "a log not in the
+/// browsers' list — in the handshake".
+String sctLine(TlsSctCheck s) {
+  final log = s.log ?? 'A log not in the browsers’ list';
+  final status = switch (s.status) {
+    'valid' => 'signature checks',
+    'invalid' => 'signature does not check',
+    'unknown_log' => 'not checked',
+    _ => 'not checked: ${s.reason ?? 'unknown'}',
+  };
+  final where = s.source == 'handshake' ? ', in the handshake' : '';
+  return '$log, ${certDate(s.logged)}$where — $status';
+}
+
+/// The checked SCTs in [tlsJson] (`transparency`).
+Map<String, Object?> transparencyJson(TlsTransparency t) => {
+  'scts': [
+    for (final s in t.scts)
+      {
+        'log_id': s.logId,
+        'log': s.log,
+        'operator': s.logOperator,
+        'log_state': s.logState,
+        'logged': isoDate(s.logged),
+        'source': s.source,
+        'status': s.status,
+        'reason': ?s.reason,
+      },
+  ],
+  'handshake_seen': t.handshakeSeen,
+  'required': t.requiredScts,
+  'policy_met': t.policyMet,
+  'text': t.summary,
+  'log_list': t.listTime,
+};
 
 /// What the certificate's CA says, asked by the app: "Not revoked (OCSP,
 /// 17 Dec 2026)", "Revoked on 1 Dec 2026 (CRL)", "Not known: …".
@@ -176,12 +221,16 @@ String revocationText(TlsRevocation? r, {bool asking = false}) {
     _ => null,
   };
   final unsigned = r.signed ? '' : ', signature not checked';
+  final from = switch ((by, r.delta)) {
+    ('CRL', _?) => 'CRL and its delta',
+    _ => by,
+  };
   return switch (r.status) {
     'good' =>
-      'Not revoked (${[?by, if (r.thisUpdate case final t?) certDate(t)].join(', ')}$unsigned)',
+      'Not revoked (${[?from, if (r.thisUpdate case final t?) certDate(t)].join(', ')}$unsigned)',
     'revoked' =>
       'Revoked${r.revoked == null ? '' : ' on ${certDate(r.revoked!)}'} '
-          '(${by ?? 'its CA'}$unsigned)',
+          '(${from ?? 'its CA'}$unsigned)',
     'unknown' => 'Unknown to its CA (${by ?? 'OCSP'})',
     _ => _sentence('not known: ${r.reason ?? 'no answer'}'),
   };
@@ -215,6 +264,7 @@ Map<String, Object?> revocationJson(TlsRevocation r) => {
   'signed': r.signed,
   'reason': r.reason,
   'tried': r.tried,
+  'delta': ?r.delta,
   'text': r.summary,
 };
 
@@ -274,13 +324,13 @@ Map<String, Object?> acceptsJson(TlsAccepts a) => {
 /// `hoplens-tls/1`, the CLI's JSON (`hoplens tls --json`); `system` is
 /// `null`: phones do not let an app read their trust store. With
 /// [accepts], the versions and suites the server accepts; with
-/// [revocation], what its CA says; with [handshakeScts], the timestamps a
-/// TLS 1.2 handshake carried.
+/// [revocation], what its CA says; with [transparency], the SCTs checked
+/// (and as `handshake_scts`, as v0.78 wrote, those of the handshake).
 Map<String, Object?> tlsJson(
   TlsReport r, {
   TlsAccepts? accepts,
   TlsRevocation? revocation,
-  List<TlsSct>? handshakeScts,
+  TlsTransparency? transparency,
 }) => {
   'format': 'hoplens-tls/1',
   'host': r.host,
@@ -316,6 +366,7 @@ Map<String, Object?> tlsJson(
       'produced': o.produced == null ? null : isoDate(o.produced!),
       'this_update': o.thisUpdate == null ? null : isoDate(o.thisUpdate!),
       'next_update': o.nextUpdate == null ? null : isoDate(o.nextUpdate!),
+      'signed': ?o.signed,
     },
     null => null,
   },
@@ -354,9 +405,12 @@ Map<String, Object?> tlsJson(
   },
   if (accepts != null) 'accepts': acceptsJson(accepts),
   if (revocation != null) 'revocation': revocationJson(revocation),
-  if (handshakeScts != null)
+  if (transparency != null) ...{
+    'transparency': transparencyJson(transparency),
     'handshake_scts': [
-      for (final t in handshakeScts)
-        {'log_id': t.logId, 'logged': isoDate(t.logged)},
+      for (final t in transparency.scts)
+        if (t.source == 'handshake')
+          {'log_id': t.logId, 'logged': isoDate(t.logged)},
     ],
+  },
 };

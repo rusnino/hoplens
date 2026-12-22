@@ -1256,22 +1256,59 @@ class FakeNetEngine implements NetEngine {
     );
   }
 
-  /// One handshake SCT from intercepted.test's proxy, none elsewhere.
+  /// The SCTs, checked: example.com's two embedded ones from two
+  /// operators; scts.test's and one more in the handshake; none for a
+  /// self-signed certificate; ct-bad.test's one with a forged signature.
   @override
-  Future<List<TlsSct>?> tlsHandshakeScts(
-    String target, {
+  Future<TlsTransparency> tlsTransparency(
+    String target,
+    List<Uint8List> chain, {
     IpFamily family = IpFamily.auto,
   }) async {
     await Future<void>.delayed(const Duration(milliseconds: 40));
-    if (target.startsWith('scts.test')) {
-      return const [
-        TlsSct(
-          logId: 'sh4FzIuizYogTodm+Su5iiUgZ2va+nDnsklTLe+LkF4=',
-          logged: 1797465600,
-        ),
-      ];
-    }
-    return target.startsWith('192.168.1.1') ? null : const [];
+    final name = chain.isEmpty ? '' : utf8.decode(chain.first);
+    TlsSctCheck sct(
+      String log,
+      String operator, {
+      String source = 'certificate',
+      String status = 'valid',
+    }) => TlsSctCheck(
+      logId: base64.encode(utf8.encode(log.padRight(32)).sublist(0, 32)),
+      log: log,
+      logOperator: operator,
+      logState: 'usable',
+      logged: 1797465600,
+      source: source,
+      status: status,
+    );
+    final scts = switch (name) {
+      'OpenWrt' || '' => <TlsSctCheck>[],
+      'ct-bad.test' => [sct('Google Argon2026h2', 'Google', status: 'invalid')],
+      _ => [
+        sct('Google Argon2026h2', 'Google'),
+        sct("Let's Encrypt Oak2026h2", "Let's Encrypt"),
+        if (name == 'scts.test')
+          sct('Cloudflare Nimbus2026', 'Cloudflare', source: 'handshake'),
+      ],
+    };
+    final valid = scts.where((s) => s.status == 'valid').length;
+    final summary = switch (scts.length) {
+      0 => 'no SCTs: browsers that require Certificate Transparency refuse it',
+      _ when valid == scts.length =>
+        '${scts.length} SCTs from ${scts.length} operators, signatures check '
+            '— enough for Chrome',
+      final n =>
+        '$n SCT, 1 with a signature that does not check — below Chrome\'s '
+            'policy (2 valid from 2 operators needed)',
+    };
+    return TlsTransparency(
+      scts: scts,
+      handshakeSeen: !name.startsWith('192.168.'),
+      requiredScts: 2,
+      policyMet: valid >= 2,
+      summary: summary,
+      listTime: '2026-12-22T13:45:26Z',
+    );
   }
 
   /// Every [tlsAccepts] call's target, in order.
@@ -1534,6 +1571,7 @@ class FakeNetEngine implements NetEngine {
       revoked: verdict == 'revoked' ? 1796083200 : null,
       thisUpdate: 1797292800,
       nextUpdate: 1797897600,
+      signed: host != 'forged-ocsp.test',
     ),
     publicTrust: trusted
         ? 'yes'

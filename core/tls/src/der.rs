@@ -63,6 +63,26 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 }
 
 /// Standard base64 with padding, as CT log IDs are written.
+/// A DER element: `tag`, its length, `content`.
+pub(crate) fn encode(tag: u8, content: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    match content.len() {
+        n if n < 0x80 => out.push(n as u8),
+        n if n < 0x100 => out.extend([0x81, n as u8]),
+        n if n < 0x10000 => out.extend([0x82, (n >> 8) as u8, n as u8]),
+        n => out.extend([0x83, (n >> 16) as u8, (n >> 8) as u8, n as u8]),
+    }
+    out.extend_from_slice(content);
+    out
+}
+
+/// The next element with `tag`, its tag and length included.
+pub(crate) fn whole<'a>(data: &mut &'a [u8], tag: u8) -> Option<&'a [u8]> {
+    let before = *data;
+    take(data, tag)?;
+    Some(&before[..before.len() - data.len()])
+}
+
 pub(crate) fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

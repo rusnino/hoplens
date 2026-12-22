@@ -52,6 +52,10 @@ pub struct TlsOcsp {
     pub produced: Option<i64>,
     pub this_update: Option<i64>,
     pub next_update: Option<i64>,
+    /// Signed by the certificate's CA (or a responder it certified) and
+    /// about this certificate (`hoplens_tls::stapled_signed`); none when
+    /// that cannot be told (no issuer sent, an unusual algorithm).
+    pub signed: Option<bool>,
 }
 
 /// The answer to `GET /` over the connection.
@@ -126,17 +130,20 @@ pub struct TlsReport {
 pub fn tls_check(target: String, family: IpFamily) -> anyhow::Result<TlsReport> {
     let (t, ip, dns) = resolve(&target, family)?;
     let opts = t.options(TIMEOUT, tls::IpVersion::Any);
-    let (mut r, certs) = tls::check_addr_chain(
+    let mut checked = tls::check_addr_chain(
         SocketAddr::new(ip, t.port),
         &t.host,
         &opts,
         &crate::device_trust::trust(),
     )
     .map_err(|e| connect_error(ip, &t, e))?;
-    r.timings.dns = dns;
-    let mut report = tls_report(&r);
-    for (cert, der) in report.chain.iter_mut().zip(&certs) {
+    checked.report.timings.dns = dns;
+    let mut report = tls_report(&checked.report);
+    for (cert, der) in report.chain.iter_mut().zip(&checked.chain) {
         cert.der = der.to_vec();
+    }
+    if let (Some(ocsp), Some(stapled)) = (report.ocsp.as_mut(), &checked.stapled_ocsp) {
+        ocsp.signed = tls::stapled_signed(stapled, &checked.chain);
     }
     Ok(report)
 }
@@ -275,6 +282,8 @@ pub struct TlsRevocation {
     pub reason: Option<String>,
     /// What failed on the way: "OCSP http://…: no answer in 5 s".
     pub tried: Vec<String>,
+    /// The delta CRL read after the full one.
+    pub delta: Option<String>,
     /// The answer in a sentence, lowercase first.
     pub summary: String,
 }
@@ -305,26 +314,88 @@ pub fn tls_revocation(chain: Vec<Vec<u8>>) -> TlsRevocation {
             _ => None,
         },
         tried: r.tried.clone(),
+        delta: r.delta.clone(),
         summary: r.summary(),
     }
 }
 
-/// The Certificate Transparency timestamps the server at `target` sends in
-/// a TLS 1.2 ServerHello (`hoplens_tls::handshake_scts`); none when it
-/// speaks TLS 1.3 only, where they come encrypted.
-pub fn tls_handshake_scts(target: String, family: IpFamily) -> anyhow::Result<Option<Vec<TlsSct>>> {
-    let (t, ip, _) = resolve(&target, family)?;
-    let opts = t.options(TIMEOUT, tls::IpVersion::Any);
-    let scts = tls::handshake_scts(SocketAddr::new(ip, t.port), &t.host, &opts)
-        .map_err(|e| anyhow!("{e}"))?;
-    Ok(scts.map(|list| {
-        list.into_iter()
-            .map(|s| TlsSct {
-                log_id: s.log_id,
+/// One SCT, checked against the browsers' log list.
+pub struct TlsSctCheck {
+    /// The log's ID, base64.
+    pub log_id: String,
+    /// "Google Argon2026h2"; none for a log not in the list.
+    pub log: Option<String>,
+    /// The log's operator: "Google".
+    pub log_operator: Option<String>,
+    /// "usable", "qualified", "readonly", "retired".
+    pub log_state: Option<String>,
+    /// When the log saw the certificate, Unix seconds.
+    pub logged: i64,
+    /// "certificate" (embedded) or "handshake" (a TLS 1.2 ServerHello).
+    pub source: String,
+    /// "valid", "invalid", "unknown_log", "unchecked".
+    pub status: String,
+    /// Why "unchecked".
+    pub reason: Option<String>,
+}
+
+/// The certificate's Certificate Transparency, checked.
+pub struct TlsTransparency {
+    pub scts: Vec<TlsSctCheck>,
+    /// The server answered a TLS 1.2 hello, so its handshake SCTs were seen
+    /// (TLS 1.3 sends them encrypted).
+    pub handshake_seen: bool,
+    /// Valid SCTs Chrome's policy asks of it (2, or 3 embedded in a
+    /// certificate valid over 180 days), from at least 2 operators.
+    pub required_scts: u32,
+    pub policy_met: bool,
+    /// The SCTs in a sentence, lowercase first.
+    pub summary: String,
+    /// When the browsers' log list in the app was made.
+    pub list_time: String,
+}
+
+/// The SCTs embedded in `chain`'s first certificate (DER, as
+/// [TlsCert::der], its issuer next) and those the server at `target` sends
+/// in a TLS 1.2 handshake, their signatures checked by the logs of
+/// Chromium's list (`hoplens_tls::transparency`). Offline but for the one
+/// hello to the server.
+pub fn tls_transparency(target: String, family: IpFamily, chain: Vec<Vec<u8>>) -> TlsTransparency {
+    let handshake = resolve(&target, family).ok().and_then(|(t, ip, _)| {
+        let opts = t.options(TIMEOUT, tls::IpVersion::Any);
+        tls::handshake_sct_list(SocketAddr::new(ip, t.port), &t.host, &opts)
+            .ok()
+            .flatten()
+    });
+    let certs: Vec<_> = chain
+        .into_iter()
+        .map(rustls::pki_types::CertificateDer::from)
+        .collect();
+    let t = tls::transparency(&certs, handshake.as_deref());
+    TlsTransparency {
+        scts: t
+            .scts
+            .iter()
+            .map(|s| TlsSctCheck {
+                log_id: s.log_id.clone(),
+                log: s.log.map(str::to_owned),
+                log_operator: s.operator.map(str::to_owned),
+                log_state: s.log_state.map(str::to_owned),
                 logged: s.timestamp,
+                source: s.source.id().to_owned(),
+                status: s.status.id().to_owned(),
+                reason: match &s.status {
+                    tls::SctStatus::Unchecked(why) => Some(why.clone()),
+                    _ => None,
+                },
             })
-            .collect()
-    }))
+            .collect(),
+        handshake_seen: handshake.is_some(),
+        required_scts: t.required as u32,
+        policy_met: t.policy_met,
+        summary: t.summary(),
+        list_time: t.list_time.to_owned(),
+    }
 }
 
 fn connect_error(ip: IpAddr, t: &tls::Target, e: io::Error) -> anyhow::Error {
@@ -416,6 +487,7 @@ pub(crate) fn tls_report(r: &tls::Report) -> TlsReport {
             produced: o.produced,
             this_update: o.this_update,
             next_update: o.next_update,
+            signed: None,
         }),
         verdict: r.verdict.id().to_owned(),
         summary: r.summary(),

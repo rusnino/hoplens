@@ -18,11 +18,12 @@ use rustls::pki_types::CertificateDer;
 use x509_parser::asn1_rs::BitString;
 use x509_parser::error::X509Error;
 use x509_parser::prelude::{
-    DistributionPointName, FromDer, GeneralName, ParsedExtension, X509Certificate,
+    CertificateRevocationList, DistributionPointName, FromDer, GeneralName, ParsedExtension,
+    X509Certificate,
 };
 use x509_parser::x509::{AlgorithmIdentifier, SubjectPublicKeyInfo};
 
-use crate::der::{generalized_time, take, tlv};
+use crate::der::{encode as el, generalized_time, take, tlv, whole};
 
 /// Where the answer came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +93,9 @@ pub struct Revocation {
     /// What failed before the answer, or instead of one: "OCSP
     /// http://r3.o.lencr.org: no answer in 5 s".
     pub tried: Vec<String>,
+    /// The delta CRL read after the full one, which revocations since it
+    /// would be in (RFC 5280 5.2.4).
+    pub delta: Option<String>,
 }
 
 impl Revocation {
@@ -104,6 +108,7 @@ impl Revocation {
             next_update: None,
             signed: false,
             tried,
+            delta: None,
         }
     }
 
@@ -112,6 +117,9 @@ impl Revocation {
     pub fn summary(&self) -> String {
         let by = match self.source {
             Some(RevocationSource::Ocsp) => "its CA's OCSP responder",
+            Some(RevocationSource::Crl) if self.delta.is_some() => {
+                "its CA's revocation list (CRL) and its delta"
+            }
             Some(RevocationSource::Crl) => "its CA's revocation list (CRL)",
             None => "its CA",
         };
@@ -196,7 +204,10 @@ pub fn revocation(chain: &[CertificateDer<'_>], timeout: Duration) -> Revocation
     }
     for url in crls.iter().take(2) {
         match ask_crl(url, &leaf, issuer.as_ref(), timeout) {
-            Ok(r) => return Revocation { tried, ..r },
+            Ok(r) => {
+                tried.extend(r.tried.iter().cloned());
+                return Revocation { tried, ..r };
+            }
             Err(e) => tried.push(format!("CRL {url}: {e}")),
         }
     }
@@ -286,36 +297,7 @@ fn ask_ocsp(
 ) -> Result<Revocation, String> {
     let body = fetch(url, Some(&ocsp_request(leaf, issuer)), MAX_OCSP, timeout)?;
     let basic = basic_response(&body)?;
-    // The issuer signs, or a responder it certified for OCSP.
-    let mut signed = match check(issuer.public_key(), &basic) {
-        Ok(()) => Some(true),
-        Err(X509Error::SignatureUnsupportedAlgorithm) => Some(false),
-        Err(_) => None,
-    };
-    if signed.is_none() {
-        for der in &basic.certs {
-            let Ok((_, responder)) = X509Certificate::from_der(der) else {
-                continue;
-            };
-            let certified = responder.issuer().as_raw() == issuer.subject().as_raw()
-                && responder
-                    .verify_signature(Some(issuer.public_key()))
-                    .is_ok()
-                && responder
-                    .extended_key_usage()
-                    .ok()
-                    .flatten()
-                    .is_some_and(|u| u.value.ocsp_signing);
-            if certified {
-                signed = match check(responder.public_key(), &basic) {
-                    Ok(()) => Some(true),
-                    Err(X509Error::SignatureUnsupportedAlgorithm) => Some(false),
-                    Err(_) => None,
-                };
-                break;
-            }
-        }
-    }
+    let signed = signed_by(&basic, issuer);
     let Some(signed) = signed else {
         return Err("its signature does not check".into());
     };
@@ -333,7 +315,66 @@ fn ask_ocsp(
         next_update: single.next_update,
         signed,
         tried: Vec::new(),
+        delta: None,
     })
+}
+
+/// Whether `issuer` signed the answer, or a responder it certified for OCSP
+/// signing: `Some(true)` it checks, `Some(false)` an algorithm ring cannot
+/// check, `None` it does not check.
+fn signed_by(basic: &Basic<'_>, issuer: &X509Certificate<'_>) -> Option<bool> {
+    fn by(key: &SubjectPublicKeyInfo<'_>, basic: &Basic<'_>) -> Option<bool> {
+        match check(key, basic) {
+            Ok(()) => Some(true),
+            Err(X509Error::SignatureUnsupportedAlgorithm) => Some(false),
+            Err(_) => None,
+        }
+    }
+    if let Some(signed) = by(issuer.public_key(), basic) {
+        return Some(signed);
+    }
+    basic.certs.iter().find_map(|der| {
+        let (_, responder) = X509Certificate::from_der(der).ok()?;
+        let certified = responder.issuer().as_raw() == issuer.subject().as_raw()
+            && responder
+                .verify_signature(Some(issuer.public_key()))
+                .is_ok()
+            && responder
+                .extended_key_usage()
+                .ok()
+                .flatten()
+                .is_some_and(|u| u.value.ocsp_signing);
+        if certified {
+            by(responder.public_key(), basic)
+        } else {
+            None
+        }
+    })
+}
+
+/// Whether the OCSP answer a server stapled (`ocsp`, as
+/// [crate::Checked::stapled_ocsp] has it) is signed by the CA of `chain`'s
+/// first certificate, or a responder it certified, and is about that
+/// certificate: `Some(true)` it is, `Some(false)` its signature does not
+/// check or it is about another certificate, `None` when that cannot be
+/// told (no issuer sent, an algorithm ring cannot check, not readable).
+pub fn stapled_signed(ocsp: &[u8], chain: &[CertificateDer<'_>]) -> Option<bool> {
+    let (_, leaf) = X509Certificate::from_der(chain.first()?).ok()?;
+    let issuer = chain[1..]
+        .iter()
+        .filter_map(|d| X509Certificate::from_der(d).ok().map(|(_, c)| c))
+        .find(|c| c.subject().as_raw() == leaf.issuer().as_raw())?;
+    let basic = read_basic(ocsp)?;
+    match signed_by(&basic, &issuer) {
+        None => Some(false),
+        Some(false) => None,
+        Some(true) => Some(
+            basic
+                .responses
+                .iter()
+                .any(|r| r.serial == leaf.raw_serial()),
+        ),
+    }
 }
 
 fn check(key: &SubjectPublicKeyInfo<'_>, b: &Basic<'_>) -> Result<(), X509Error> {
@@ -363,14 +404,75 @@ fn ask_crl(
         Some(Err(X509Error::SignatureUnsupportedAlgorithm)) | None => false,
         Some(Err(_)) => return Err("its signature does not check".into()),
     };
-    let serial = &leaf.tbs_certificate.serial;
-    let status = match crl
-        .iter_revoked_certificates()
-        .find(|r| r.serial() == serial)
+    if crl
+        .extensions()
+        .iter()
+        .any(|e| e.oid.to_id_string() == DELTA_INDICATOR)
     {
+        return Err("a delta list, not a full one".into());
+    }
+    // A partitioned CRL says which certificates it covers: the one asked
+    // for must be among them (RFC 5280 5.2.5).
+    for e in crl.extensions() {
+        if let ParsedExtension::IssuingDistributionPoint(idp) = e.parsed_extension() {
+            if idp.only_contains_ca_certs || idp.only_contains_attribute_certs {
+                return Err("a list of CA certificates only".into());
+            }
+            if idp.indirect_crl {
+                return Err("an indirect list, of other CAs' revocations".into());
+            }
+            if idp.only_some_reasons.is_some() {
+                return Err("a list of some revocation reasons only".into());
+            }
+            if let Some(DistributionPointName::FullName(names)) = &idp.distribution_point {
+                let uris: Vec<&str> = names
+                    .iter()
+                    .filter_map(|n| match n {
+                        GeneralName::URI(u) => Some(*u),
+                        _ => None,
+                    })
+                    .collect();
+                if !uris.is_empty() && !uris.iter().any(|u| u.eq_ignore_ascii_case(url)) {
+                    return Err(format!("the partition of {}", uris[0]));
+                }
+            }
+        }
+    }
+    let serial = &leaf.tbs_certificate.serial;
+    let listed = crl
+        .iter_revoked_certificates()
+        .find(|r| r.serial() == serial);
+    let mut status = match listed {
         Some(r) => RevocationStatus::Revoked(Some(r.revocation_date.timestamp())),
         None => RevocationStatus::Good,
     };
+    let on_hold = listed
+        .and_then(|r| r.reason_code())
+        .is_some_and(|(_, r)| r.0 == 6);
+    let mut tried = Vec::new();
+    let mut delta = None;
+    // Revocations since the full list, in its delta list (RFC 5280 5.2.4):
+    // where the list or the certificate names one.
+    let deltas: Vec<String> = crl
+        .extensions()
+        .iter()
+        .chain(leaf.extensions())
+        .filter(|e| e.oid.to_id_string() == FRESHEST_CRL)
+        .flat_map(|e| http_uris(e.value))
+        .collect();
+    if let Some(delta_url) = deltas.first() {
+        match ask_delta(delta_url, &crl, leaf, issuer, timeout) {
+            Ok(entry) => {
+                delta = Some(delta_url.clone());
+                match entry {
+                    Some((_, Some(8))) if on_hold => status = RevocationStatus::Good,
+                    Some((_, Some(8))) | None => {}
+                    Some((at, _)) => status = RevocationStatus::Revoked(Some(at)),
+                }
+            }
+            Err(e) => tried.push(format!("delta CRL {delta_url}: {e}")),
+        }
+    }
     Ok(Revocation {
         source: Some(RevocationSource::Crl),
         url: Some(url.to_owned()),
@@ -378,8 +480,88 @@ fn ask_crl(
         this_update: Some(crl.last_update().timestamp()),
         next_update: crl.next_update().map(|t| t.timestamp()),
         signed,
-        tried: Vec::new(),
+        tried,
+        delta,
     })
+}
+
+const DELTA_INDICATOR: &str = "2.5.29.27";
+const FRESHEST_CRL: &str = "2.5.29.46";
+
+/// The certificate's entry in the delta list at `url` for the full list
+/// `base`: when it was revoked and why (8: removeFromCRL), or none.
+fn ask_delta(
+    url: &str,
+    base: &CertificateRevocationList<'_>,
+    leaf: &X509Certificate<'_>,
+    issuer: Option<&X509Certificate<'_>>,
+    timeout: Duration,
+) -> Result<Option<(i64, Option<u8>)>, String> {
+    let body = fetch(url, None, MAX_CRL, timeout)?;
+    let (_, crl) = x509_parser::parse_x509_crl(&body).map_err(|_| "not a CRL")?;
+    if crl.issuer().as_raw() != base.issuer().as_raw() {
+        return Err("a list of another CA".into());
+    }
+    if let Some(Err(e)) = issuer.map(|i| crl.verify_signature(i.public_key())) {
+        if e != X509Error::SignatureUnsupportedAlgorithm {
+            return Err("its signature does not check".into());
+        }
+    }
+    let indicator = crl
+        .extensions()
+        .iter()
+        .find(|e| e.oid.to_id_string() == DELTA_INDICATOR)
+        .ok_or("not a delta list")?;
+    // It applies to a full list at least as new as the one it names.
+    let mut v = indicator.value;
+    let needed = take(&mut v, 0x02).ok_or("not a delta list")?;
+    if let Some(number) = base.crl_number() {
+        let trim = |b: &[u8]| {
+            let start = b.iter().position(|&x| x != 0).unwrap_or(b.len());
+            b[start..].to_vec()
+        };
+        let (have, need) = (trim(&number.to_bytes_be()), trim(needed));
+        if (have.len(), &have) < (need.len(), &need) {
+            return Err("for a newer full list than the one read".into());
+        }
+    }
+    let serial = &leaf.tbs_certificate.serial;
+    let entry = crl
+        .iter_revoked_certificates()
+        .find(|r| r.serial() == serial)
+        .map(|r| {
+            (
+                r.revocation_date.timestamp(),
+                r.reason_code().map(|(_, c)| c.0),
+            )
+        });
+    Ok(entry)
+}
+
+/// The `http://` URIs of a CRLDistributionPoints value (FreshestCRL has
+/// the same form): distributionPoint [0] → fullName [0] → URIs [6].
+fn http_uris(value: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut d = value;
+    let Some(mut points) = take(&mut d, 0x30) else {
+        return out;
+    };
+    while let Some(mut point) = take(&mut points, 0x30) {
+        let Some(mut name) = take(&mut point, 0xa0) else {
+            continue;
+        };
+        let Some(mut full) = take(&mut name, 0xa0) else {
+            continue;
+        };
+        while let Some((tag, uri)) = tlv(&mut full) {
+            if let (0x86, Ok(uri)) = (tag, std::str::from_utf8(uri)) {
+                if uri.to_ascii_lowercase().starts_with("http://") {
+                    out.push(uri.to_owned());
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The parts of a BasicOCSPResponse its signature covers and checks.
@@ -480,26 +662,6 @@ fn read_basic(der: &[u8]) -> Option<Basic<'_>> {
         certs,
         responses,
     })
-}
-
-/// The next element with `tag`, its tag and length included.
-fn whole<'a>(data: &mut &'a [u8], tag: u8) -> Option<&'a [u8]> {
-    let before = *data;
-    take(data, tag)?;
-    Some(&before[..before.len() - data.len()])
-}
-
-/// A DER element.
-fn el(tag: u8, content: &[u8]) -> Vec<u8> {
-    let mut out = vec![tag];
-    match content.len() {
-        n if n < 0x80 => out.push(n as u8),
-        n if n < 0x100 => out.extend([0x81, n as u8]),
-        n if n < 0x10000 => out.extend([0x82, (n >> 8) as u8, n as u8]),
-        n => out.extend([0x83, (n >> 16) as u8, (n >> 8) as u8, n as u8]),
-    }
-    out.extend_from_slice(content);
-    out
 }
 
 /// `GET url`, or `POST` of an OCSP request: the body of a 200 answer, at

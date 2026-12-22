@@ -176,8 +176,7 @@ it issues and embeds the logs' signed timestamps (SCTs) in it; browsers
 want two or more. The **Transparency** line counts the embedded ones and
 `--chain` lists each log's ID and date. A company CA or an interceptor
 usually embeds none — another sign of the interception the trust stores
-already show. The timestamps' signatures are not checked (that needs the
-browsers' list of logs). A server can also send SCTs in the handshake
+already show. A server can also send SCTs in the handshake
 instead of the CA embedding them: since v0.78 the app reads them with
 `hoplens_tls::handshake_scts`, one more hello built by hand ([versions and
 ciphers](#versions-and-ciphers)) — TLS 1.2 with the
@@ -185,13 +184,38 @@ signed_certificate_timestamp extension, whose ServerHello comes in plain
 text. TLS 1.3 sends them encrypted, with the certificate, out of reach of
 a hello read without a key; a server of TLS 1.3 only shows none.
 
+**SCTs, checked** (since v0.80, the app): `hoplens_tls::transparency`
+(`core/tls/src/transparency.rs`) checks each SCT's signature with the log's
+key from **Chromium's log list**, the list Chrome itself goes by, carried
+in the core (`core/tls/src/ct_logs.rs`, made by
+`core/tls/tool/ct_log_list.py` from Chromium's
+`components/certificate_transparency/data/log_list.json`, BSD-3-Clause:
+`core/tls/LICENSE.chromium`, and in the app's Open-source licenses ›
+Data). An embedded SCT signs RFC 6962's precertificate — the
+certificate's TBS without the SCT list, after the SHA-256 of the issuer's
+key, so the issuer must have been sent; a handshake's signs the
+certificate itself. Each SCT is **valid**, **invalid** (a log of the list,
+a signature that does not check: no promise to publish at all),
+**unknown log** (a test log, or one gone from the list), or not checked
+(the issuer missing, an algorithm ring has not). Then, as Chrome counts
+it: valid SCTs from at least two operators, two of them — three embedded
+in a certificate valid over 180 days. A hint only: Chrome also weighs each
+log's state when the SCT was made. Offline: the logs are not asked
+anything. The test vectors are certificate-transparency-go's
+(`core/tls/testdata`). The list is refreshed with each dependency update
+([dependencies.md](dependencies.md)); a log added since shows as unknown.
+
 **OCSP stapling**: the server can attach its CA's signed answer about its
 certificate to the handshake (rustls asks for it). The **OCSP** line shows
 its status (good, revoked, unknown) and its dates; a stapled *revoked* turns
-the verdict to **revoked** (a failure in the doctor). The answer's signature
-is not checked: a server gains nothing by stapling a forged "good" over
-stapling none. Not stapled is normal and not shown: many CAs, Let's Encrypt
-among them, no longer run OCSP and publish revocations in CRLs only.
+the verdict to **revoked** (a failure in the doctor). Since v0.80 the app
+checks its signature (`hoplens_tls::stapled_signed`, with the certificates
+and the stapled answer `check_addr_chain` returns): by the issuer or a
+responder it certified, and about this certificate — "signed by its CA",
+or "its signature does not check". `hoplens tls` and the doctor do not: a
+server gains little by stapling a forged "good" over stapling none. Not
+stapled is normal and not shown: many CAs, Let's Encrypt among them, no
+longer run OCSP and publish revocations in CRLs only.
 
 ## Revocation from the CA
 
@@ -206,6 +230,14 @@ certificates as sent):
    the server sent, or the one AIA's caIssuers points at.
 2. **CRL**, if OCSP is not named or does not answer: the CRL Distribution
    Point is downloaded (12 MB at most) and searched for the serial.
+   Since v0.80 a **partitioned** CRL (an Issuing Distribution Point, as
+   Let's Encrypt's shards have) must be the partition the certificate
+   names — another, a list of CA certificates only, of some reasons only,
+   or an indirect one is no answer — and a **delta CRL** (FreshestCRL in
+   the list or the certificate, RFC 5280 5.2.4) is read after the full
+   list: a revocation since then counts, and a certificate on hold that
+   the delta takes off (removeFromCRL) is good again. A delta that cannot
+   be read leaves the full list's answer, with why.
 
 The answer comes over plain HTTP, where anyone in between could forge it,
 so its **signature is checked** — by the issuer's key, or an OCSP
@@ -312,8 +344,10 @@ The screen shows the verdict as a card (a headline and the core's
 sentence), then the certificate (names, validity and days left, the issuer
 chain, the key), trust (the public web, revocation from its CA — since
 v0.78, asked once the check is done, [above](#revocation-from-the-ca) —
-the stapled OCSP answer, the Certificate Transparency logs embedded in the
-certificate and those of a TLS 1.2 handshake), STARTTLS with
+the stapled OCSP answer and whether its CA signed it, the Certificate
+Transparency logs embedded in the certificate and those of a TLS 1.2
+handshake, by name with whether each signature checks and whether they
+meet Chrome's policy — since v0.80), STARTTLS with
 the server's greeting, the
 connection, the HTTP answer, the time of each step and the chain as sent,
 each certificate with its SHA-256 (a tap copies it). Shared as text, an
@@ -376,8 +410,8 @@ a TLS port opens its TLS check.
 
 ## Not checked
 
-In `hoplens tls` and the doctor, revocation beyond a stapled answer; the
-signatures of SCTs and of stapled OCSP answers; SCTs in a TLS 1.3
-handshake; delta and partitioned CRLs; HSTS, SSL 2.0 (its hello has another
-format), the key exchange groups a server accepts, and client certificates
-— the backlog in [ROADMAP.md](../ROADMAP.md).
+In `hoplens tls` and the doctor, revocation beyond a stapled answer and
+the signatures of SCTs and stapled OCSP answers (the app checks them); SCTs
+in a TLS 1.3 handshake; HSTS, SSL 2.0 (its hello has another format), the
+key exchange groups a server accepts, and client certificates — the
+backlog in [ROADMAP.md](../ROADMAP.md).
