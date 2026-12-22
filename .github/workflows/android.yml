@@ -3,9 +3,9 @@ name: android
 on:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", ".github/workflows/android.yml", ".github/scripts/device-tests.sh"]
+    paths: ["app/**", "core/**", ".github/workflows/android.yml", ".github/scripts/device-tests.sh", ".github/scripts/retry-downloads.sh"]
   pull_request:
-    paths: ["app/**", "core/**", ".github/workflows/android.yml", ".github/scripts/device-tests.sh"]
+    paths: ["app/**", "core/**", ".github/workflows/android.yml", ".github/scripts/device-tests.sh", ".github/scripts/retry-downloads.sh"]
   workflow_dispatch:
 
 permissions:
@@ -30,8 +30,10 @@ jobs:
           distribution: temurin
           java-version: "17"
           # Gradle's downloads from a cache: Maven Central answers shared
-          # runner IPs with 429 Too Many Requests now and then.
+          # runner IPs with 429 Too Many Requests now and then. Saved from
+          # main only, as the Rust caches below.
           cache: gradle
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -39,6 +41,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/rust
+          # Saved from main only: a pull request's copies filled the
+          # repository's 10 GB and pushed main's caches out (docs/testing.md).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -47,8 +52,9 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      # Builds the Rust bridge for every Android ABI via cargokit + NDK.
-      - run: flutter build apk --debug
+      # Builds the Rust bridge for every Android ABI via cargokit + NDK;
+      # again after a pause when a download fails (Maven's 429).
+      - run: bash ../.github/scripts/retry-downloads.sh flutter build apk --debug
       # Google Play: 64-bit native libraries must support 16 KB pages.
       - name: Native libraries support 16 KB pages
         run: python3 ../.github/scripts/check-16kb.py build/app/outputs/flutter-apk/app-debug.apk
@@ -94,8 +100,10 @@ jobs:
           distribution: temurin
           java-version: "17"
           # Gradle's downloads from a cache: Maven Central answers shared
-          # runner IPs with 429 Too Many Requests now and then.
+          # runner IPs with 429 Too Many Requests now and then. Saved from
+          # main only, as the Rust caches below.
           cache: gradle
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_VERSION }}
@@ -105,6 +113,9 @@ jobs:
           workspaces: |
             app/rust
             core
+          # Saved from main only: a pull request's copies filled the
+          # repository's 10 GB and pushed main's caches out (docs/testing.md).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

@@ -95,8 +95,26 @@ never starts the app would otherwise hang for six hours. Known infrastructure
 failures — Maven Central answering 429 while Gradle resolves plugins, a
 simulator that builds the app but never starts it, a macOS job that no
 runner picks up ("not acquired … capacity constraints") — clear on a re-run
-of the failed job. The Android jobs keep Gradle's downloads in the
-`setup-java` Gradle cache, so a warm run asks Maven Central for little.
+of the failed job.
+
+**Downloads and caches.** Maven Central and the Gradle plugin portal answer
+GitHub's shared runner IPs with 429 Too Many Requests now and then, and
+Flutter retries the build after 100 ms, too soon. Since 2026-12-22 a build
+that fails on a download (429 or 5xx, "Could not GET", a reset or a read
+timeout) is built again after 60 and then 120 s: `device-tests.sh` does it
+for the device tests (before any test has run, so never for a failing
+test), `.github/scripts/retry-downloads.sh` for the APK in the `build` job
+(`RETRY_DOWNLOADS_WAIT` sets the pause). A third failure fails the job.
+The Android jobs keep Gradle's downloads in the `setup-java` Gradle cache,
+so a warm run asks Maven Central for little — when the cache is there. On
+v0.76.0's merge it was not: the repository's caches (10 GB at most, the
+least recently used pushed out) were full of pull requests' copies — a
+2 GB Flutter SDK for each pull request's iOS jobs on GitHub's Macs, which
+`main` never saves since it runs on the owner's Mac, and Rust caches keyed
+by `Cargo.lock`, which every version changes. Caches are now saved from
+`main` only (`save-if` for Swatinem/rust-cache, `cache-read-only` for
+setup-java) and read everywhere; GitHub's Macs download Flutter for pull
+requests instead of caching it.
 
 **Bandwidth against real servers.** With `HOPLENS_BW_HOST` set, the device
 tests also run the iperf3 client (TCP download, UDP upload at 20 Mbit/s)

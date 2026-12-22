@@ -44,14 +44,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/rust
+          # Saved from main only: a pull request's copies filled the
+          # repository's 10 GB and pushed main's caches out (docs/testing.md).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           # The self-hosted Mac keeps the SDK in its tool cache between jobs;
           # restoring GitHub's 2 GB cache there took up to 12 minutes and
-          # then timed out.
-          cache: ${{ runner.environment == 'github-hosted' }}
+          # then timed out. On GitHub's Macs only for main: each pull
+          # request saved its own 2 GB copy (main runs on the Mac and never
+          # saves one), and they pushed the other caches out.
+          cache: ${{ runner.environment == 'github-hosted' && github.ref == 'refs/heads/main' }}
       - run: flutter pub get
       - run: flutter test
       # Unsigned build: proves the iOS toolchain and the Rust bridge link.
@@ -124,14 +129,19 @@ jobs:
           workspaces: |
             app/rust
             core
+          # Saved from main only: a pull request's copies filled the
+          # repository's 10 GB and pushed main's caches out (docs/testing.md).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           # The self-hosted Mac keeps the SDK in its tool cache between jobs;
           # restoring GitHub's 2 GB cache there took up to 12 minutes and
-          # then timed out.
-          cache: ${{ runner.environment == 'github-hosted' }}
+          # then timed out. On GitHub's Macs only for main: each pull
+          # request saved its own 2 GB copy (main runs on the Mac and never
+          # saves one), and they pushed the other caches out.
+          cache: ${{ runner.environment == 'github-hosted' && github.ref == 'refs/heads/main' }}
       - run: flutter pub get
       - name: Boot an ${{ matrix.device }} simulator
         env:

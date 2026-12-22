@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs the device tests (app/integration_test) on one emulator or simulator.
-# Retries once, and never for a failing test, when the run broke before any
-# test could report:
+# Retries, and never for a failing test, when the run broke before any test
+# could report:
+# - a download failed while the app was built (Maven Central's 429 Too
+#   Many Requests): after 60 and 120 s, twice at most;
 # - the Dart Development Service failed to start (a CI emulator problem);
 # - the app was built and then nothing came for $DEVICE_TESTS_STALL seconds
 #   (default 300): the app never started its tests. Seen on the iOS
@@ -15,6 +17,7 @@ set -uo pipefail
 device="$1"
 host="$2"
 stall="${DEVICE_TESTS_STALL:-300}"
+pause="${RETRY_DOWNLOADS_WAIT:-60}"
 log="$(mktemp)"
 status="$(mktemp)"
 pidfile="$(mktemp)"
@@ -89,14 +92,32 @@ device_back() {
   return 0
 }
 
-run && exit 0
-if ((stalled)); then
-  echo "::warning::The device tests never started; running them once more"
-elif grep -q "Failed to start Dart Development Service" "$log"; then
-  echo "::warning::The Dart Development Service did not start; running the device tests once more"
-else
-  exit 1
-fi
-device_back || exit 1
-run && exit 0
-exit 1
+# A build that failed on a download, not on the code (as
+# retry-downloads.sh tells them apart): no test has run.
+download_failed() {
+  grep -qE 'Received status code (429|5[0-9][0-9])|Could not (GET|HEAD) .https?://|while downloading artifacts from the network|Read timed out|Connection reset|Could not download' "$log" &&
+    ! grep -qE '^[0-9]+:[0-9]+ \+[0-9]' "$log"
+}
+
+downloads=0
+device_retried=0
+while true; do
+  run && exit 0
+  if download_failed && ((downloads < 2)); then
+    downloads=$((downloads + 1))
+    wait=$((pause * downloads))
+    echo "::warning::A download failed while building the app; building again in ${wait}s"
+    sleep "$wait"
+    continue
+  fi
+  ((device_retried)) && exit 1
+  if ((stalled)); then
+    echo "::warning::The device tests never started; running them once more"
+  elif grep -q "Failed to start Dart Development Service" "$log"; then
+    echo "::warning::The Dart Development Service did not start; running the device tests once more"
+  else
+    exit 1
+  fi
+  device_retried=1
+  device_back || exit 1
+done
