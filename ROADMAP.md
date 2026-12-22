@@ -95,6 +95,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.79 | iOS 26 **Liquid Glass app icon**: an Icon Composer file (`ios/Runner/AppIcon.icon`) with the lens, the path and the target hop as glass layers over the brand teal; the asset catalog's icons stay for iOS 15–18 — [docs/store/listing.md](docs/store/listing.md#graphics) |
 | v0.80 | TLS check: **signatures checked** — each SCT by its log's key from Chromium's CT log list, with Chrome's policy (two or three valid, two operators), and the stapled OCSP answer by its CA; **delta and partitioned CRLs** in the revocation check — [docs/tls.md](docs/tls.md#transparency-and-ocsp) |
 | v0.81 | TLS check: the **key exchange groups** a server accepts in TLS 1.3 — post-quantum X25519MLKEM768 and the other ML-KEM hybrids, the curves, FFDHE — and the one it prefers, each asked with a hello without a key share (the HelloRetryRequest names it), in Versions and ciphers — [docs/tls.md](docs/tls.md#key-exchange-groups) |
+| v0.82 | A **map of a trace**: each hop in the country its address is registered in (DB-IP Lite, CC BY 4.0) on a Natural Earth world map, lines in hop order, zoomed to the path, a sentence for screen readers; offline, shipped with the app; `country` per hop in the JSON — [docs/trace-map.md](docs/trace-map.md) |
 
 ## Backlog
 
@@ -152,6 +153,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       public sites (logs named, signatures checking, Chrome's policy met)
       and a stapled OCSP answer "signed by its CA" (a DigiCert site) —
       [docs/tls.md](docs/tls.md#transparency-and-ocsp)
+- [ ] On real phones (v0.82): the map of a trace to a far host (from
+      Almaty to example.com or 1.1.1.1), in both modes and themes; how long
+      the first map takes to appear — [docs/trace-map.md](docs/trace-map.md)
 - [ ] On real phones (v0.81): Key exchange (TLS 1.3) for Cloudflare and
       Google sites (post-quantum expected), a router and a mail server —
       [docs/tls.md](docs/tls.md#key-exchange-groups)
@@ -231,9 +235,9 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
 - [ ] Home-screen widgets on iOS and Android (this network, the last check,
       a monitor running) and a Live Activity for a running monitor on iOS —
       [docs/competitors.md](docs/competitors.md#ideas)
-- [ ] A map of a trace: hops placed from a GeoIP database (its licence and
-      accuracy to check; shown as a hint) —
-      [docs/competitors.md](docs/competitors.md#ideas)
+- [ ] The map of a trace in a shared image and in History (they show the
+      hop table), and countries in `hoplens trace` —
+      [docs/trace-map.md](docs/trace-map.md#not-yet)
 - [ ] Hosts and web pages watched over time (up or down, latency, HTTP
       status), with a notification when one goes down; needs the app to run
       in the background (the Android foreground service, iOS's limits) —

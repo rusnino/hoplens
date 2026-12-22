@@ -82,6 +82,7 @@ What other apps have and HopLens does not yet, each in the backlog:
   running (NetLens, CyberTools).
 - **A map of a trace** (IT Tools, CyberTools, NetMonitor, PingKit). Router
   locations from a GeoIP database are often wrong: show them as a hint.
+  Done in v0.82, by country and offline ([trace-map.md](trace-map.md)).
 - **Hosts and web pages watched over time**, with a notification when one
   goes down (PingTools' Watcher, NetLens' endpoint monitor, PingKit's
   Guardian). Needs running in the background: the foreground-service

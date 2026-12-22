@@ -17,7 +17,8 @@ is not affiliated with any of them.
 > command-line tool is released. Latest version and what changed:
 > [Releases](https://github.com/rusnino/hoplens/releases/latest). Ping,
 > traceroute (Paris single path or all ECMP paths, over ICMP or, on Android,
-> UDP, with reverse DNS and ASN per hop), path MTU discovery, LAN scan and
+> UDP, with reverse DNS and ASN per hop, drawn on a map by country), path
+> MTU discovery, LAN scan and
 > port scan (web ports with their server and certificate), TLS checks (the
 > certificate, its trust, HTTPS interception, STARTTLS), continuous path
 > monitoring, bandwidth tests against public

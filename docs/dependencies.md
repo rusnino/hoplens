@@ -103,13 +103,17 @@ and no stored data.
    `python3 core/tls/tool/ct_log_list.py` writes `core/tls/src/ct_logs.rs`
    from Chromium's current list (logs are added twice a year; one missing
    shows its SCTs as from an unknown log, [tls.md](tls.md#transparency-and-ocsp)).
-6. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
+6. The map data of a trace, monthly (DB-IP publishes a new country lite
+   file each month): `python3 app/tool/geo_data.py` rewrites
+   `app/assets/geo/` ([trace-map.md](trace-map.md)); a country it has no
+   point for stops it, to be added to its `EXTRA` table.
+7. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
    hmac, sha2): update [store/encryption.md](store/encryption.md). A new
    algorithm or protocol may need an updated ANSSI declaration.
-7. All checks from `CLAUDE.md` and the device tests
+8. All checks from `CLAUDE.md` and the device tests
    ([testing.md](testing.md)); for risky updates also a run on the physical
    iPhone and Android phone.
-8. For a release: patch bump in the three version files,
+9. For a release: patch bump in the three version files,
    `docs/releases/vX.Y.Z.md` with the notable updates under "Changed", push.
    `tag-release` tags the commit once CI is green.
 

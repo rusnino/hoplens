@@ -174,12 +174,15 @@ class _LicensesScreenState extends State<LicensesScreen> {
           AdaptiveSection(
             header: 'Data',
             footer:
-                'The public iperf3 servers offered for bandwidth tests, and '
+                'The public iperf3 servers offered for bandwidth tests, '
                 'the Certificate Transparency logs browsers trust, which the '
-                'TLS check checks SCTs against.',
+                'TLS check checks SCTs against, and the countries of IP '
+                'addresses and the world map that a trace is drawn on.',
             children: [
               _PackageTile(package: _serverList),
               _PackageTile(package: _ctLogList),
+              _PackageTile(package: _dbIp),
+              _PackageTile(package: _naturalEarth),
             ],
           ),
         ],
@@ -210,6 +213,46 @@ final _ctLogList =
           id: 'BSD-3-Clause',
         ),
       );
+
+/// DB-IP's IP to Country Lite database, for the map of a trace
+/// (app/assets/geo/ip-countries.bin, app/tool/geo_data.py).
+final _dbIp = LicensedPackage('IP to Country Lite (DB-IP)')
+  ..licenses.add(
+    const PackageLicense(
+      LicenseEntryWithLineBreaks(['IP to Country Lite (DB-IP)'], dbIpLicense),
+      id: 'CC-BY-4.0',
+    ),
+  );
+
+/// The attribution and licence of DB-IP's data.
+const dbIpLicense = '''IP Geolocation by DB-IP (https://db-ip.com).
+
+The free IP to Country Lite database by DB-IP is licensed under a Creative
+Commons Attribution 4.0 International License
+(https://creativecommons.org/licenses/by/4.0/).
+
+Changed for HopLens: its address ranges are stored as a compact table of
+range starts, IPv6 by /64 (each /64 takes the country of most of it).''';
+
+/// Natural Earth's countries, for the map of a trace
+/// (app/assets/geo/world.bin).
+final _naturalEarth = LicensedPackage('Natural Earth')
+  ..licenses.add(
+    const PackageLicense(
+      LicenseEntryWithLineBreaks(['Natural Earth'], naturalEarthTerms),
+      id: 'Public domain',
+    ),
+  );
+
+/// Natural Earth's terms of use, in short.
+const naturalEarthTerms =
+    '''Made with Natural Earth. Free vector and raster map data at
+https://www.naturalearthdata.com.
+
+All versions of Natural Earth raster and vector map data are in the public
+domain (https://www.naturalearthdata.com/about/terms-of-use/). HopLens uses
+the 1:110m country outlines and the 1:10m countries' label points and
+names.''';
 
 /// Chromium's licence (BSD-3-Clause), for its log list.
 const chromiumLicense = '''Copyright 2015 The Chromium Authors

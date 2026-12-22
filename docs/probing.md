@@ -176,7 +176,8 @@ setting the TTL before each send. Because the socket stays open, even a
 failed bind cannot change the identifier between rounds. See
 docs/monitor.md.
 
-Two modes in the Traceroute tool:
+Two modes in the Traceroute tool (both drawn on a map below the hops since
+v0.82, each hop in its address's country: [trace-map.md](trace-map.md)):
 
 - **Single path** (Paris traceroute): one random flow for the whole trace, so
   every hop is on one consistent path. Several routers at one hop now mean

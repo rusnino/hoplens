@@ -47,10 +47,13 @@ import 'package:hoplens/doctor/doctor_screen.dart';
 import 'package:hoplens/doctor/saved_runs.dart';
 import 'package:hoplens/subnet/subnet_screen.dart';
 import 'package:hoplens/tls/tls_screen.dart';
+import 'package:hoplens/trace/geo.dart';
+import 'package:hoplens/trace/traceroute_screen.dart';
 import 'package:hoplens/wol/wake_screen.dart';
 import 'package:hoplens/workspace/workspace_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../test/fake_geo.dart';
 import '../test/fake_net_engine.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -151,6 +154,9 @@ Future<void> _shoot(
 
 void main() {
   setUpAll(_loadFonts);
+  // The map of a trace places the fake world's addresses (fake_geo.dart).
+  // ignore: invalid_use_of_visible_for_testing_member
+  setUpAll(() => Geo.debugOverride = fakeGeo(world()));
   // Explanations already seen, as after the first use.
   setUp(() {
     // Test helpers; this folder is not test/, so the analyzer asks.
@@ -406,6 +412,23 @@ void main() {
         autoStart: true,
       ),
       null,
+    ),
+    // The map below a trace: each hop in its address's country.
+    'trace-map': (
+      TracerouteScreen(
+        engine: engine,
+        initialHost: 'example.com',
+        autoStart: true,
+      ),
+      (tester) async {
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.textContaining('IP Geolocation by DB-IP'),
+          200,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        await tester.pumpAndSettle();
+      },
     ),
     // An antivirus that scans HTTPS: its own certificate for every site.
     'tls-intercepted': (
