@@ -179,7 +179,12 @@ of the list.
 picker: the Storage Access Framework on Android, the document picker on
 iOS — no storage permission; 256 KB at most) or **Paste a run** opens one:
 send the file by AirDrop, a messenger or a cloud drive, or copy its text.
-It is read back by `doctor_open` in the bridge (the same check as the
+Since v0.76 the file also opens straight from another app: **Open in
+HopLens** (AirDrop, Files, a file manager or a messenger's share sheet —
+an iOS document type for `public.json` and Android `VIEW` / `SEND`
+intents for `application/json`, read once on the device, 256 KB at
+most) keeps it the same way and shows its report over Overview; the same
+file opened again replaces its run. It is read back by `doctor_open` in the bridge (the same check as the
 comparison, then the report the screen shows) and kept under **From a
 computer**: readable on the phone, and compared with only when chosen
 (**Compare with this check**) — a Mac's interfaces always differ from a
@@ -188,6 +193,4 @@ phone's.
 ## Not yet
 
 In the backlog ([ROADMAP.md](../ROADMAP.md)):
-which proxy a PAC file picks for an address; in the app, opening a run
-file straight from another app's share sheet or AirDrop ("Open in
-HopLens"), not only from Saved runs.
+which proxy a PAC file picks for an address.

@@ -1667,6 +1667,53 @@ void main() {
     expect(find.text('No problem found'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('doctor: a run opened in HopLens from another app', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('hoplens/files');
+    Map<String, String>? waiting = {'text': _macRun};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'takeOpened') return null;
+      final file = waiting;
+      waiting = null;
+      return file;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> openedNow(Map<String, String> file) async {
+      waiting = file;
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          const MethodCall('opened'),
+        ),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    // The file that started the app (AirDrop, Files, a messenger): its
+    // report, kept with the saved runs.
+    await pumpApp(tester, FakeNetEngine());
+    await tester.pumpAndSettle();
+    expect(find.text('DNS fails'), findsOneWidget);
+    expect(find.textContaining('macOS 27.2.1'), findsOneWidget);
+    expect(DoctorBaseline.instance.runs.where((r) => r.file), hasLength(1));
+
+    // Opened again while the app runs: still one run.
+    await openedNow({'text': _macRun});
+    expect(DoctorBaseline.instance.runs.where((r) => r.file), hasLength(1));
+
+    // What is not a run, or could not be read, says so.
+    await openedNow({'text': 'hello'});
+    expect(find.textContaining('Not a run hoplens doctor saved'), findsOne);
+    await tester.pump(const Duration(seconds: 5));
+    await openedNow({'error': 'the file is larger than 256 KB'});
+    expect(find.text('Not opened: the file is larger than 256 KB'), findsOne);
+    await tester.pump(const Duration(seconds: 5));
+    expect(DoctorBaseline.instance.runs, hasLength(1));
+  }, variant: both);
+
   testWidgets('subnet calculator: this network, IPv6, errors, split', (
     tester,
   ) async {

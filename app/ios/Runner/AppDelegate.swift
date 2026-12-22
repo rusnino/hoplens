@@ -47,6 +47,12 @@ import UserNotifications
         TextFilePicker.shared.open(result)
         return
       }
+      // A file another app opened in HopLens (OpenedFiles), when Dart
+      // takes it.
+      if call.method == "takeOpened" {
+        result(OpenedFiles.shared.take())
+        return
+      }
       guard call.method == "excludeFromBackup", let path = call.arguments as? String else {
         result(FlutterMethodNotImplemented)
         return
@@ -61,6 +67,11 @@ import UserNotifications
         result(FlutterError(code: "backup", message: error.localizedDescription, details: nil))
       }
     }
+    // "Open in HopLens" (Info.plist's document type for JSON): the scene's
+    // opened files through Flutter's scene life cycle, told on this channel.
+    OpenedFiles.shared.channel = files
+    engineBridge.pluginRegistry.registrar(forPlugin: "HopLensOpenedFiles")?
+      .addSceneDelegate(OpenedFiles.shared)
     screen.setMethodCallHandler { call, result in
       switch call.method {
       case "keepOn":
@@ -183,6 +194,60 @@ import UserNotifications
   @objc private func runFront() { keys?.invokeMethod("run", arguments: nil) }
 
   @objc private func stopFront() { keys?.invokeMethod("stop", arguments: nil) }
+}
+
+/// "Open in HopLens": a JSON file another app hands over (AirDrop, Files, a
+/// messenger — a run `hoplens doctor --save` wrote), read once and kept for
+/// Dart as {"text": …} or {"error": …}; Dart is told it came ("opened") and
+/// takes it ("takeOpened"). Info.plist declares the type, without opening in
+/// place, so iOS hands a copy in the app's Inbox, removed once read.
+final class OpenedFiles: NSObject, FlutterSceneLifeCycleDelegate {
+  static let shared = OpenedFiles()
+  private static let maxBytes = 256 * 1024
+  var channel: FlutterMethodChannel?
+  private var pending: [String: String]?
+
+  // The app started by opening a file.
+  @objc(scene:willConnectToSession:options:)
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    guard let contexts = connectionOptions?.urlContexts else { return false }
+    return receive(contexts)
+  }
+
+  // A file opened while the app runs.
+  @objc(scene:openURLContexts:)
+  func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) -> Bool {
+    receive(contexts)
+  }
+
+  func take() -> [String: String]? {
+    defer { pending = nil }
+    return pending
+  }
+
+  private func receive(_ contexts: Set<UIOpenURLContext>) -> Bool {
+    guard let url = contexts.map(\.url).first(where: \.isFileURL) else { return false }
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer {
+      if scoped { url.stopAccessingSecurityScopedResource() }
+      try? FileManager.default.removeItem(at: url)
+    }
+    do {
+      let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+      if size > Self.maxBytes {
+        pending = ["error": "the file is larger than 256 KB"]
+      } else {
+        pending = ["text": String(decoding: try Data(contentsOf: url), as: UTF8.self)]
+      }
+    } catch {
+      pending = ["error": error.localizedDescription]
+    }
+    channel?.invokeMethod("opened", arguments: nil)
+    return true
+  }
 }
 
 /// The system's document picker for one text file, read as UTF-8.

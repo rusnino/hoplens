@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -20,6 +22,69 @@ Future<String?> Function() pickTextFile = () =>
 /// The clipboard's text. Tests replace it.
 Future<String?> Function() clipboardText = () async =>
     (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+
+/// A run `hoplens doctor --save` wrote, read ([NetEngine.doctorOpen]) and
+/// kept with the saved runs under the computer's name; a [FormatException]
+/// with what is wrong otherwise.
+Future<SavedRun> keepComputerRun(NetEngine engine, String text) async {
+  if (text.length > DoctorBaseline.maxLength) {
+    throw const FormatException('Larger than a saved run can be');
+  }
+  final DoctorSaved saved;
+  try {
+    saved = engine.doctorOpen(text);
+  } catch (e) {
+    throw FormatException('Not a run hoplens doctor saved: ${errorText(e)}');
+  }
+  final run = await DoctorBaseline.instance.save(
+    text,
+    parseDoctorTime(saved.time) ?? clock.now(),
+    network: saved.hostName ?? saved.os ?? '',
+    gateway: saved.report.gateway ?? '',
+    file: true,
+  );
+  if (run == null) {
+    throw const FormatException('Larger than a saved run can be');
+  }
+  return run;
+}
+
+/// "Open in HopLens": a file another app handed over (AirDrop, Files, a
+/// file manager or a messenger; the iOS document type and the Android
+/// VIEW / SEND filters for JSON). The native side keeps the newest until
+/// asked ("takeOpened") and says when one came ("opened").
+abstract final class OpenedFiles {
+  static const _channel = MethodChannel('hoplens/files');
+
+  /// Gets each file: its text, or why it could not be read.
+  static void Function({String? text, String? error})? onOpened;
+
+  /// Starts passing files to [onOpened], and takes one that came before.
+  static void listen() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'opened') await take();
+    });
+    unawaited(take());
+  }
+
+  /// The file waiting on the native side, if any.
+  static Future<void> take() async {
+    final Map<Object?, Object?>? file;
+    try {
+      file = await _channel.invokeMapMethod<Object?, Object?>('takeOpened');
+    } on MissingPluginException {
+      return; // No native side (widget tests, screenshots).
+    } on PlatformException {
+      return;
+    }
+    if (file == null) return;
+    final text = file['text'], error = file['error'];
+    onOpened?.call(
+      text: text is String ? text : null,
+      error: error is String ? error : (text is String ? null : 'empty'),
+    );
+  }
+}
 
 /// How a network is named for its saved run: "Wi-Fi · KAZTELECOM-AS",
 /// "Mobile data" — the kind of connection and the provider, without the
@@ -100,29 +165,14 @@ class _SavedRunsPageState extends State<SavedRunsPage> {
       if (mounted) setState(() => _opening = false);
     }
     if (text == null || !mounted) return;
-    if (text.length > DoctorBaseline.maxLength) {
-      showNotice(context, 'Larger than a saved run can be', error: true);
-      return;
-    }
-    final DoctorSaved saved;
+    final SavedRun run;
     try {
-      saved = widget.engine.doctorOpen(text);
-    } catch (e) {
-      showNotice(
-        context,
-        'Not a run hoplens doctor saved: ${errorText(e)}',
-        error: true,
-      );
+      run = await keepComputerRun(widget.engine, text);
+    } on FormatException catch (e) {
+      if (mounted) showNotice(context, e.message, error: true);
       return;
     }
-    final run = await _store.save(
-      text,
-      parseDoctorTime(saved.time) ?? clock.now(),
-      network: saved.hostName ?? saved.os ?? '',
-      gateway: saved.report.gateway ?? '',
-      file: true,
-    );
-    if (run != null && mounted) await _show(run);
+    if (mounted) await _show(run);
   }
 
   Future<void> _show(SavedRun run) async {
