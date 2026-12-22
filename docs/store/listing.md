@@ -165,9 +165,24 @@ Answers for the store forms; see [compliance.md](compliance.md) for why.
   its own) with the lens in a brighter teal, `tinted.svg` is grayscale,
   which iOS colours by lightness. Android has its themed monochrome layer
   (`monochrome.svg`). Rendering and `flutter_launcher_icons`: the comment
-  above its settings in `app/pubspec.yaml`. Liquid Glass (iOS 26's layered
-  icons) needs an Icon Composer `.icon` file made on a Mac; until then iOS
-  derives the glass look from these images (backlog).
+  above its settings in `app/pubspec.yaml`.
+- Liquid Glass (iOS 26 and later, since v0.79):
+  `app/ios/Runner/AppIcon.icon`, an Icon Composer file written by hand from
+  the same geometry — `icon.json` and three SVG layers in `Assets/` on the
+  1024 canvas: `lens.svg` (the handle and ring) in the back group,
+  `path.svg` and `hop.svg` (the amber target) in the front one, glass on
+  each, and the brand teal (#00897B) as the background's automatic
+  gradient. iOS adds the specular edges, the depth between the groups and
+  the dark, tinted and clear looks. It sits in the Runner target's
+  resources (`folder.iconcomposer.icon` in `project.pbxproj`) under the
+  asset catalog's name, AppIcon; `ASSETCATALOG_OTHER_FLAGS =
+  --enable-icon-stack-fallback-generation=disabled` keeps the asset
+  catalog's flat icons (above) for iOS 15 to 18 instead of a flattened
+  glass one. To edit it, open the file in Icon Composer (Xcode › Open
+  Developer Tool) on a Mac; a changed glyph means changing `glyph.svg` and
+  these layers together. CI's iOS build checks that Assets.car holds both under
+  AppIcon — the glass icon as IconImageStacks, the flat one as MultiSized
+  Images (Xcode 26.6 compiles them so).
 - Screenshots: `docs/screenshots/ios/*.png` for the App Store and
   `docs/screenshots/android/*.png` for Google Play (780×1688) are rendered from the
   real widgets with simulated data. Tablets (HopLens supports iPad, so App

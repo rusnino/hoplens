@@ -92,6 +92,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.76 | Network doctor: **Open in HopLens** — a run `hoplens doctor --save` wrote opens straight from AirDrop, Files, a file manager or a messenger (an iOS document type for JSON, Android `VIEW` / `SEND` intents), is kept with the saved runs and shown as its report — [docs/doctor.md](docs/doctor.md#in-the-app) |
 | v0.77 | TLS check: **versions and ciphers** a server accepts — SSL 3.0 to TLS 1.3 and every cipher suite, graded (strong, CBC, no forward secrecy, weak) with the server's own order, from hand-built ClientHellos in `core/tls` (no raw sockets), on a tap — [docs/tls.md](docs/tls.md#versions-and-ciphers) |
 | v0.78 | TLS check: **revocation from the CA** — its OCSP responder, else its CRL, at the addresses in the certificate, the answer's signature checked against the issuer (`hoplens_tls::revocation`); a signed *revoked* is the verdict — and the **SCTs of a TLS 1.2 handshake** (`handshake_scts`); asked once the check is done — [docs/tls.md](docs/tls.md#revocation-from-the-ca) |
+| v0.79 | iOS 26 **Liquid Glass app icon**: an Icon Composer file (`ios/Runner/AppIcon.icon`) with the lens, the path and the target hop as glass layers over the brand teal; the asset catalog's icons stay for iOS 15–18 — [docs/store/listing.md](docs/store/listing.md#graphics) |
 
 ## Backlog
 
@@ -141,6 +142,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       site (CRL only), a DigiCert or Sectigo one (OCSP), and revoked.badssl.com
       (revoked), on Wi-Fi and mobile data —
       [docs/tls.md](docs/tls.md#revocation-from-the-ca)
+- [ ] On the iPhone (v0.79): the Liquid Glass icon on the Home Screen in
+      the default, dark, tinted and clear looks, and in Icon Composer's
+      preview on the Mac; tune `AppIcon.icon` there if it reads poorly —
+      [docs/store/listing.md](docs/store/listing.md#graphics)
 - [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
       with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
       answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
@@ -171,10 +176,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       as on iOS, add an API 37 emulator to the device tests. Not before:
       Google asks apps targeting 36 not to declare or request it —
       [docs/scanning.md](docs/scanning.md)
-- [ ] iOS 26 Liquid Glass icon: an Icon Composer `.icon` file (layers:
-      background gradient, lens, path, target hop), made on the Mac, next to
-      the asset catalog's icons for iOS 18 —
-      [docs/store/listing.md](docs/store/listing.md)
 - [ ] Wake-on-LAN on iOS: ask Apple for the multicast entitlement
       (`com.apple.developer.networking.multicast`, a request form in the
       developer account, by Ruslan), add it to the app's entitlements and

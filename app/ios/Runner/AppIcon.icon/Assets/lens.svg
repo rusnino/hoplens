@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The lens: its handle and ring, as in app/assets/icon/glyph.svg. -->
+  <line x1="700" y1="700" x2="812" y2="812" stroke="#FFFFFF" stroke-width="92" stroke-linecap="round"/>
+  <circle cx="470" cy="470" r="262" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-width="64"/>
+</svg>
