@@ -63,12 +63,15 @@ iOS runtime (the current Xcode's), on GitHub's runners the image's; a
 simulator of the kind missing for that runtime is made from the newest
 device type it takes, and every simulator is shut down after the tests.
 Before the tests the job starts Settings on the simulator (at most 2
-minutes): a simulator that starts no app stops the iPad's job there, and
-the iPhone's goes on with a warning. When the job does not pass — Settings,
+minutes): a simulator that starts no app stops the job there (only the
+iPhone's on GitHub's runners goes on, with a warning). When the job does not pass — Settings,
 the tests, or its time limit — a screenshot of the simulator and its launch
 log are kept as the run's artifact `simulator-<device>` (7 days). On the
-owner's Mac the iPad mini (A20 Pro) on iOS 27.3 boots but starts no app,
-not even Settings (2026-12-21); the iPad Pro on GitHub's runners passes. One
+owner's Mac the simulators need the runner user's session on screen: in
+the background they boot but start no app, not even Settings, which the
+jobs there check first ([self-hosted-runner.md](self-hosted-runner.md)).
+There both pass on iOS 27.3, an iPhone 18 Pro and an iPad mini (A20 Pro),
+36 of 36 (2026-12-21). One
 simulator's tests alone, without the build: Actions › ios › Run workflow,
 "only" iPhone or iPad — on `main` that runs on the owner's Mac, on another
 branch on GitHub's runners. CI runs them through
