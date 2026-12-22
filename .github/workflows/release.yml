@@ -38,6 +38,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/rust
+          # Saved from main only: a pull request's copies filled the
+          # repository's 10 GB and pushed main's caches out (docs/testing.md).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

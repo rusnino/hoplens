@@ -415,3 +415,7 @@ dependencies):
   iPad mini (A20 Pro), 36 of 36 each (2026-12-21); the simulators need the
   runner user's session on screen, which the jobs check first; Flutter from
   the runner's tool cache — [docs/self-hosted-runner.md](docs/self-hosted-runner.md)
+- CI against Maven's 429: a build that fails on a download is built again
+  after 60 and 120 s (device tests and the APK), and caches are saved from
+  `main` only so pull requests no longer push its Gradle cache out —
+  [docs/testing.md](docs/testing.md#device-tests)
