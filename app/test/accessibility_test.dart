@@ -283,6 +283,31 @@ void main() {
       await _scrollAll(tester);
     }, variant: both);
 
+    testWidgets('TLS check › versions and ciphers of an old router', (
+      tester,
+    ) async {
+      final engine = FakeNetEngine();
+      await openTool(tester, 'TLS check', engine: engine);
+      _narrow(tester);
+      await tester.enterText(field.first, '192.168.1.1');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      const ask = 'Check which versions and ciphers it accepts';
+      await tester.scrollUntilVisible(
+        find.text(ask),
+        100,
+        scrollable: find.byType(Scrollable).hitTestable().first,
+      );
+      // Clear of the Check again button.
+      await tester.ensureVisible(find.text(ask));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(ask));
+      await tester.pumpAndSettle();
+      expect(engine.tlsAsked, ['192.168.1.1']);
+      expect(find.text('Weak versions or ciphers'), findsOneWidget);
+      await _scrollAll(tester);
+    }, variant: both);
+
     testWidgets('Network doctor › saved runs and a computer\'s run', (
       tester,
     ) async {

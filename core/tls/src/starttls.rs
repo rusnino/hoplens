@@ -123,6 +123,16 @@ pub(crate) struct Exchange {
     pub refusal: Option<Refusal>,
 }
 
+/// RFC 5321's address literal for SMTP's EHLO (`[192.0.2.1]`,
+/// `[IPv6:2001:db8::1]`): hoplens has no name of its own to give.
+pub(crate) fn client_literal(sock: &std::net::TcpStream) -> String {
+    match sock.local_addr() {
+        Ok(std::net::SocketAddr::V6(a)) => format!("[IPv6:{}]", a.ip()),
+        Ok(a) => format!("[{}]", a.ip()),
+        Err(_) => "[127.0.0.1]".to_owned(),
+    }
+}
+
 /// Who is talking: hoplens's name for itself and the server's.
 pub(crate) struct Peers<'a> {
     /// The name sent in SMTP's EHLO: an address literal such as

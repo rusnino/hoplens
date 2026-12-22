@@ -35,12 +35,16 @@ use rustls::{
     SignatureScheme,
 };
 
+mod accepts;
 mod cert;
 mod der;
 mod ocsp;
 mod starttls;
 mod target;
 
+pub use accepts::{
+    accepts, accepts_addr, Accepts, Grade, Protocol, Strength, Suite, VersionAnswer,
+};
 pub use cert::{CertInfo, Sct};
 pub use ocsp::{Ocsp, OcspStatus};
 pub use starttls::StartTls;
@@ -577,13 +581,7 @@ pub fn check_addr(
     };
 
     if let Some(protocol) = opts.starttls {
-        // RFC 5321's address literal: hoplens has no name of its own to
-        // give in EHLO.
-        let client = match sock.local_addr() {
-            Ok(SocketAddr::V6(a)) => format!("[IPv6:{}]", a.ip()),
-            Ok(a) => format!("[{}]", a.ip()),
-            Err(_) => "[127.0.0.1]".to_owned(),
-        };
+        let client = starttls::client_literal(&sock);
         let plain = Instant::now();
         let peers = starttls::Peers {
             client: &client,

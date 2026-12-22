@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 
@@ -55,6 +56,19 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   TlsReport? _report;
   int _run = 0;
 
+  /// The target the report is of, for asking its versions.
+  String _asked = '';
+
+  /// When the check ended: its history entry's time, kept when the
+  /// versions and ciphers are added to it.
+  DateTime? _at;
+
+  /// The versions and cipher suites the server accepts, asked on demand:
+  /// some 10 to 40 connections.
+  TlsAccepts? _accepts;
+  bool _asking = false;
+  String? _askError;
+
   @override
   void initState() {
     super.initState();
@@ -82,12 +96,17 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
       _busy = true;
       _error = null;
       _report = null;
+      _accepts = null;
+      _asking = false;
+      _askError = null;
     });
     try {
       final r = await widget.engine.tlsCheck(asked, family: _family);
       if (!mounted || run != _run) return;
       setState(() {
         _report = r;
+        _asked = asked;
+        _at = clock.now();
         _busy = false;
       });
       verdictHaptic(context, [tlsVerdict(r).severity]);
@@ -97,6 +116,35 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
       setState(() {
         _error = errorText(e);
         _busy = false;
+      });
+    }
+  }
+
+  /// Which versions and suites the server accepts; added to the run's
+  /// history entry.
+  Future<void> _ask() async {
+    final r = _report;
+    if (r == null || _asking) return;
+    final run = _run;
+    setState(() {
+      _asking = true;
+      _askError = null;
+    });
+    try {
+      final a = await widget.engine.tlsAccepts(_asked, family: _family);
+      if (!mounted || run != _run) return;
+      setState(() {
+        _accepts = a;
+        _asking = false;
+      });
+      verdictHaptic(context, [acceptsVerdict(a).severity]);
+      // The same time: the check's entry, now with them.
+      saveToHistory(_shared(r), engine: widget.engine);
+    } catch (e) {
+      if (!mounted || run != _run) return;
+      setState(() {
+        _askError = errorText(e);
+        _asking = false;
       });
     }
   }
@@ -116,7 +164,9 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   Report _shared(TlsReport r) {
     final v = tlsVerdict(r);
     final leaf = r.chain.firstOrNull;
+    final accepts = _accepts;
     return Report(
+      time: _at,
       tool: 'tls',
       title: 'TLS check',
       target: r.port == 443 ? r.host : _hostPort(r.host, r.port),
@@ -159,6 +209,18 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           ('Revocation (stapled OCSP)', ocspText(r.ocsp)),
           ('Certificate Transparency', transparencyText(leaf)),
         ],
+        if (accepts != null) ...[
+          ('Versions and ciphers', acceptsVerdict(accepts).detail ?? ''),
+          for (final version in accepts.versions)
+            if (version.accepted)
+              (
+                version.name,
+                [
+                  for (final s in version.suites)
+                    s.note == null ? s.name : '${s.name} (${s.note})',
+                ].join(', '),
+              ),
+        ],
         (
           'Times',
           [
@@ -192,7 +254,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
               ],
             ),
       // Nested: its `version` (TLS) would take the app's place.
-      json: {'tls': tlsJson(r)},
+      json: {'tls': tlsJson(r, accepts: accepts)},
     );
   }
 
@@ -322,6 +384,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           if (r.alpn != null) _row(context, 'ALPN', r.alpn!),
         ],
       ),
+      ..._versions(context),
       if (r.http case final h?)
         AdaptiveSection(
           header: 'HTTP',
@@ -361,6 +424,60 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
               ),
           ],
         ),
+    ];
+  }
+
+  /// Versions and ciphers: asked on a tap, then each version's answer.
+  List<Widget> _versions(BuildContext context) {
+    final a = _accepts;
+    if (a == null) {
+      return [
+        AdaptiveSection(
+          header: 'Versions and ciphers',
+          footer:
+              'Asks the server with each version, SSL 3.0 to TLS 1.3, and '
+              'each cipher suite it takes until it refuses: some 10 to 40 '
+              'connections, each closed after its first answer.',
+          children: [
+            AdaptiveTile(
+              icon: const AdaptiveIcon(Icons.lock_outline, CupertinoIcons.lock),
+              title: _asking
+                  ? 'Asking with each version…'
+                  : 'Check which versions and ciphers it accepts',
+              subtitle: _askError,
+              trailing: _asking ? const AdaptiveSpinner() : null,
+              onTap: _asking ? null : _ask,
+              chevron: !_asking,
+            ),
+          ],
+        ),
+      ];
+    }
+    return [
+      VerdictCard(acceptsVerdict(a)),
+      AdaptiveSection(
+        header: 'Versions and ciphers',
+        footer:
+            'Weak: RC4, DES and 3DES, export grade, no encryption or no '
+            'certificate. Without forward secrecy (the RSA key exchange), a '
+            'stolen server key decrypts recorded traffic. CBC is safe in '
+            'practice; TLS 1.3 dropped it. TLS 1.0 and 1.1 are deprecated '
+            '(RFC 8996), SSL 3.0 is broken. ${a.hellos} connections.',
+        children: [
+          for (final v in a.versions)
+            // With large text the answer leaves the title no room beside it.
+            largeText(context)
+                ? AdaptiveTile(
+                    title: '${v.name}: ${versionAnswer(v)}',
+                    subtitle: versionText(v),
+                  )
+                : AdaptiveTile(
+                    title: v.name,
+                    subtitle: versionText(v),
+                    trailing: Text(versionAnswer(v)),
+                  ),
+        ],
+      ),
     ];
   }
 

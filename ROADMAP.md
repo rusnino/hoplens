@@ -90,6 +90,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.74 | LAN scan: **IPv6 neighbours** on Android — an all-nodes ping (ff02::1) from the link-local address and from every global or unique-local /64 of the interface; one device per interface identifier, the MAC of an EUI-64 address, names from the network's DNS and matched to the IPv4 devices by name; an **IPv6** section, the share's rows and JSON. Core: `hoplens_probe::all_nodes_v6`, `hoplens_scan::ipv6_neighbours` / `match_ipv4` / `eui64_mac`; netns test on the jumbo LAN — [docs/scanning.md](docs/scanning.md#ipv6-neighbours) |
 | v0.75 | iPad keyboard: **⌘R and Esc listed by iPadOS** — the menu bar (iPadOS 26) or the overlay shown while ⌘ is held — as native `UIKeyCommand`s in a Measurement menu, named after the page in front's action ("Check again", "Stop") and enabled only when it applies; chosen from the menu or pressed, they run it through Dart — [docs/ux/screen-sizes.md](docs/ux/screen-sizes.md) |
 | v0.76 | Network doctor: **Open in HopLens** — a run `hoplens doctor --save` wrote opens straight from AirDrop, Files, a file manager or a messenger (an iOS document type for JSON, Android `VIEW` / `SEND` intents), is kept with the saved runs and shown as its report — [docs/doctor.md](docs/doctor.md#in-the-app) |
+| v0.77 | TLS check: **versions and ciphers** a server accepts — SSL 3.0 to TLS 1.3 and every cipher suite, graded (strong, CBC, no forward secrecy, weak) with the server's own order, from hand-built ClientHellos in `core/tls` (no raw sockets), on a tap — [docs/tls.md](docs/tls.md#versions-and-ciphers) |
 
 ## Backlog
 
@@ -131,6 +132,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       with the app closed and running; on the Huawei, the same file from a
       messenger (Telegram's Open with, and Share) and from Files —
       [docs/doctor.md](docs/doctor.md#in-the-app)
+- [ ] On real phones (v0.77): Versions and ciphers for a public site, the
+      router's web interface and a mail server's STARTTLS port, on Wi-Fi and
+      mobile data (a carrier's middlebox may answer old hellos itself) —
+      [docs/tls.md](docs/tls.md#versions-and-ciphers)
 - [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
       with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
       answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
@@ -254,12 +259,15 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
 - [ ] TLS check, next: revocation from the CA (asking its OCSP responder,
       CRLs), checking SCT and OCSP signatures (the browsers' log list), SCTs
-      sent in the handshake; which protocols and ciphers a server accepts;
+      sent in the handshake; the key exchange groups a server accepts;
       post-quantum key exchange once rustls' ring provider has it; service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
 - [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
       Wake-on-LAN since v0.68), with `--to` and `--port` —
       [docs/scanning.md](docs/scanning.md#wake-on-lan)
+- [ ] CLI: `hoplens tls --versions` over `hoplens_tls::accepts` (the
+      app's Versions and ciphers since v0.77), with the `accepts` object in
+      `--json` — [docs/tls.md](docs/tls.md#versions-and-ciphers)
 - [ ] CLI: `hoplens ports` asks open web and TLS ports what they are, as
       the app does (`hoplens_scan::web_answers`) —
       [docs/tls.md](docs/tls.md#in-the-app)

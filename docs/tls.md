@@ -83,6 +83,9 @@ Burp). The list is `INTERCEPTORS` in `core/tls/src/lib.rs`.
 - **Transparency** and **OCSP**: what the certificate and the handshake carry
   about the certificate's publication and revocation
   ([below](#transparency-and-ocsp)).
+- **Versions and ciphers** (on request, `hoplens_tls::accepts`): every
+  protocol version and cipher suite the server accepts, not only the one
+  agreed ([below](#versions-and-ciphers)).
 
 Exit status: 0 when the verdict is ok, 1 for anything to look at (expiring,
 system only, intercepted, invalid, revoked, handshake failed, STARTTLS
@@ -185,6 +188,69 @@ is not checked: a server gains nothing by stapling a forged "good" over
 stapling none. Not stapled is normal and not shown: many CAs, Let's Encrypt
 among them, no longer run OCSP and publish revocations in CRLs only.
 
+## Versions and ciphers
+
+Since v0.77, `hoplens_tls::accepts` (`core/tls/src/accepts.rs`) asks a
+server which versions, SSL 3.0 to TLS 1.3, and which cipher suites it
+accepts. rustls speaks only TLS 1.2 and 1.3 with a few strong suites, so
+the ClientHellos are built by hand and only the ServerHello (or an alert)
+is read: the connection is dropped before a key is agreed, nothing is
+decrypted, and plain TCP is enough — no raw sockets, as on a phone.
+
+- For each version, one hello offers every suite IANA lists that a server
+  can choose without a secret set up beforehand (rustls' copy of the
+  registry, without PSK, SRP, Kerberos and GOST): 5 for TLS 1.3, about 240
+  for the older versions, strongest first, at most 128 a hello (some
+  servers refuse longer lists). The server's choice is noted and the hello
+  sent again without it, until the server refuses; a `protocol_version`
+  alert ends that version at once. The five versions are asked at the same
+  time, each one connection after the other.
+- A version is accepted when the ServerHello names it (TLS 1.3 in its
+  supported_versions; a HelloRetryRequest counts, it names the suite too).
+  A server answering an older hello with another version ("answers with TLS
+  1.0") does not accept that one.
+- **Order**: when two or more suites are accepted, one more hello offers
+  them turned round. The same first choice means the server keeps an order
+  of its own, and the list is in it; otherwise it takes the client's.
+- The hellos carry SNI, the NIST curves, x25519, x448, brainpool and the
+  binary curves old servers want for ECDHE (FFDHE groups only for TLS 1.3:
+  RFC 7919 keeps a server with its own DH parameters from choosing DHE when
+  they are offered), every signature scheme down to SHA-1, and a padding
+  extension when a hello would be 256 to 511 bytes long (RFC 7685).
+  STARTTLS ports get their exchange before each hello.
+
+Each suite is graded by its name:
+
+| Grade | Suites |
+|---|---|
+| **strong** | forward secrecy (ECDHE, DHE) and authenticated encryption (GCM, ChaCha20-Poly1305, CCM); TLS 1.3's |
+| **legacy** | forward secrecy with CBC, or CCM_8's short tag |
+| **no forward secrecy** | the RSA key exchange and static (EC)DH: a stolen server key decrypts recorded traffic |
+| **weak** | no encryption, anonymous (no certificate), export grade, RC4, DES, 3DES and IDEA (64-bit blocks), RC2, MD5 |
+
+The whole is **ok** with TLS 1.3, no older version than 1.2 and forward
+secrecy only; **dated** with TLS 1.0 or 1.1 (deprecated, RFC 8996), a suite
+without forward secrecy, or no TLS 1.3; **weak** with SSL 3.0 or a weak
+suite. A typical server takes 10 to 40 connections; a server that drops
+hellos it does not like without answering costs the timeout (5 s) for
+that version.
+
+The app asks on request (below); `hoplens tls` does not yet (the backlog).
+The app's JSON adds it to `hoplens-tls/1` as `accepts`:
+
+```json
+"accepts": {
+  "versions": [
+    {"version": "tls1.3", "accepted": true, "server_order": false, "note": null,
+     "suites": [{"name": "TLS13_AES_128_GCM_SHA256", "id": "0x1301", "strength": "strong"}]},
+    {"version": "tls1.1", "accepted": false, "server_order": null,
+     "note": "refused: protocol_version", "suites": []}
+  ],
+  "grade": "ok", "text": "accepts TLS 1.2 and TLS 1.3, with 6 cipher suites, all with forward secrecy",
+  "hellos": 15
+}
+```
+
 ## In the doctor
 
 - **Web**: after the captive-portal check, a handshake with `www.google.com`,
@@ -220,6 +286,16 @@ each certificate with its SHA-256 (a tap copies it). Shared as text, an
 image or JSON; the JSON's `tls` object is `hoplens-tls/1`, as
 `hoplens tls --json` writes it. Kept in the History, and Run again checks
 it again.
+
+**Versions and ciphers** (since v0.77): below the connection, **Check
+which versions and ciphers it accepts** asks the server
+([above](#versions-and-ciphers)) — some 10 to 40 connections, so only on a
+tap. A card grades the whole (current, outdated, weak) with the core's
+sentence, then each version from TLS 1.3 to SSL 3.0 says Yes (deprecated
+or broken for the old ones) or No with the server's answer, and lists its
+suites with why one is not strong ("3DES, 64-bit blocks", "CBC", "RSA key
+exchange: no forward secrecy"). The answer joins the check's history entry
+and what is shared.
 
 **This phone's own trust** (since v0.72). A phone does not let an app read
 its trust store, but it does let an app ask its certificate check: iOS's
@@ -267,6 +343,6 @@ a TLS port opens its TLS check.
 ## Not checked
 
 Revocation beyond a stapled answer (asking the CA's OCSP responder, CRLs),
-the signatures of SCTs and OCSP answers, HSTS, which protocols and ciphers a
-server accepts besides the one agreed, and client certificates — the backlog
-in [ROADMAP.md](../ROADMAP.md).
+the signatures of SCTs and OCSP answers, HSTS, SSL 2.0 (its hello has
+another format), the key exchange groups a server accepts, and client
+certificates — the backlog in [ROADMAP.md](../ROADMAP.md).
