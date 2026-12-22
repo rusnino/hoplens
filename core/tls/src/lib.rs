@@ -39,14 +39,16 @@ mod accepts;
 mod cert;
 mod der;
 mod ocsp;
+mod revocation;
 mod starttls;
 mod target;
 
 pub use accepts::{
-    accepts, accepts_addr, Accepts, Grade, Protocol, Strength, Suite, VersionAnswer,
+    accepts, accepts_addr, handshake_scts, Accepts, Grade, Protocol, Strength, Suite, VersionAnswer,
 };
 pub use cert::{CertInfo, Sct};
 pub use ocsp::{Ocsp, OcspStatus};
+pub use revocation::{revocation, Revocation, RevocationSource, RevocationStatus};
 pub use starttls::StartTls;
 pub use target::{Mode, Target, SCHEMES};
 
@@ -544,6 +546,17 @@ pub fn check_addr(
     opts: &Options,
     trust: &Trust,
 ) -> io::Result<Report> {
+    check_addr_chain(addr, host, opts, trust).map(|(report, _)| report)
+}
+
+/// [check_addr], with the certificates as the server sent them (its own
+/// first), for [revocation].
+pub fn check_addr_chain(
+    addr: SocketAddr,
+    host: &str,
+    opts: &Options,
+    trust: &Trust,
+) -> io::Result<(Report, Vec<CertificateDer<'static>>)> {
     let sni = opts.sni.clone().unwrap_or_else(|| host.to_owned());
     let name = ServerName::try_from(sni.clone()).map_err(|_| {
         io::Error::new(
@@ -600,7 +613,7 @@ pub fn check_addr(
                 starttls::Refusal::Stripped(s) => Verdict::StartTlsStripped(s),
                 starttls::Refusal::Failed(s) => Verdict::StartTlsFailed(s),
             };
-            return Ok(report);
+            return Ok((report, Vec::new()));
         }
     }
 
@@ -622,7 +635,7 @@ pub fn check_addr(
     while conn.is_handshaking() {
         if let Err(e) = conn.complete_io(&mut sock) {
             report.verdict = Verdict::HandshakeFailed(handshake_error(&e));
-            return Ok(report);
+            return Ok((report, Vec::new()));
         }
     }
     report.timings.tls = Some(handshake.elapsed());
@@ -638,12 +651,13 @@ pub fn check_addr(
     report.alpn = conn
         .alpn_protocol()
         .map(|p| String::from_utf8_lossy(p).into_owned());
-    report.chain = conn
+    let certs: Vec<CertificateDer<'static>> = conn
         .peer_certificates()
         .unwrap_or_default()
         .iter()
-        .filter_map(|c| CertInfo::parse(c))
+        .map(|c| c.clone().into_owned())
         .collect();
+    report.chain = certs.iter().filter_map(CertInfo::parse).collect();
     let seen = recorder
         .seen
         .lock()
@@ -672,7 +686,7 @@ pub fn check_addr(
             }
         }
     }
-    Ok(report)
+    Ok((report, certs))
 }
 
 /// ring, like the rest of the tree. rustls marks its ring provider

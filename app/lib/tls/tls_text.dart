@@ -150,11 +150,72 @@ String ocspText(TlsOcsp? o) => switch (o?.status) {
 };
 
 /// The leaf's embedded Certificate Transparency timestamps: "2 logs",
-/// "None in the certificate".
-String transparencyText(TlsCert leaf) => switch (leaf.scts.length) {
-  0 => 'None in the certificate',
-  1 => '1 log',
-  final n => '$n logs',
+/// "None in the certificate"; with those of a TLS 1.2 [handshake] when it
+/// sent any: "2 logs, 1 more in the handshake".
+String transparencyText(TlsCert leaf, {List<TlsSct>? handshake}) {
+  final embedded = switch (leaf.scts.length) {
+    0 => 'None in the certificate',
+    1 => '1 log',
+    final n => '$n logs',
+  };
+  final sent = handshake?.length ?? 0;
+  if (sent == 0) return embedded;
+  final more = sent == 1 ? '1' : '$sent';
+  return leaf.scts.isEmpty
+      ? '$more in the handshake, none in the certificate'
+      : '$embedded, $more more in the handshake';
+}
+
+/// What the certificate's CA says, asked by the app: "Not revoked (OCSP,
+/// 17 Dec 2026)", "Revoked on 1 Dec 2026 (CRL)", "Not known: …".
+String revocationText(TlsRevocation? r, {bool asking = false}) {
+  if (r == null) return asking ? 'Asking its CA…' : 'Not asked';
+  final by = switch (r.source) {
+    'ocsp' => 'OCSP',
+    'crl' => 'CRL',
+    _ => null,
+  };
+  final unsigned = r.signed ? '' : ', signature not checked';
+  return switch (r.status) {
+    'good' =>
+      'Not revoked (${[?by, if (r.thisUpdate case final t?) certDate(t)].join(', ')}$unsigned)',
+    'revoked' =>
+      'Revoked${r.revoked == null ? '' : ' on ${certDate(r.revoked!)}'} '
+          '(${by ?? 'its CA'}$unsigned)',
+    'unknown' => 'Unknown to its CA (${by ?? 'OCSP'})',
+    _ => _sentence('not known: ${r.reason ?? 'no answer'}'),
+  };
+}
+
+/// The card, when the certificate's CA says what the check did not: its
+/// certificate is revoked (with a signature that checks).
+PathVerdict tlsVerdictWith(TlsReport r, TlsRevocation? ca) {
+  if (ca != null &&
+      ca.status == 'revoked' &&
+      ca.signed &&
+      r.verdict != 'revoked' &&
+      r.chain.isNotEmpty) {
+    return PathVerdict(
+      severity: Severity.problem,
+      headline: 'The certificate is revoked',
+      detail: _sentence(ca.summary),
+    );
+  }
+  return tlsVerdict(r);
+}
+
+/// The CA's answer in [tlsJson] (`revocation`).
+Map<String, Object?> revocationJson(TlsRevocation r) => {
+  'source': r.source,
+  'url': r.url,
+  'status': r.status,
+  'revoked': r.revoked == null ? null : isoDate(r.revoked!),
+  'this_update': r.thisUpdate == null ? null : isoDate(r.thisUpdate!),
+  'next_update': r.nextUpdate == null ? null : isoDate(r.nextUpdate!),
+  'signed': r.signed,
+  'reason': r.reason,
+  'tried': r.tried,
+  'text': r.summary,
 };
 
 /// The versions and cipher suites a server accepts, as a card.
@@ -212,8 +273,15 @@ Map<String, Object?> acceptsJson(TlsAccepts a) => {
 
 /// `hoplens-tls/1`, the CLI's JSON (`hoplens tls --json`); `system` is
 /// `null`: phones do not let an app read their trust store. With
-/// [accepts], the versions and suites the server accepts.
-Map<String, Object?> tlsJson(TlsReport r, {TlsAccepts? accepts}) => {
+/// [accepts], the versions and suites the server accepts; with
+/// [revocation], what its CA says; with [handshakeScts], the timestamps a
+/// TLS 1.2 handshake carried.
+Map<String, Object?> tlsJson(
+  TlsReport r, {
+  TlsAccepts? accepts,
+  TlsRevocation? revocation,
+  List<TlsSct>? handshakeScts,
+}) => {
   'format': 'hoplens-tls/1',
   'host': r.host,
   'sni': r.sni,
@@ -285,4 +353,10 @@ Map<String, Object?> tlsJson(TlsReport r, {TlsAccepts? accepts}) => {
     'days_left': r.daysLeft,
   },
   if (accepts != null) 'accepts': acceptsJson(accepts),
+  if (revocation != null) 'revocation': revocationJson(revocation),
+  if (handshakeScts != null)
+    'handshake_scts': [
+      for (final t in handshakeScts)
+        {'log_id': t.logId, 'logged': isoDate(t.logged)},
+    ],
 };

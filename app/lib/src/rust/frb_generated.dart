@@ -78,7 +78,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 495151741;
+  int get rustContentHash => 2052966926;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -209,6 +209,15 @@ abstract class RustLibApi extends BaseApi {
   Future<TlsReport> crateApiTlsTlsCheck({
     required String target,
     required IpFamily family,
+  });
+
+  Future<List<TlsSct>?> crateApiTlsTlsHandshakeScts({
+    required String target,
+    required IpFamily family,
+  });
+
+  Future<TlsRevocation> crateApiTlsTlsRevocation({
+    required List<Uint8List> chain,
   });
 
   Future<TraceHop> crateApiProbeTraceHop({
@@ -1274,6 +1283,71 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<List<TlsSct>?> crateApiTlsTlsHandshakeScts({
+    required String target,
+    required IpFamily family,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(target, serializer);
+          sse_encode_ip_family(family, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 33,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_tls_sct,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTlsTlsHandshakeSctsConstMeta,
+        argValues: [target, family],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTlsTlsHandshakeSctsConstMeta =>
+      const TaskConstMeta(
+        debugName: "tls_handshake_scts",
+        argNames: ["target", "family"],
+      );
+
+  @override
+  Future<TlsRevocation> crateApiTlsTlsRevocation({
+    required List<Uint8List> chain,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_list_prim_u_8_strict(chain, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_tls_revocation,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTlsTlsRevocationConstMeta,
+        argValues: [chain],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTlsTlsRevocationConstMeta =>
+      const TaskConstMeta(debugName: "tls_revocation", argNames: ["chain"]);
+
+  @override
   Future<TraceHop> crateApiProbeTraceHop({
     required String target,
     required int ttl,
@@ -1297,7 +1371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1347,7 +1421,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1381,7 +1455,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1413,7 +1487,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1443,7 +1517,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 39,
             port: port_,
           );
         },
@@ -2106,6 +2180,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_list_prim_u_8_strict).toList();
+  }
+
+  @protected
   List<MonitorEvent> dco_decode_list_monitor_event(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_monitor_event).toList();
@@ -2481,6 +2561,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TlsSct>? dco_decode_opt_list_tls_sct(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_tls_sct(raw);
+  }
+
+  @protected
   PathMtu dco_decode_path_mtu(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2623,8 +2709,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TlsCert dco_decode_tls_cert(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return TlsCert(
       subject: dco_decode_String(arr[0]),
       issuer: dco_decode_String(arr[1]),
@@ -2635,6 +2721,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       selfSigned: dco_decode_bool(arr[6]),
       sha256: dco_decode_String(arr[7]),
       scts: dco_decode_list_tls_sct(arr[8]),
+      der: dco_decode_list_prim_u_8_strict(arr[9]),
     );
   }
 
@@ -2702,6 +2789,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       interceptor: dco_decode_opt_String(arr[26]),
       daysLeft: dco_decode_opt_box_autoadd_i_64(arr[27]),
       rootIssuer: dco_decode_opt_String(arr[28]),
+    );
+  }
+
+  @protected
+  TlsRevocation dco_decode_tls_revocation(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return TlsRevocation(
+      source: dco_decode_opt_String(arr[0]),
+      url: dco_decode_opt_String(arr[1]),
+      status: dco_decode_String(arr[2]),
+      revoked: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      thisUpdate: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      nextUpdate: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      signed: dco_decode_bool(arr[6]),
+      reason: dco_decode_opt_String(arr[7]),
+      tried: dco_decode_list_String(arr[8]),
+      summary: dco_decode_String(arr[9]),
     );
   }
 
@@ -3583,6 +3690,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Uint8List>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_list_prim_u_8_strict(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<MonitorEvent> sse_decode_list_monitor_event(
     SseDeserializer deserializer,
   ) {
@@ -4184,6 +4305,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TlsSct>? sse_decode_opt_list_tls_sct(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_tls_sct(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PathMtu sse_decode_path_mtu(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_mtu = sse_decode_opt_box_autoadd_u_16(deserializer);
@@ -4363,6 +4495,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_selfSigned = sse_decode_bool(deserializer);
     var var_sha256 = sse_decode_String(deserializer);
     var var_scts = sse_decode_list_tls_sct(deserializer);
+    var var_der = sse_decode_list_prim_u_8_strict(deserializer);
     return TlsCert(
       subject: var_subject,
       issuer: var_issuer,
@@ -4373,6 +4506,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       selfSigned: var_selfSigned,
       sha256: var_sha256,
       scts: var_scts,
+      der: var_der,
     );
   }
 
@@ -4468,6 +4602,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       interceptor: var_interceptor,
       daysLeft: var_daysLeft,
       rootIssuer: var_rootIssuer,
+    );
+  }
+
+  @protected
+  TlsRevocation sse_decode_tls_revocation(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_source = sse_decode_opt_String(deserializer);
+    var var_url = sse_decode_opt_String(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_revoked = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_thisUpdate = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_nextUpdate = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_signed = sse_decode_bool(deserializer);
+    var var_reason = sse_decode_opt_String(deserializer);
+    var var_tried = sse_decode_list_String(deserializer);
+    var var_summary = sse_decode_String(deserializer);
+    return TlsRevocation(
+      source: var_source,
+      url: var_url,
+      status: var_status,
+      revoked: var_revoked,
+      thisUpdate: var_thisUpdate,
+      nextUpdate: var_nextUpdate,
+      signed: var_signed,
+      reason: var_reason,
+      tried: var_tried,
+      summary: var_summary,
     );
   }
 
@@ -5286,6 +5447,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_list_prim_u_8_strict(
+    List<Uint8List> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_list_prim_u_8_strict(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_monitor_event(
     List<MonitorEvent> self,
     SseSerializer serializer,
@@ -5838,6 +6011,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_tls_sct(
+    List<TlsSct>? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_tls_sct(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_path_mtu(PathMtu self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_box_autoadd_u_16(self.mtu, serializer);
@@ -5951,6 +6137,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.selfSigned, serializer);
     sse_encode_String(self.sha256, serializer);
     sse_encode_list_tls_sct(self.scts, serializer);
+    sse_encode_list_prim_u_8_strict(self.der, serializer);
   }
 
   @protected
@@ -6003,6 +6190,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.interceptor, serializer);
     sse_encode_opt_box_autoadd_i_64(self.daysLeft, serializer);
     sse_encode_opt_String(self.rootIssuer, serializer);
+  }
+
+  @protected
+  void sse_encode_tls_revocation(TlsRevocation self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.source, serializer);
+    sse_encode_opt_String(self.url, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.revoked, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.thisUpdate, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.nextUpdate, serializer);
+    sse_encode_bool(self.signed, serializer);
+    sse_encode_opt_String(self.reason, serializer);
+    sse_encode_list_String(self.tried, serializer);
+    sse_encode_String(self.summary, serializer);
   }
 
   @protected

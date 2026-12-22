@@ -48,6 +48,7 @@ export '../src/rust/api/tls.dart'
         TlsHttp,
         TlsOcsp,
         TlsReport,
+        TlsRevocation,
         TlsSct,
         TlsSuite,
         TlsVersionAnswer;
@@ -169,6 +170,18 @@ abstract class NetEngine {
   /// [target] accepts: hand-built ClientHellos, one connection each. Throws
   /// when no connection is made or STARTTLS is refused.
   Future<tls.TlsAccepts> tlsAccepts(
+    String target, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  });
+
+  /// Whether the certificate [chain] (DER, its own first) was revoked, as
+  /// its CA says: its OCSP responder, else its CRL. Never throws: no answer
+  /// is a status of its own.
+  Future<tls.TlsRevocation> tlsRevocation(List<Uint8List> chain);
+
+  /// The Certificate Transparency timestamps the server at [target] sends
+  /// in a TLS 1.2 handshake; null when it speaks TLS 1.3 only.
+  Future<List<tls.TlsSct>?> tlsHandshakeScts(
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   });
@@ -424,6 +437,16 @@ class RustNetEngine implements NetEngine {
     String target, {
     probe.IpFamily family = probe.IpFamily.auto,
   }) => tls.tlsCheck(target: target, family: family);
+
+  @override
+  Future<tls.TlsRevocation> tlsRevocation(List<Uint8List> chain) =>
+      tls.tlsRevocation(chain: chain);
+
+  @override
+  Future<List<tls.TlsSct>?> tlsHandshakeScts(
+    String target, {
+    probe.IpFamily family = probe.IpFamily.auto,
+  }) => tls.tlsHandshakeScts(target: target, family: family);
 
   @override
   Future<tls.TlsAccepts> tlsAccepts(

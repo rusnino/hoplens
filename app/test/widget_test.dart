@@ -1903,6 +1903,62 @@ void main() {
     expect(HistoryStore.instance.entries.first.tool, 'tls');
   }, variant: both);
 
+  testWidgets('TLS check: revocation from the CA, SCTs in the handshake', (
+    tester,
+  ) async {
+    final engine = FakeNetEngine();
+    await openTool(tester, 'TLS check', engine: engine);
+    Future<void> check(String target) async {
+      if (field.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          field,
+          -200,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+      }
+      await tester.enterText(field, target);
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+    }
+
+    await check('example.com');
+    expect(find.text('Valid certificate'), findsOneWidget);
+    await scrollTo(tester, find.text('Revocation, from its CA'));
+    expect(find.text('Not revoked (OCSP, 17 Dec 2026)'), findsOneWidget);
+    expect(find.text('Good, as of 15 Dec 2026'), findsOneWidget);
+    // Kept in the check's own entry.
+    expect(HistoryStore.instance.entries, hasLength(1));
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    final revocation = (json['tls'] as Map)['revocation'] as Map;
+    expect(revocation['status'], 'good');
+    expect(revocation['source'], 'ocsp');
+    expect((json['tls'] as Map)['handshake_scts'], isEmpty);
+
+    // The CA says what the server's stapled answer does not.
+    await check('ca-revoked.test');
+    expect(find.text('The certificate is revoked'), findsOneWidget);
+    expect(
+      find.text("Revoked on 2026-12-17, says its CA's revocation list (CRL)."),
+      findsOneWidget,
+    );
+    await scrollTo(tester, find.text('Revoked on 17 Dec 2026 (CRL)'));
+    expect(find.text('Revoked on 17 Dec 2026 (CRL)'), findsOneWidget);
+
+    await check('scts.test');
+    await scrollTo(tester, find.text('2 logs, 1 more in the handshake'));
+    expect(find.text('2 logs, 1 more in the handshake'), findsOneWidget);
+
+    // A self-signed certificate has no CA to ask.
+    await check('192.168.1.1');
+    await scrollTo(tester, find.text('Revocation, from its CA'));
+    expect(
+      find.text('Not known: a self-signed certificate: no CA to ask.'),
+      findsOneWidget,
+    );
+    expect(HistoryStore.instance.entries, hasLength(4));
+  }, variant: both);
+
   testWidgets('TLS check: the versions and ciphers a server accepts', (
     tester,
   ) async {

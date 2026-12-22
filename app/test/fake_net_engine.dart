@@ -1223,6 +1223,57 @@ class FakeNetEngine implements NetEngine {
   /// Every [tlsCheck] call: target and IP version, in order.
   final tlsChecked = <(String, IpFamily)>[];
 
+  /// What each certificate's CA says, by the fake's DER (the host's
+  /// name): ca-revoked.test is revoked, a self-signed one has no CA, the
+  /// rest are good by OCSP.
+  @override
+  Future<TlsRevocation> tlsRevocation(List<Uint8List> chain) async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    final name = chain.isEmpty ? '' : utf8.decode(chain.first);
+    if (name == 'OpenWrt' || name.isEmpty) {
+      const why = 'a self-signed certificate: no CA to ask';
+      return const TlsRevocation(
+        status: 'unavailable',
+        signed: false,
+        reason: why,
+        tried: [],
+        summary: 'not known: $why',
+      );
+    }
+    final revoked = name == 'ca-revoked.test';
+    return TlsRevocation(
+      source: revoked ? 'crl' : 'ocsp',
+      url: revoked ? 'http://r11.c.lencr.org/42.crl' : 'http://r11.o.lencr.org',
+      status: revoked ? 'revoked' : 'good',
+      revoked: revoked ? 1797465600 : null,
+      thisUpdate: 1797465600,
+      nextUpdate: 1798070400,
+      signed: true,
+      tried: revoked ? const ['OCSP: the certificate names no responder'] : [],
+      summary: revoked
+          ? 'revoked on 2026-12-17, says its CA\'s revocation list (CRL)'
+          : 'not revoked, says its CA\'s OCSP responder (as of 2026-12-17)',
+    );
+  }
+
+  /// One handshake SCT from intercepted.test's proxy, none elsewhere.
+  @override
+  Future<List<TlsSct>?> tlsHandshakeScts(
+    String target, {
+    IpFamily family = IpFamily.auto,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    if (target.startsWith('scts.test')) {
+      return const [
+        TlsSct(
+          logId: 'sh4FzIuizYogTodm+Su5iiUgZ2va+nDnsklTLe+LkF4=',
+          logged: 1797465600,
+        ),
+      ];
+    }
+    return target.startsWith('192.168.1.1') ? null : const [];
+  }
+
   /// Every [tlsAccepts] call's target, in order.
   final tlsAsked = <String>[];
 
@@ -1448,6 +1499,8 @@ class FakeNetEngine implements NetEngine {
         selfSigned: false,
         sha256:
             '6f1c0e3b9a4d27e58c13f0a2b7d9e4c6a1f3b5d7e9c2a4f6b8d0e2c4a6f8b1d3',
+        // The fake's DER: the host's name, for [tlsRevocation].
+        der: Uint8List.fromList(utf8.encode(host)),
         scts: [
           TlsSct(
             logId: 'DleUvPOuqT4zGyyZB7P3kN+bwj1xMiXdIaklrGHFTiE=',
@@ -1469,6 +1522,7 @@ class FakeNetEngine implements NetEngine {
         selfSigned: false,
         sha256:
             '591e9ce6c863d3a079e9fabe1478c7339a26b21269dde795211361024ae31a44',
+        der: Uint8List.fromList(utf8.encode('R11')),
         scts: const [],
       ),
     ],
@@ -1510,7 +1564,7 @@ class FakeNetEngine implements NetEngine {
     keyExchange: 'secp256r1',
     alpn: 'http/1.1',
     chain: [
-      const TlsCert(
+      TlsCert(
         subject: 'OpenWrt',
         issuer: 'OpenWrt',
         names: ['OpenWrt'],
@@ -1520,7 +1574,8 @@ class FakeNetEngine implements NetEngine {
         selfSigned: true,
         sha256:
             'b4a2c9d1e7f3a5c8b0d2e4f6a8c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8',
-        scts: [],
+        der: Uint8List.fromList(utf8.encode('OpenWrt')),
+        scts: const [],
       ),
     ],
     publicTrusted: false,
@@ -1565,6 +1620,7 @@ class FakeNetEngine implements NetEngine {
         selfSigned: false,
         sha256:
             'c3d5e7f9a1b3c5d7e9f1a3b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5',
+        der: Uint8List.fromList(utf8.encode(host)),
         scts: const [],
       ),
     ],

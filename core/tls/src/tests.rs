@@ -1285,3 +1285,335 @@ fn live_versions() {
     assert!(version(&a, Protocol::Tls13).accepted(), "{a:?}");
     eprintln!("{}: {} hellos", a.summary(), a.hellos);
 }
+
+/// An HTTP server on loopback: `answer(path, body)` for every request.
+fn http_server(
+    answer: impl Fn(&str, &[u8]) -> (u16, Vec<u8>) + Send + Sync + 'static,
+) -> SocketAddr {
+    let answer = Arc::new(answer);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            let answer = Arc::clone(&answer);
+            thread::spawn(move || {
+                let mut sock = sock;
+                let mut got = Vec::new();
+                let mut b = [0u8; 4096];
+                let head_end = loop {
+                    if let Some(i) = got.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break i + 4;
+                    }
+                    match sock.read(&mut b) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => got.extend_from_slice(&b[..n]),
+                    }
+                };
+                let head = String::from_utf8_lossy(&got[..head_end]).into_owned();
+                let length: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length: "))
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0);
+                while got.len() < head_end + length {
+                    match sock.read(&mut b) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => got.extend_from_slice(&b[..n]),
+                    }
+                }
+                let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
+                let (status, body) = answer(&path, &got[head_end..head_end + length]);
+                let _ = sock.write_all(
+                    format!(
+                        "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .as_bytes(),
+                );
+                let _ = sock.write_all(&body);
+            });
+        }
+    });
+    addr
+}
+
+/// A certificate for localhost from `ca` with serial 0x1234, naming an
+/// OCSP responder and a CRL at `at`.
+fn leaf_with_addresses(ca: &CertifiedIssuer<'static, KeyPair>, at: SocketAddr) -> Vec<u8> {
+    use rcgen::{CrlDistributionPoint, CustomExtension, SerialNumber};
+    let el = crate::ocsp::build::el;
+    let mut p = CertificateParams::new(vec!["localhost".to_owned()]).unwrap();
+    p.serial_number = Some(SerialNumber::from_slice(&[0x12, 0x34]));
+    p.crl_distribution_points = vec![CrlDistributionPoint {
+        uris: vec![format!("http://{at}/crl")],
+    }];
+    let ocsp = el(
+        0x30,
+        &[
+            el(0x06, b"\x2b\x06\x01\x05\x05\x07\x30\x01"),
+            el(0x86, format!("http://{at}/ocsp").as_bytes()),
+        ]
+        .concat(),
+    );
+    p.custom_extensions = vec![CustomExtension::from_oid_content(
+        &[1, 3, 6, 1, 5, 5, 7, 1, 1],
+        el(0x30, &ocsp),
+    )];
+    let key = KeyPair::generate().unwrap();
+    p.signed_by(&key, ca).unwrap().der().to_vec()
+}
+
+/// An OCSP response about serial 0x1234 with `status`, signed by `key`
+/// (ECDSA P-256 with SHA-256).
+fn ocsp_signed(status: &[u8], key: &KeyPair) -> Vec<u8> {
+    use rcgen::SigningKey;
+    let el = crate::ocsp::build::el;
+    let time = |s: &str| el(0x18, s.as_bytes());
+    let cert_id = el(
+        0x30,
+        &[
+            el(
+                0x30,
+                &[el(0x06, b"\x2b\x0e\x03\x02\x1a"), el(0x05, &[])].concat(),
+            ),
+            el(0x04, &[1; 20]),
+            el(0x04, &[2; 20]),
+            el(0x02, &[0x12, 0x34]),
+        ]
+        .concat(),
+    );
+    let single = el(
+        0x30,
+        &[
+            cert_id,
+            status.to_vec(),
+            time("20261217000000Z"),
+            el(0xa0, &time("20261224000000Z")),
+        ]
+        .concat(),
+    );
+    let data = el(
+        0x30,
+        &[
+            el(0xa2, &el(0x04, &[3; 20])),
+            time("20261217010203Z"),
+            el(0x30, &single),
+        ]
+        .concat(),
+    );
+    let signature = key.sign(&data).unwrap();
+    let algorithm = el(0x30, &el(0x06, b"\x2a\x86\x48\xce\x3d\x04\x03\x02"));
+    let basic = el(
+        0x30,
+        &[
+            data,
+            algorithm,
+            el(0x03, &[&[0u8][..], &signature].concat()),
+        ]
+        .concat(),
+    );
+    let bytes = el(
+        0x30,
+        &[
+            el(0x06, b"\x2b\x06\x01\x05\x05\x07\x30\x01\x01"),
+            el(0x04, &basic),
+        ]
+        .concat(),
+    );
+    el(0x30, &[el(0x0a, &[0]), el(0xa0, &bytes)].concat())
+}
+
+/// A CRL from `ca`, listing serial 0x1234 if `revoked`.
+fn crl(ca: &CertifiedIssuer<'static, KeyPair>, revoked: bool) -> Vec<u8> {
+    use rcgen::{CertificateRevocationListParams, KeyIdMethod, RevokedCertParams, SerialNumber};
+    let params = CertificateRevocationListParams {
+        this_update: rcgen::date_time_ymd(2026, 12, 1),
+        next_update: rcgen::date_time_ymd(2027, 1, 1),
+        crl_number: SerialNumber::from(1u64),
+        issuing_distribution_point: None,
+        revoked_certs: if revoked {
+            vec![RevokedCertParams {
+                serial_number: SerialNumber::from_slice(&[0x12, 0x34]),
+                revocation_time: rcgen::date_time_ymd(2026, 12, 10),
+                reason_code: None,
+                invalidity_date: None,
+            }]
+        } else {
+            Vec::new()
+        },
+        key_identifier_method: KeyIdMethod::Sha256,
+    };
+    params.signed_by(ca).unwrap().der().to_vec()
+}
+
+/// A CA, a certificate from it naming the responder and the CRL of the
+/// server `answer` plays, and what revocation finds.
+fn revocation_of(
+    answer: impl Fn(&str, &[u8], &CertifiedIssuer<'static, KeyPair>) -> (u16, Vec<u8>)
+        + Send
+        + Sync
+        + 'static,
+) -> Revocation {
+    let ca = Arc::new(ca("HopLens Test CA"));
+    let ca_der = ca.der().clone();
+    let served = Arc::clone(&ca);
+    let at = http_server(move |path, body| answer(path, body, &served));
+    let leaf = leaf_with_addresses(&ca, at);
+    revocation(
+        &[CertificateDer::from(leaf), ca_der],
+        Duration::from_secs(2),
+    )
+}
+
+#[test]
+fn revocation_from_the_ocsp_responder() {
+    let good = revocation_of(|path, body, ca| {
+        assert_eq!(path, "/ocsp");
+        assert_eq!(body[0], 0x30, "an OCSP request");
+        (200, ocsp_signed(&[0x80, 0], ca.key()))
+    });
+    assert_eq!(good.status, RevocationStatus::Good, "{good:?}");
+    assert_eq!(good.source, Some(RevocationSource::Ocsp));
+    assert!(good.signed && good.tried.is_empty(), "{good:?}");
+    assert_eq!(date(good.next_update.unwrap()), "2026-12-24");
+    assert!(good
+        .summary()
+        .starts_with("not revoked, says its CA's OCSP responder"));
+
+    let revoked = revocation_of(|_, _, ca| {
+        let el = crate::ocsp::build::el;
+        (
+            200,
+            ocsp_signed(&el(0xa1, &el(0x18, b"20261201120000Z")), ca.key()),
+        )
+    });
+    assert!(
+        matches!(revoked.status, RevocationStatus::Revoked(Some(_))),
+        "{revoked:?}"
+    );
+}
+
+#[test]
+fn revocation_from_the_crl_when_ocsp_fails() {
+    // The responder is down: the CRL says revoked.
+    let r = revocation_of(|path, _, ca| match path {
+        "/ocsp" => (500, Vec::new()),
+        _ => (200, crl(ca, true)),
+    });
+    assert_eq!(r.source, Some(RevocationSource::Crl), "{r:?}");
+    assert!(
+        matches!(r.status, RevocationStatus::Revoked(Some(_))),
+        "{r:?}"
+    );
+    assert!(r.signed);
+    assert_eq!(r.tried.len(), 1);
+    assert!(r.tried[0].ends_with("HTTP 500"), "{r:?}");
+
+    // A forged OCSP answer is no answer; the CRL does not list it.
+    let r = revocation_of(|path, _, ca| match path {
+        "/ocsp" => (200, ocsp_signed(&[0x80, 0], &KeyPair::generate().unwrap())),
+        _ => (200, crl(ca, false)),
+    });
+    assert_eq!(r.status, RevocationStatus::Good, "{r:?}");
+    assert_eq!(r.source, Some(RevocationSource::Crl));
+    assert!(
+        r.tried[0].ends_with("its signature does not check"),
+        "{r:?}"
+    );
+
+    // Neither answers.
+    let r = revocation_of(|_, _, _| (404, Vec::new()));
+    assert!(
+        matches!(r.status, RevocationStatus::Unavailable(_)),
+        "{r:?}"
+    );
+    assert_eq!(r.summary(), "not known: neither OCSP nor the CRL answered");
+}
+
+#[test]
+fn revocation_without_addresses() {
+    let ca = ca("HopLens Test CA");
+    let (leaf, _) = leaf(&ca, false);
+    let r = revocation(&[leaf, ca.der().clone()], Duration::from_secs(1));
+    assert_eq!(
+        r.status,
+        RevocationStatus::Unavailable(
+            "the certificate names no OCSP responder or revocation list".into()
+        )
+    );
+    let r = revocation(&[ca.der().clone()], Duration::from_secs(1));
+    assert!(r.summary().contains("self-signed"), "{r:?}");
+    assert!(matches!(
+        revocation(&[], Duration::from_secs(1)).status,
+        RevocationStatus::Unavailable(_)
+    ));
+}
+
+/// A TLS 1.2 server that sends one SCT in its ServerHello when asked.
+#[test]
+fn scts_in_the_handshake() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            thread::spawn(move || {
+                let mut sock = sock;
+                let mut head = [0u8; 5];
+                sock.read_exact(&mut head).unwrap();
+                let mut hello = vec![0u8; u16::from_be_bytes([head[3], head[4]]) as usize];
+                sock.read_exact(&mut hello).unwrap();
+                // The extension asked for: 00 12 00 00.
+                assert!(hello.windows(4).any(|w| w == [0, 0x12, 0, 0]));
+                let mut sct = vec![0u8];
+                sct.extend([7u8; 32]);
+                sct.extend(1_797_552_000_000u64.to_be_bytes());
+                sct.extend([0, 0, 4, 3, 0, 1, 9]);
+                let mut list = (sct.len() as u16).to_be_bytes().to_vec();
+                list.extend(&sct);
+                let mut ext_data = (list.len() as u16).to_be_bytes().to_vec();
+                ext_data.extend(&list);
+                let mut ext = vec![0, 0x12];
+                ext.extend((ext_data.len() as u16).to_be_bytes());
+                ext.extend(&ext_data);
+                let mut b = vec![3, 3];
+                b.extend([9u8; 32]);
+                b.extend([0, 0xc0, 0x2f, 0]);
+                b.extend((ext.len() as u16).to_be_bytes());
+                b.extend(&ext);
+                let mut hs = vec![2, 0, 0, b.len() as u8];
+                hs.extend(b);
+                let mut rec = vec![22, 3, 3];
+                rec.extend((hs.len() as u16).to_be_bytes());
+                rec.extend(hs);
+                let _ = sock.write_all(&rec);
+            });
+        }
+    });
+    let scts = handshake_scts(addr, "localhost", &Options::default())
+        .unwrap()
+        .unwrap();
+    assert_eq!(scts.len(), 1);
+    assert_eq!(scts[0].timestamp, 1_797_552_000);
+
+    // A server of TLS 1.3 only: they come encrypted.
+    let none = handshake_scts(serve_old_tls13_only(), "localhost", &Options::default()).unwrap();
+    assert_eq!(none, None);
+    // rustls sends none.
+    let empty = handshake_scts(serve_many(false), "localhost", &Options::default()).unwrap();
+    assert_eq!(empty, Some(Vec::new()));
+}
+
+/// A server that refuses anything but TLS 1.3.
+fn serve_old_tls13_only() -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for sock in listener.incoming().flatten() {
+            let mut sock = sock;
+            if read_hello(&mut sock).is_some() {
+                let _ = sock.write_all(&[21, 3, 3, 0, 2, 2, 70]);
+            }
+        }
+    });
+    addr
+}

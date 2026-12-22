@@ -19,7 +19,7 @@ use std::thread;
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::CipherSuite;
 
-use crate::{starttls, IpVersion, Options};
+use crate::{starttls, IpVersion, Options, Sct};
 
 /// A protocol version a ClientHello can ask for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -617,6 +617,14 @@ impl Asker<'_> {
     /// server's first answer. Fails when TCP does not connect or STARTTLS
     /// does not go ahead.
     fn hello(&self, protocol: Protocol, suites: &[u16], rng: &SystemRandom) -> io::Result<Answer> {
+        let mut sock = self.connect()?;
+        let name = self.sni.parse::<IpAddr>().is_err().then_some(self.sni);
+        sock.write_all(&client_hello(protocol, suites, name, rng))?;
+        Ok(read_answer(&mut sock))
+    }
+
+    /// A connection ready for a ClientHello: STARTTLS done if asked.
+    fn connect(&self) -> io::Result<TcpStream> {
         let timeout = self.opts.timeout;
         let mut sock = TcpStream::connect_timeout(&self.addr, timeout)?;
         sock.set_read_timeout(Some(timeout))?;
@@ -638,9 +646,7 @@ impl Asker<'_> {
                 return Err(io::Error::other(format!("STARTTLS {why}")));
             }
         }
-        let name = self.sni.parse::<IpAddr>().is_err().then_some(self.sni);
-        sock.write_all(&client_hello(protocol, suites, name, rng))?;
-        Ok(read_answer(&mut sock))
+        Ok(sock)
     }
 }
 
@@ -650,6 +656,18 @@ fn client_hello(
     suites: &[u16],
     sni: Option<&str>,
     rng: &SystemRandom,
+) -> Vec<u8> {
+    client_hello_with(protocol, suites, sni, rng, false)
+}
+
+/// [client_hello], asking for the Certificate Transparency timestamps if
+/// `scts`.
+fn client_hello_with(
+    protocol: Protocol,
+    suites: &[u16],
+    sni: Option<&str>,
+    rng: &SystemRandom,
+    scts: bool,
 ) -> Vec<u8> {
     let random = |n: usize| {
         let mut b = vec![0u8; n];
@@ -681,6 +699,9 @@ fn client_hello(
     body.extend([1, 0]); // null compression only
     if protocol != Protocol::Ssl3 {
         let mut ext = extensions(protocol, sni, &random(32));
+        if scts {
+            ext.extend([0x00, 0x12, 0x00, 0x00]); // signed_certificate_timestamp
+        }
         // RFC 7685: a hello of 256 to 511 bytes hangs some load balancers.
         let len = 4 + body.len() + 2 + ext.len();
         if (0x100..0x200).contains(&len) {
@@ -773,44 +794,54 @@ fn u16_len(n: usize) -> [u8; 2] {
 /// The server's first answer: its ServerHello's suite and version, or an
 /// alert.
 fn read_answer(sock: &mut impl Read) -> Answer {
+    match read_server_hello(sock) {
+        Ok(body) => {
+            server_hello(&body).unwrap_or_else(|| Answer::Garbled("a ServerHello cut short".into()))
+        }
+        Err(answer) => answer,
+    }
+}
+
+/// The ServerHello's body, or what came instead.
+fn read_server_hello(sock: &mut impl Read) -> Result<Vec<u8>, Answer> {
     let mut handshake = Vec::new();
     for _ in 0..16 {
         let mut head = [0u8; 5];
         if let Err(e) = sock.read_exact(&mut head) {
-            return lost(&e, handshake.is_empty());
+            return Err(lost(&e, handshake.is_empty()));
         }
         let len = u16::from_be_bytes([head[3], head[4]]) as usize;
         if head[1] != 3 || len > 0x4800 {
-            return Answer::Garbled(not_tls(&head));
+            return Err(Answer::Garbled(not_tls(&head)));
         }
         let mut body = vec![0u8; len];
         if let Err(e) = sock.read_exact(&mut body) {
-            return lost(&e, false);
+            return Err(lost(&e, false));
         }
         match head[0] {
-            21 if len >= 2 => return Answer::Alert(body[1]),
+            21 if len >= 2 => return Err(Answer::Alert(body[1])),
             22 => handshake.extend(body),
-            _ => return Answer::Garbled(not_tls(&head)),
+            _ => return Err(Answer::Garbled(not_tls(&head))),
         }
         if handshake.len() >= 4 {
             let need =
                 4 + u32::from_be_bytes([0, handshake[1], handshake[2], handshake[3]]) as usize;
             if handshake[0] != 2 {
-                return Answer::Garbled(format!(
+                return Err(Answer::Garbled(format!(
                     "handshake message {} first, not ServerHello",
                     handshake[0]
-                ));
+                )));
             }
             if handshake.len() >= need {
-                return server_hello(&handshake[4..need])
-                    .unwrap_or_else(|| Answer::Garbled("a ServerHello cut short".into()));
+                handshake.truncate(need);
+                return Ok(handshake.split_off(4));
             }
             if need > 0x10000 {
-                return Answer::Garbled("a ServerHello too long".into());
+                return Err(Answer::Garbled("a ServerHello too long".into()));
             }
         }
     }
-    Answer::Garbled("no ServerHello in 16 records".into())
+    Err(Answer::Garbled("no ServerHello in 16 records".into()))
 }
 
 fn lost(e: &io::Error, nothing_yet: bool) -> Answer {
@@ -837,6 +868,95 @@ fn not_tls(head: &[u8]) -> String {
         })
         .collect();
     format!("not a TLS answer: it began {text:?}")
+}
+
+/// The data of the ServerHello extension `kind`, if sent.
+fn hello_extension(b: &[u8], kind: u16) -> Option<&[u8]> {
+    let mut p = 2 + 32;
+    p += 1 + *b.get(p)? as usize;
+    p += 3; // the suite and the compression method
+    let end = (p + 2 + u16::from_be_bytes([*b.get(p)?, *b.get(p + 1)?]) as usize).min(b.len());
+    p += 2;
+    while p + 4 <= end {
+        let k = u16::from_be_bytes([b[p], b[p + 1]]);
+        let len = u16::from_be_bytes([b[p + 2], b[p + 3]]) as usize;
+        if k == kind {
+            return b.get(p + 4..p + 4 + len);
+        }
+        p += 4 + len;
+    }
+    None
+}
+
+/// The Certificate Transparency timestamps a TLS 1.2 server sends in its
+/// ServerHello (the signed_certificate_timestamp extension, RFC 6962): the
+/// way to log a certificate without reissuing it. TLS 1.3 sends them
+/// encrypted, with the certificate, out of reach of a hello read in plain
+/// text. `None` when the server does not take TLS 1.2; their signatures are
+/// not checked.
+pub fn handshake_scts(
+    addr: SocketAddr,
+    host: &str,
+    opts: &Options,
+) -> io::Result<Option<Vec<Sct>>> {
+    let sni = opts.sni.clone().unwrap_or_else(|| host.to_owned());
+    let asker = Asker {
+        addr,
+        sni: &sni,
+        opts,
+    };
+    let rng = SystemRandom::new();
+    let suites = &legacy_suites()[..CHUNK];
+    let mut sock = asker.connect()?;
+    let name = sni.parse::<IpAddr>().is_err().then_some(sni.as_str());
+    sock.write_all(&client_hello_with(
+        Protocol::Tls12,
+        suites,
+        name,
+        &rng,
+        true,
+    ))?;
+    let Ok(body) = read_server_hello(&mut sock) else {
+        return Ok(None);
+    };
+    if !matches!(
+        server_hello(&body),
+        Some(Answer::Chose {
+            version: 0x0303,
+            ..
+        })
+    ) {
+        return Ok(None);
+    }
+    Ok(Some(
+        hello_extension(&body, 18).map(sct_list).unwrap_or_default(),
+    ))
+}
+
+/// A SignedCertificateTimestampList: each log's ID and time.
+fn sct_list(d: &[u8]) -> Vec<Sct> {
+    let mut out = Vec::new();
+    let Some(list) = d.get(2..) else {
+        return out;
+    };
+    let mut p = 0;
+    while p + 2 <= list.len() {
+        let len = u16::from_be_bytes([list[p], list[p + 1]]) as usize;
+        let Some(sct) = list.get(p + 2..p + 2 + len) else {
+            break;
+        };
+        // version (v1 = 0), the log's ID, the time in milliseconds.
+        if sct.len() >= 41 && sct[0] == 0 {
+            let mut ms = [0u8; 8];
+            ms.copy_from_slice(&sct[33..41]);
+            out.push(Sct {
+                log_id: crate::der::base64(&sct[1..33]),
+                timestamp: i64::try_from(u64::from_be_bytes(ms) / 1000).unwrap_or(i64::MAX),
+            });
+        }
+        p += 2 + len;
+    }
+    out
 }
 
 /// The suite and version of a ServerHello's body.
