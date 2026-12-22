@@ -57,8 +57,9 @@ size" sees the rail and real fonts at those widths; they are
 back a release — until they have proved as steady as the phone ones. Where
 the iOS jobs run on the owner's Mac (`main` and `v*` tags,
 [self-hosted-runner.md](self-hosted-runner.md)) an iPad simulator runs them
-after the iPhone, `continue-on-error` too; pull requests test the iPhone
-only, as GitHub's macOS runners are scarce. On the Mac both take its newest
+after the iPhone, and since 2026-12-23 a failure there holds back a release
+as the iPhone's does (it passed six runs of `main` in a row first); pull
+requests test the iPhone only, as GitHub's macOS runners are scarce. On the Mac both take its newest
 iOS runtime (the current Xcode's), on GitHub's runners the image's; a
 simulator of the kind missing for that runtime is made from the newest
 device type it takes, and every simulator is shut down after the tests.

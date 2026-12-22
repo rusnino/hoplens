@@ -323,9 +323,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       on iOS 27.3 on the owner's Mac since 2026-12-21 — move pull requests
       to iOS 27 when the runner image has it —
       [docs/testing.md](docs/testing.md#device-tests)
-- [ ] The iPad's device tests hold back a release like the iPhone's (drop
-      `continue-on-error`) once they have passed steadily on the Mac —
-      [docs/testing.md](docs/testing.md#device-tests)
 - [ ] Agent-driven smoke flows and store screenshots with tester-army/e2e —
       [docs/testing.md](docs/testing.md)
 
@@ -436,4 +433,7 @@ dependencies):
 - CI against Maven's 429: a build that fails on a download is built again
   after 60 and 120 s (device tests and the APK), and caches are saved from
   `main` only so pull requests no longer push its Gradle cache out —
+  [docs/testing.md](docs/testing.md#device-tests)
+- The iPad's device tests on the Mac hold back a release like the iPhone's
+  (no more `continue-on-error`), after six green runs of `main` in a row —
   [docs/testing.md](docs/testing.md#device-tests)
