@@ -823,7 +823,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "local_sockets",
             title: "Local sockets and their processes",
-            description: "This machine's own TCP and UDP sockets — listening ports and connections — with the local and remote address, the TCP state and the process that holds each (PID, name, executable path): what listens on a port, which program talks to an address. Without filters, every socket. Without root, other users' processes stay unnamed (Linux) or their sockets are missing (macOS); `note` says so. Exit status 1 (a result, count 0) when nothing matches.",
+            description: "This machine's own TCP and UDP sockets — listening ports and connections — with the local and remote address, the TCP state and the process that holds each (PID, name, executable path; on Windows also `services`, the services running in it, such as what an svchost.exe hosts): what listens on a port, which program talks to an address. Without filters, every socket. Without root, other users' processes stay unnamed on Linux (their user shown); macOS names them (the process that last used each socket); `note` says what stayed hidden. Exit status 1 (a result, count 0) when nothing matches.",
             schema: json!({
                 "type": "object",
                 "properties": {
@@ -832,7 +832,7 @@ pub fn tools() -> Vec<Tool> {
                     "listening": { "type": "boolean", "description": "Only listening sockets: TCP in LISTEN, UDP not connected to one peer" },
                     "protocol": { "type": "string", "enum": ["tcp", "udp"], "description": "Only this protocol (default both)" },
                     "ip_version": { "type": "integer", "enum": [4, 6], "description": "Only IPv4 or only IPv6 sockets" },
-                    "process": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Only sockets of this process: a PID, or a name or part of one (case ignored)" }
+                    "process": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Only sockets of this process: a PID, or a name or part of one (case ignored), also of a service in it (Windows)" }
                 },
                 "additionalProperties": false
             }),
