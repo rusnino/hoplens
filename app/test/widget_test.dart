@@ -541,6 +541,15 @@ void main() {
       find.text('Certificate Transparency log list (Chromium)'),
       findsOneWidget,
     );
+    // The map of a trace: DB-IP's countries (CC BY 4.0, credited) and
+    // Natural Earth (public domain).
+    await scrollTo(tester, find.text('Natural Earth'));
+    expect(find.text('IP to Country Lite (DB-IP)'), findsOneWidget);
+    await tester.tap(find.text('IP to Country Lite (DB-IP)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('IP Geolocation by DB-IP'), findsOneWidget);
+    await goBack(tester);
+    await scrollTo(tester, find.text('flutter'));
     await tester.tap(find.text('flutter'));
     await tester.pumpAndSettle();
     expect(find.text('BSD text.'), findsOneWidget);
@@ -3136,6 +3145,27 @@ void main() {
     final header = lines.indexWhere((l) => l.startsWith('#  Host'));
     expect(header, greaterThan(0));
     expect(lines[header + 3], startsWith('3  *'));
+
+    // Below the hops: the map, each hop in its address's country.
+    await scrollTo(tester, find.text('Map'));
+    const where =
+        'Hop 4 in Germany, hops 5–6 in the Netherlands and hop 7 in the '
+        'United States (the host).';
+    expect(find.text(where), findsOneWidget);
+    expect(find.bySemanticsLabel('Map of the trace. $where'), findsOneWidget);
+    expect(find.textContaining('IP Geolocation by DB-IP'), findsOneWidget);
+    // …and the JSON gives the country of each responder.
+    await shareAs(tester, 'JSON file');
+    final json = jsonDecode(shared.lastFileText) as Map<String, Object?>;
+    final hops = json['hops'] as List;
+    expect(
+      (((hops[3] as Map)['responders'] as List).single as Map)['country'],
+      'DE',
+    );
+    expect(
+      ((hops[0] as Map)['responders'] as List).single,
+      isNot(contains('country')),
+    );
   }, variant: both);
 
   group('path graph', () {

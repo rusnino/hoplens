@@ -1,6 +1,6 @@
 # HopLens privacy policy
 
-_Effective: 23 December 2026 (updated for v0.81)_
+_Effective: 23 December 2026 (updated for v0.82)_
 
 HopLens is an open-source network diagnostics app
 (<https://github.com/rusnino/hoplens>). This policy explains what the app does
@@ -78,6 +78,7 @@ and handles it under its own privacy policy:
 | Workspace | Each host you pin receives an ICMP Echo Request every second while the Workspace page is open (Pause stops them); a host name is first resolved by your device's normal resolver. |
 | Certificate checks (TLS check, port scan, Network doctor) | Since v0.72, a certificate is also checked by your phone's own certificate check, as its other apps' connections are. That check may ask the certificate authority that issued it — at the address written in the certificate (OCSP or CRL) — whether it was revoked, and on iOS may download a missing CA certificate: the authority receives your IP address and learns which certificate was checked. Since v0.78, after a **TLS check** the app also asks that CA itself, at the addresses written in the certificate: its OCSP responder (one HTTP request naming the certificate's serial number), else it downloads the CA's revocation list (CRL), and on a missing intermediate certificate downloads that from the CA. The CA receives your IP address and learns which certificate was checked; nothing else is sent. |
 | Subnet calculator | Nobody: it is calculated on the phone. It reads your device's own address on the network to start with. |
+| Map of a trace | Nobody: the countries of the hops' addresses (DB-IP's free database) and the world map (Natural Earth) come with the app and are looked up on the phone. |
 | WHOIS | IANA (whois.iana.org) and the registry or registrar it refers to receive the domain, IP or AS number. |
 | Bandwidth test | The xfr or iperf3 server you enter or pick receives test traffic (TCP, UDP or QUIC) from your address. An iperf3 server also receives the app's name and version and the test's own figures (bytes, loss), as the iperf3 protocol exchanges results. With an xfr pre-shared key, the key is used to authenticate. |
 | Bandwidth › Servers nearby | Devices on your local network receive multicast DNS (mDNS) queries for xfr servers (`_xfr._tcp`), sent by the system (Bonjour on iOS, Android's network service discovery) only while the page is open. On iOS each server found also receives a TCP connection that is closed at once, which is how iOS gives its address. Nothing leaves your local network. |

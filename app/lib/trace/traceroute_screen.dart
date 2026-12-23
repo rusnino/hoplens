@@ -15,8 +15,10 @@ import '../target/ip_version.dart';
 import '../ui/live.dart';
 import '../ui/numbers.dart';
 import '../ui/adaptive.dart';
+import 'geo.dart';
 import 'path_graph.dart';
 import 'path_graph_view.dart';
+import 'trace_map.dart';
 import '../ui/verdict_card.dart';
 
 /// Destination port of UDP traces (closed on nearly every host, so the
@@ -99,6 +101,9 @@ class _TracerouteScreenState extends State<TracerouteScreen>
 
   /// Reverse DNS + ASN per responding address, filled in asynchronously.
   final Map<String, HopInfo> _info = {};
+
+  /// The map data (countries of addresses), once loaded.
+  Geo? _geo = Geo.ready;
   final Set<String> _asked = {};
 
   @override
@@ -116,6 +121,11 @@ class _TracerouteScreenState extends State<TracerouteScreen>
   @override
   void initState() {
     super.initState();
+    if (_geo == null) {
+      Geo.load().then((geo) {
+        if (mounted && geo != null) setState(() => _geo = geo);
+      });
+    }
     for (final hop in _hops) {
       _enrich(hop.responders);
     }
@@ -410,6 +420,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
                     {
                       'address': r.address,
                       ...hopInfoJson(_info[r.address]),
+                      ..._country(r.address),
                       'flows': r.flows.toList(),
                       'avg_ms': jsonMs(r.avgMs),
                       'target': r.isTarget,
@@ -501,7 +512,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
               'avg_ms': jsonMs(h.avgMs),
               'responders': [
                 for (final ip in h.responders)
-                  {'address': ip, ...hopInfoJson(_info[ip])},
+                  {'address': ip, ...hopInfoJson(_info[ip]), ..._country(ip)},
               ],
               'probes': [
                 for (final p in h.probes)
@@ -517,6 +528,31 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     );
   }
 
+  /// The trace on the map: its hops' countries, if any is known.
+  TracePlaces? _places() {
+    final geo = _geo;
+    if (geo == null) return null;
+    final places = placeTrace(geo, [
+      if (_mode == TraceMode.all)
+        for (final h in _paths)
+          (
+            ttl: h.ttl,
+            addresses: h.routers.map((r) => r.address),
+            target: h.isFinal,
+          )
+      else
+        for (final h in _hops)
+          (ttl: h.ttl, addresses: h.responders, target: h.isFinal),
+    ]);
+    return places.stops.isEmpty ? null : places;
+  }
+
+  /// `"country": "DE"` for an address the map places.
+  Map<String, Object> _country(String ip) => switch (_geo?.countryOf(ip)) {
+    final c? => {'country': c},
+    null => const {},
+  };
+
   void _actions(int ttl, String ip, {int paths = 1}) =>
       inspectHop(ttl: ttl, ip: ip, info: _info[ip], paths: paths);
 
@@ -526,6 +562,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
     final verdict = _verdict();
     final embedded = EmbeddedPage.of(context);
     final graph = _mode == TraceMode.all ? buildPathGraph(_paths) : null;
+    final places = _places();
 
     return AdaptivePage(
       title: 'Traceroute',
@@ -638,6 +675,7 @@ class _TracerouteScreenState extends State<TracerouteScreen>
                   _actions(hop.ttl, ip, paths: hop.routers.length),
             ),
         ],
+        if (places != null) TraceMapCard(geo: _geo!, places: places),
       ],
     );
   }
