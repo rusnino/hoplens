@@ -37,10 +37,13 @@ The repository is public, so this is the part that matters:
    root's and outside the runner, runs before every job
    (`ACTIONS_RUNNER_HOOK_JOB_STARTED`). It lets a job start only for this
    repository, a `push` or `workflow_dispatch`, the ref `main` or `v*`, and a
-   commit that `main` contains (GitHub's compare of the commit with `main`:
-   `ahead` or `identical`). Anything else — a pull request that edits a
-   workflow to ask for this runner, a tag on a commit that is not on `main`,
-   no answer from GitHub — fails before its first step.
+   commit that `main` contains (git fetches `main`'s commits only, no files,
+   into a new directory and checks the commit is `main` or an ancestor; since
+   2026-12-23, when GitHub's compare API, limited to 60 requests an hour
+   without a token, answered 403). Anything else — a pull request that edits
+   a workflow to ask for this runner, a tag on a commit that is not on
+   `main`, no answer from GitHub after three tries — fails before its first
+   step.
 3. **`main` changes only by merging a pull request.** The `main protected`
    ruleset requires a pull request for every change (no approval: the owner
    cannot approve his own) and refuses deleting and force-pushing `main`,

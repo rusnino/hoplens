@@ -447,3 +447,7 @@ dependencies):
 - The iPad's device tests on the Mac hold back a release like the iPhone's
   (no more `continue-on-error`), after six green runs of `main` in a row —
   [docs/testing.md](docs/testing.md#device-tests)
+- The Mac's runner guard checks that `main` contains a job's commit with
+  git (main's commits only) instead of GitHub's compare API, whose 60
+  requests an hour without a token ran out on 2026-12-23 and refused two
+  jobs — [docs/self-hosted-runner.md](docs/self-hosted-runner.md)

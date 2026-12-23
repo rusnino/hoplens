@@ -38,17 +38,33 @@ esac
 sha=${GITHUB_SHA:-}
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "commit ${sha:-unknown}"
 
-# GitHub's compare of the commit with main: "ahead" means main has the
-# commit and more, "identical" that it is main. A tag on a commit that main
-# does not contain ("behind", "diverged") is refused. Without an answer the
-# job is refused too.
-status=$(curl -fsS --max-time 20 \
-  -H "Accept: application/vnd.github+json" \
-  "https://api.github.com/repos/$repo/compare/$sha...main" |
-  /usr/bin/python3 -c 'import json, sys; print(json.load(sys.stdin)["status"])' 2>/dev/null) ||
-  refuse "GitHub did not say whether main contains ${sha:0:7}"
+# Does main contain the commit? Git fetches main's commits — no trees, no
+# files (--filter=tree:0), some hundreds of kB — into a new directory and
+# asks whether the commit is main or one of its ancestors. Git over HTTPS
+# has no limit like the REST API's 60 requests an hour without a token: the
+# compare API this replaced answered 403 to the Mac on 2026-12-23. No git
+# config of the runner's user is read, and objects missing from main are not
+# fetched on demand. A commit main does not have, or no answer from GitHub
+# after three tries, is refused.
+unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+git=/usr/bin/git
+tmp=$(mktemp -d) || refuse "no temporary directory"
+trap 'rm -rf "$tmp"' EXIT
+"$git" init -q --bare "$tmp/main.git" 2>/dev/null || refuse "git does not run"
+fetched=
+for try in 1 2 3; do
+  if "$git" -C "$tmp/main.git" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 \
+    fetch -q --no-tags --filter=tree:0 "https://github.com/$repo.git" main 2>/dev/null; then
+    fetched=1
+    break
+  fi
+  [ "$try" = 3 ] || sleep 5
+done
+[ -n "$fetched" ] || refuse "GitHub did not give main's commits, so whether main contains ${sha:0:7} is not known"
 
-case "$status" in
-  ahead | identical) echo "Guard: ${sha:0:7} is on main ($GITHUB_EVENT_NAME, $GITHUB_REF): allowed." ;;
-  *) refuse "main does not contain ${sha:0:7} ($status)" ;;
-esac
+if "$git" -C "$tmp/main.git" merge-base --is-ancestor "$sha" FETCH_HEAD 2>/dev/null; then
+  echo "Guard: ${sha:0:7} is on main ($GITHUB_EVENT_NAME, $GITHUB_REF): allowed."
+else
+  refuse "main does not contain ${sha:0:7}"
+fi
