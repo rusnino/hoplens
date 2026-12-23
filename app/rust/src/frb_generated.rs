@@ -2383,6 +2383,18 @@ impl SseDecode for Vec<crate::api::tls::TlsCert> {
     }
 }
 
+impl SseDecode for Vec<crate::api::tls::TlsGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::tls::TlsGroup>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::tls::TlsSct> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3025,6 +3037,10 @@ impl SseDecode for crate::api::tls::TlsAccepts {
         let mut var_address = <String>::sse_decode(deserializer);
         let mut var_port = <u16>::sse_decode(deserializer);
         let mut var_versions = <Vec<crate::api::tls::TlsVersionAnswer>>::sse_decode(deserializer);
+        let mut var_groups = <Vec<crate::api::tls::TlsGroup>>::sse_decode(deserializer);
+        let mut var_preferredGroup = <Option<String>>::sse_decode(deserializer);
+        let mut var_groupsNote = <Option<String>>::sse_decode(deserializer);
+        let mut var_groupsSummary = <String>::sse_decode(deserializer);
         let mut var_hellos = <u32>::sse_decode(deserializer);
         let mut var_grade = <String>::sse_decode(deserializer);
         let mut var_summary = <String>::sse_decode(deserializer);
@@ -3034,6 +3050,10 @@ impl SseDecode for crate::api::tls::TlsAccepts {
             address: var_address,
             port: var_port,
             versions: var_versions,
+            groups: var_groups,
+            preferred_group: var_preferredGroup,
+            groups_note: var_groupsNote,
+            groups_summary: var_groupsSummary,
             hellos: var_hellos,
             grade: var_grade,
             summary: var_summary,
@@ -3065,6 +3085,20 @@ impl SseDecode for crate::api::tls::TlsCert {
             sha256: var_sha256,
             scts: var_scts,
             der: var_der,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tls::TlsGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_postQuantum = <bool>::sse_decode(deserializer);
+        return crate::api::tls::TlsGroup {
+            name: var_name,
+            code: var_code,
+            post_quantum: var_postQuantum,
         };
     }
 }
@@ -4452,6 +4486,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsAccepts {
             self.address.into_into_dart().into_dart(),
             self.port.into_into_dart().into_dart(),
             self.versions.into_into_dart().into_dart(),
+            self.groups.into_into_dart().into_dart(),
+            self.preferred_group.into_into_dart().into_dart(),
+            self.groups_note.into_into_dart().into_dart(),
+            self.groups_summary.into_into_dart().into_dart(),
             self.hellos.into_into_dart().into_dart(),
             self.grade.into_into_dart().into_dart(),
             self.summary.into_into_dart().into_dart(),
@@ -4488,6 +4526,23 @@ impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsCert {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::tls::TlsCert {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::tls::TlsCert> for crate::api::tls::TlsCert {
     fn into_into_dart(self) -> crate::api::tls::TlsCert {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsGroup {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.code.into_into_dart().into_dart(),
+            self.post_quantum.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::tls::TlsGroup {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tls::TlsGroup> for crate::api::tls::TlsGroup {
+    fn into_into_dart(self) -> crate::api::tls::TlsGroup {
         self
     }
 }
@@ -5440,6 +5495,16 @@ impl SseEncode for Vec<crate::api::tls::TlsCert> {
     }
 }
 
+impl SseEncode for Vec<crate::api::tls::TlsGroup> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::tls::TlsGroup>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::tls::TlsSct> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5932,6 +5997,10 @@ impl SseEncode for crate::api::tls::TlsAccepts {
         <String>::sse_encode(self.address, serializer);
         <u16>::sse_encode(self.port, serializer);
         <Vec<crate::api::tls::TlsVersionAnswer>>::sse_encode(self.versions, serializer);
+        <Vec<crate::api::tls::TlsGroup>>::sse_encode(self.groups, serializer);
+        <Option<String>>::sse_encode(self.preferred_group, serializer);
+        <Option<String>>::sse_encode(self.groups_note, serializer);
+        <String>::sse_encode(self.groups_summary, serializer);
         <u32>::sse_encode(self.hellos, serializer);
         <String>::sse_encode(self.grade, serializer);
         <String>::sse_encode(self.summary, serializer);
@@ -5951,6 +6020,15 @@ impl SseEncode for crate::api::tls::TlsCert {
         <String>::sse_encode(self.sha256, serializer);
         <Vec<crate::api::tls::TlsSct>>::sse_encode(self.scts, serializer);
         <Vec<u8>>::sse_encode(self.der, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tls::TlsGroup {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.code, serializer);
+        <bool>::sse_encode(self.post_quantum, serializer);
     }
 }
 

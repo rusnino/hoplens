@@ -1381,7 +1381,10 @@ class FakeNetEngine implements NetEngine {
           version('TLS 1.0', old, serverOrder: true),
           version('SSL 3.0', [], note: 'closed'),
         ],
-        hellos: 23,
+        groups: const [],
+        groupsNote: 'TLS 1.3 is not accepted',
+        groupsSummary: 'TLS 1.3 is not accepted',
+        hellos: 24,
         grade: 'weak',
         summary:
             'accepts TLS 1.0, TLS 1.1 and TLS 1.2; TLS 1.0 and TLS 1.1 are '
@@ -1409,7 +1412,15 @@ class FakeNetEngine implements NetEngine {
         version('TLS 1.0', [], note: 'refused: protocol_version'),
         version('SSL 3.0', [], note: 'closed'),
       ],
-      hellos: 14,
+      groups: const [
+        TlsGroup(name: 'X25519MLKEM768', code: '0x11ec', postQuantum: true),
+        TlsGroup(name: 'x25519', code: '0x001d', postQuantum: false),
+        TlsGroup(name: 'secp256r1', code: '0x0017', postQuantum: false),
+      ],
+      preferredGroup: 'X25519MLKEM768',
+      groupsSummary:
+          'X25519MLKEM768 (post-quantum, preferred), x25519 and secp256r1',
+      hellos: 36,
       grade: 'ok',
       summary:
           'accepts TLS 1.2 and TLS 1.3, with 6 cipher suites, all with '

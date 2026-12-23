@@ -294,6 +294,10 @@ String versionText(TlsVersionAnswer v) {
   ].join('\n');
 }
 
+/// TLS 1.3's key exchange groups in a sentence: "X25519MLKEM768
+/// (post-quantum, preferred), x25519 and secp256r1."
+String groupsText(TlsAccepts a) => _sentence(a.groupsSummary);
+
 /// "Yes", "Yes, deprecated", "No".
 String versionAnswer(TlsVersionAnswer v) => switch ((v.accepted, v.outdated)) {
   (false, _) => 'No',
@@ -316,6 +320,15 @@ Map<String, Object?> acceptsJson(TlsAccepts a) => {
         ],
       },
   ],
+  'groups': {
+    'accepted': [
+      for (final g in a.groups)
+        {'name': g.name, 'id': g.code, 'post_quantum': g.postQuantum},
+    ],
+    'preferred': a.preferredGroup,
+    'note': a.groupsNote,
+    'text': a.groupsSummary,
+  },
   'grade': a.grade,
   'text': a.summary,
   'hellos': a.hellos,

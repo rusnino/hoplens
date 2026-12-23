@@ -5,7 +5,7 @@ resolver = "2"
 members = ["bandwidth", "doctor", "lookup", "monitor", "netinfo", "probe", "scan", "stats", "tls", "../cli"]
 
 [workspace.package]
-version = "0.80.0"
+version = "0.81.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/rusnino/hoplens"

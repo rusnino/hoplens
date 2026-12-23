@@ -198,6 +198,117 @@ impl Grade {
     }
 }
 
+/// A key exchange group of TLS 1.3 (RFC 8446's supported_groups).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Group {
+    pub id: u16,
+    /// IANA's name: "x25519", "X25519MLKEM768".
+    pub name: &'static str,
+    /// Holds against a quantum computer (ML-KEM, alone or with a classic
+    /// curve): traffic recorded today stays private later.
+    pub post_quantum: bool,
+}
+
+/// The groups asked, newest kinds first: hybrid post-quantum, ML-KEM
+/// alone, the curves, finite-field Diffie-Hellman, and Kyber's draft that
+/// Chrome sent in 2024.
+pub const GROUPS: [Group; 21] = [
+    Group::pq(0x11ec, "X25519MLKEM768"),
+    Group::pq(0x11eb, "SecP256r1MLKEM768"),
+    Group::pq(0x11ed, "SecP384r1MLKEM1024"),
+    Group::pq(0x0200, "MLKEM512"),
+    Group::pq(0x0201, "MLKEM768"),
+    Group::pq(0x0202, "MLKEM1024"),
+    Group::pq(0x6399, "X25519Kyber768Draft00"),
+    Group::classic(0x001d, "x25519"),
+    Group::classic(0x0017, "secp256r1"),
+    Group::classic(0x0018, "secp384r1"),
+    Group::classic(0x0019, "secp521r1"),
+    Group::classic(0x001e, "x448"),
+    Group::classic(0x001f, "brainpoolP256r1tls13"),
+    Group::classic(0x0020, "brainpoolP384r1tls13"),
+    Group::classic(0x0021, "brainpoolP512r1tls13"),
+    Group::classic(0x0029, "curveSM2"),
+    Group::classic(0x0100, "ffdhe2048"),
+    Group::classic(0x0101, "ffdhe3072"),
+    Group::classic(0x0102, "ffdhe4096"),
+    Group::classic(0x0103, "ffdhe6144"),
+    Group::classic(0x0104, "ffdhe8192"),
+];
+
+impl Group {
+    const fn pq(id: u16, name: &'static str) -> Group {
+        Group {
+            id,
+            name,
+            post_quantum: true,
+        }
+    }
+
+    const fn classic(id: u16, name: &'static str) -> Group {
+        Group {
+            id,
+            name,
+            post_quantum: false,
+        }
+    }
+}
+
+/// The TLS 1.3 key exchange groups a server accepts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Groups {
+    /// Those it accepts, in [`GROUPS`]' order.
+    pub accepted: Vec<Group>,
+    /// The one it takes when offered all of them: its own first choice,
+    /// or the client's if it follows it.
+    pub preferred: Option<Group>,
+    /// Why they were not asked, or why the list may be incomplete ("TLS
+    /// 1.3 is not accepted", "stopped: connection refused").
+    pub note: Option<String>,
+}
+
+impl Groups {
+    /// Whether one of them is post-quantum.
+    pub fn post_quantum(&self) -> bool {
+        self.accepted.iter().any(|g| g.post_quantum)
+    }
+
+    /// The groups in a sentence, lowercase first: "X25519MLKEM768
+    /// (post-quantum, preferred), x25519 and secp256r1".
+    pub fn summary(&self) -> String {
+        if self.accepted.is_empty() {
+            return self
+                .note
+                .clone()
+                .unwrap_or_else(|| "no group asked was accepted".into());
+        }
+        let names: Vec<String> = self
+            .accepted
+            .iter()
+            .map(|g| {
+                let mut tags = Vec::new();
+                if g.post_quantum {
+                    tags.push("post-quantum");
+                }
+                if self.preferred == Some(*g) && self.accepted.len() > 1 {
+                    tags.push("preferred");
+                }
+                if tags.is_empty() {
+                    g.name.to_owned()
+                } else {
+                    format!("{} ({})", g.name, tags.join(", "))
+                }
+            })
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let mut out = and_list(&names);
+        if !self.post_quantum() {
+            out.push_str(": none post-quantum");
+        }
+        out
+    }
+}
+
 /// The versions and cipher suites one server accepts.
 #[derive(Debug, Clone)]
 pub struct Accepts {
@@ -206,6 +317,8 @@ pub struct Accepts {
     pub sni: String,
     /// Newest first, all of [`Protocol::ALL`].
     pub versions: Vec<VersionAnswer>,
+    /// TLS 1.3's key exchange groups.
+    pub groups: Groups,
     /// ClientHellos sent: one connection each.
     pub hellos: u32,
 }
@@ -360,20 +473,30 @@ pub fn accepts_addr(addr: SocketAddr, host: &str, opts: &Options) -> io::Result<
         sni: &sni,
         opts,
     };
-    let answers: Vec<(Protocol, io::Result<VersionAnswer>, u32)> = thread::scope(|s| {
+    let (answers, (groups, group_hellos)) = thread::scope(|s| {
         let asked: Vec<_> = Protocol::ALL
             .into_iter()
             .map(|p| (p, s.spawn(move || asker.ask(p))))
             .collect();
-        asked
+        let groups = s.spawn(move || asker.ask_groups());
+        let answers: Vec<(Protocol, io::Result<VersionAnswer>, u32)> = asked
             .into_iter()
             .map(|(p, h)| match h.join() {
                 Ok((answer, hellos)) => (p, answer, hellos),
                 Err(_) => (p, Err(io::Error::other("the check stopped")), 0),
             })
-            .collect()
+            .collect();
+        let groups = groups.join().unwrap_or_else(|_| {
+            let stopped = Groups {
+                accepted: Vec::new(),
+                preferred: None,
+                note: Some("the check stopped".into()),
+            };
+            (stopped, 0)
+        });
+        (answers, groups)
     });
-    let hellos = answers.iter().map(|(_, _, n)| n).sum();
+    let hellos = answers.iter().map(|(_, _, n)| n).sum::<u32>() + group_hellos;
     // Every version failed to connect: say why, as the TLS check does.
     if answers.iter().all(|(_, a, _)| a.is_err()) {
         let (_, first, _) = answers
@@ -397,6 +520,7 @@ pub fn accepts_addr(addr: SocketAddr, host: &str, opts: &Options) -> io::Result<
         addr,
         sni,
         versions,
+        groups,
         hellos,
     })
 }
@@ -623,6 +747,97 @@ impl Asker<'_> {
         Ok(read_answer(&mut sock))
     }
 
+    /// TLS 1.3's groups: one hello for each, naming it alone and sending no
+    /// key share, so the server names it in a HelloRetryRequest if it takes
+    /// it (no key is agreed, nothing computed); then all at once, for the
+    /// one it prefers. With the hellos sent.
+    fn ask_groups(&self) -> (Groups, u32) {
+        let rng = SystemRandom::new();
+        let mut hellos = 0;
+        let mut accepted = Vec::new();
+        let mut note = None;
+        for group in GROUPS {
+            hellos += 1;
+            match self.group_hello(&[group.id], &rng) {
+                Ok(Ok(chosen)) if chosen == group.id => accepted.push(group),
+                Ok(Err(Answer::Alert(70))) => {
+                    note = Some("TLS 1.3 is not accepted".into());
+                    break;
+                }
+                // Another group, or none: not this one.
+                Ok(Ok(_)) | Ok(Err(Answer::Alert(_))) | Ok(Err(Answer::Closed)) => {}
+                Ok(Err(Answer::Chose { version, .. })) => {
+                    note = Some(match Protocol::from_wire(version) {
+                        Some(p) => format!("TLS 1.3 is not accepted (answers with {})", p.name()),
+                        None => "TLS 1.3 is not accepted".to_owned(),
+                    });
+                    break;
+                }
+                Ok(Err(Answer::Silent)) => {
+                    let secs = self.opts.timeout.as_secs_f64();
+                    note = Some(format!("stopped: no answer in {secs} s"));
+                    break;
+                }
+                Ok(Err(Answer::Garbled(why))) => {
+                    note = Some(format!("stopped: {why}"));
+                    break;
+                }
+                Err(e) => {
+                    note = Some(format!("stopped: {e}"));
+                    break;
+                }
+            }
+        }
+        if accepted.is_empty() && note.is_none() {
+            note = Some("TLS 1.3 is not accepted".into());
+        }
+        let preferred = if accepted.len() > 1 {
+            hellos += 1;
+            let all: Vec<u16> = GROUPS.iter().map(|g| g.id).collect();
+            match self.group_hello(&all, &rng) {
+                Ok(Ok(chosen)) => accepted.iter().copied().find(|g| g.id == chosen),
+                _ => None,
+            }
+        } else {
+            accepted.first().copied()
+        };
+        let groups = Groups {
+            accepted,
+            preferred,
+            note,
+        };
+        (groups, hellos)
+    }
+
+    /// A TLS 1.3 hello offering `groups` without a key share: the group the
+    /// server names (in its HelloRetryRequest), or what it answered instead.
+    fn group_hello(&self, groups: &[u16], rng: &SystemRandom) -> io::Result<Result<u16, Answer>> {
+        let mut sock = self.connect()?;
+        let name = self.sni.parse::<IpAddr>().is_err().then_some(self.sni);
+        sock.write_all(&client_hello_with(
+            Protocol::Tls13,
+            &TLS13,
+            name,
+            rng,
+            false,
+            Some(groups),
+        ))?;
+        let body = match read_server_hello(&mut sock) {
+            Ok(body) => body,
+            Err(answer) => return Ok(Err(answer)),
+        };
+        match server_hello(&body) {
+            Some(Answer::Chose {
+                version: 0x0304, ..
+            }) => {}
+            Some(other) => return Ok(Err(other)),
+            None => return Ok(Err(Answer::Garbled("a ServerHello cut short".into()))),
+        }
+        Ok(hello_extension(&body, 0x0033)
+            .and_then(|k| Some(u16::from_be_bytes([*k.first()?, *k.get(1)?])))
+            .ok_or_else(|| Answer::Garbled("a HelloRetryRequest without a group".into())))
+    }
+
     /// A connection ready for a ClientHello: STARTTLS done if asked.
     fn connect(&self) -> io::Result<TcpStream> {
         let timeout = self.opts.timeout;
@@ -657,17 +872,18 @@ fn client_hello(
     sni: Option<&str>,
     rng: &SystemRandom,
 ) -> Vec<u8> {
-    client_hello_with(protocol, suites, sni, rng, false)
+    client_hello_with(protocol, suites, sni, rng, false, None)
 }
 
 /// [client_hello], asking for the Certificate Transparency timestamps if
-/// `scts`.
+/// `scts`, and with TLS 1.3 only for `groups` if given ([extensions]).
 fn client_hello_with(
     protocol: Protocol,
     suites: &[u16],
     sni: Option<&str>,
     rng: &SystemRandom,
     scts: bool,
+    groups: Option<&[u16]>,
 ) -> Vec<u8> {
     let random = |n: usize| {
         let mut b = vec![0u8; n];
@@ -698,7 +914,7 @@ fn client_hello_with(
     }
     body.extend([1, 0]); // null compression only
     if protocol != Protocol::Ssl3 {
-        let mut ext = extensions(protocol, sni, &random(32));
+        let mut ext = extensions(protocol, sni, &random(32), groups);
         if scts {
             ext.extend([0x00, 0x12, 0x00, 0x00]); // signed_certificate_timestamp
         }
@@ -728,7 +944,15 @@ fn client_hello_with(
     record
 }
 
-fn extensions(protocol: Protocol, sni: Option<&str>, key: &[u8]) -> Vec<u8> {
+/// The hello's extensions; for TLS 1.3 with `groups`, only those in
+/// supported_groups and no key share, so the server names the one it takes
+/// in a HelloRetryRequest.
+fn extensions(
+    protocol: Protocol,
+    sni: Option<&str>,
+    key: &[u8],
+    groups_only: Option<&[u16]>,
+) -> Vec<u8> {
     let mut out = Vec::new();
     let mut add = |kind: u16, data: &[u8]| {
         out.extend(kind.to_be_bytes());
@@ -753,6 +977,9 @@ fn extensions(protocol: Protocol, sni: Option<&str>, key: &[u8]) -> Vec<u8> {
     if protocol == Protocol::Tls13 {
         groups.extend([0x0100, 0x0101, 0x0102, 0x0103, 0x0104]);
     }
+    if let Some(only) = groups_only {
+        groups = only.to_vec();
+    }
     add(0x000a, &list16(&groups));
     // ECDSA, RSA-PSS, EdDSA, RSA PKCS#1 and DSA, SHA-1 to SHA-512.
     let schemes: [u16; 21] = [
@@ -763,13 +990,18 @@ fn extensions(protocol: Protocol, sni: Option<&str>, key: &[u8]) -> Vec<u8> {
     if protocol == Protocol::Tls13 {
         add(0x002b, &[2, 0x03, 0x04]); // supported_versions: TLS 1.3
         add(0x002d, &[1, 1]); // psk_key_exchange_modes: psk_dhe_ke
-                              // key_share: x25519 with any 32 bytes; another group gets a
-                              // HelloRetryRequest, which names the suite too.
-        let mut share = u16_len(key.len() + 4).to_vec();
-        share.extend([0x00, 0x1d]);
-        share.extend(u16_len(key.len()));
-        share.extend(key);
-        add(0x0033, &share);
+        if groups_only.is_some() {
+            // key_share: none, for a HelloRetryRequest naming the group.
+            add(0x0033, &[0, 0]);
+        } else {
+            // key_share: x25519 with any 32 bytes; another group gets a
+            // HelloRetryRequest, which names the suite too.
+            let mut share = u16_len(key.len() + 4).to_vec();
+            share.extend([0x00, 0x1d]);
+            share.extend(u16_len(key.len()));
+            share.extend(key);
+            add(0x0033, &share);
+        }
     } else {
         add(0x000b, &[1, 0]); // ec_point_formats: uncompressed
         add(0x0017, &[]); // extended_master_secret
@@ -926,6 +1158,7 @@ pub fn handshake_sct_list(
         name,
         &rng,
         true,
+        None,
     ))?;
     let Ok(body) = read_server_hello(&mut sock) else {
         return Ok(None);
