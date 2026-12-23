@@ -334,20 +334,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets (made by Ruslan, never through
       an agent) — [docs/release.md](docs/release.md)
-- [ ] Self-hosted runner on the owner's Mac for the macOS jobs of `main`
-      and `v*` tags (pull requests stay on GitHub's runners): ready in the
-      repository — routing by the variable `MAC_RUNNER`, a root-owned guard
-      that lets a job start only for a commit `main` contains, rulesets so
-      that only the owner changes `main`, a standard user `hoplens-ci` for
-      the runner; left to do on the Mac and switch on —
-      [docs/self-hosted-runner.md](docs/self-hosted-runner.md). It frees the
-      tag too, which waits for macOS: `tag-release` needs `core` (its macOS
-      leg) and `ios` green, and v0.61.1 waited over three hours on 2026-12-17
-      — the iOS build got no runner three times, past `requeue`'s two
-      re-runs. The other way, without a Mac: tag on Linux, Windows and
-      Android and check macOS and iOS after the tag, at the price of a
-      release whose iOS build is not checked yet —
-      [docs/release.md](docs/release.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
       graphic (1024×500) — [docs/store/listing.md](docs/store/listing.md#graphics)
 - [ ] Google Play: Play Console account, internal testing, closed test
@@ -436,6 +422,14 @@ dependencies):
 - The iPad's device tests on the Mac hold back a release like the iPhone's
   (no more `continue-on-error`), after six green runs of `main` in a row —
   [docs/testing.md](docs/testing.md#device-tests)
+- Self-hosted runner on the owner's Mac (a MacBook Air, user `hoplens-ci`,
+  `MAC_RUNNER=self`) for the macOS jobs of `main` and `v*` tags since
+  2026-12-21: the root-owned guard lets a job start only for a commit
+  `main` contains, rulesets let only the owner change `main` and no one
+  move or delete a release tag, pull requests stay on GitHub's runners. A release no longer waits hours for a
+  GitHub Mac: the iOS build takes about 4 minutes there, each simulator's
+  device tests about 6, the CLI's macOS build 2 —
+  [docs/self-hosted-runner.md](docs/self-hosted-runner.md)
 - The Mac's runner guard checks that `main` contains a job's commit with
   git (main's commits only) instead of GitHub's compare API, whose 60
   requests an hour without a token ran out on 2026-12-23 and refused two
