@@ -109,7 +109,7 @@ hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
 hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
 hoplens sockets [addr]   This computer's TCP and UDP sockets and the process holding each; -l listening, -p port
-hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), CT, stapled OCSP, times; host:port or URL (https, smtp, ldaps…); STARTTLS on mail, LDAP, FTP, XMPP, database ports
+hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), CT and stapled OCSP with signatures checked, times; host:port or URL (https, smtp, ldaps…); STARTTLS on mail, LDAP, FTP, XMPP, database ports; --versions: versions and ciphers accepted; --revocation: ask the CA
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report; --save / --compare a run from when it worked
 hoplens check <profile>  A company's services from a profile: names, ports, certificates, clock (docs/profiles.md)
 hoplens hosts [names]    What /etc/hosts does: blocks and overrides of DNS; or names: hosts vs resolver vs DNS
@@ -235,7 +235,7 @@ Each has a `format` key:
 | `trace` | `hoplens-monitor/1` — the app's path monitor export ([monitor.md](monitor.md)) plus `host` and `hosts` (reverse name and AS per address) |
 | `ping` | `hoplens-ping/1` — `probes` (seq, kind, from, rtt_ms, icmp_code) and `summary` |
 | `mtu` | `hoplens-mtu/1` |
-| `tls` | `hoplens-tls/1` — `timings_ms`, `version`, `cipher`, `starttls` (protocol, banner), `ocsp` (status, dates), `chain` (subject, issuer, names, dates, key, sha256, scts), `trust` (public, system), `verdict` (id, text) ([tls.md](tls.md)) |
+| `tls` | `hoplens-tls/1` — `timings_ms`, `version`, `cipher`, `starttls` (protocol, banner), `ocsp` (status, dates, signed), `chain` (subject, issuer, names, dates, key, sha256, scts), `trust` (public, system), `verdict` (id, text), `transparency` (each SCT checked: log, operator, source, status; policy_met), `handshake_scts`; with `--versions` `accepts` (versions, suites, grade, key exchange groups), with `--revocation` `revocation` (source, status, dates, signed, tried) — the app's fields ([tls.md](tls.md)) |
 | `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict`; with `--compare` also `baseline` (file, time) and `changes` (what, before, after) ([doctor.md](doctor.md)) |
 | `check` | `hoplens-check/1` — `services` (name, host, status, summary, details, advice, addresses, `ports` with status, open, connect_ms and `tls`), `clock` (skew_s, host, source: ldap / http), `verdict` ([profiles.md](profiles.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
@@ -248,7 +248,8 @@ Latencies are in milliseconds, sizes in bytes (IP header included).
 
 0 — done; 1 — the target never answered (`ping`, `trace`, `mtu`), no
 public address was found (`myip`), a layer failed (`doctor`), the TLS
-check found something (`tls`), a service failed (`check`) or no socket
+check found something (`tls`: the certificate's verdict, a revocation its CA
+signed, weak versions or ciphers), a service failed (`check`) or no socket
 matched (`sockets`); 2 — an error (message on stderr); 130 — Ctrl-C before
 `trace` finished its first round.
 

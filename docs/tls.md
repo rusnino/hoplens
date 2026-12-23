@@ -175,18 +175,24 @@ itself, or a filter in front of it. Three verdicts belong to STARTTLS:
 
 **Certificate Transparency**: a publicly trusted CA logs every certificate
 it issues and embeds the logs' signed timestamps (SCTs) in it; browsers
-want two or more. The **Transparency** line counts the embedded ones and
-`--chain` lists each log's ID and date. A company CA or an interceptor
-usually embeds none — another sign of the interception the trust stores
-already show. A server can also send SCTs in the handshake
+want two or more. The **Transparency** line says how many there are and
+whether their signatures check (below); `--chain` lists each SCT — its
+log and operator, its date, whether it came in the handshake, what its
+signature says. A company CA or an interceptor usually embeds none —
+another sign of the interception the trust stores already show — and
+`hoplens tls` then says "no SCTs (browsers ask them only of certificates
+from public CAs)" for a certificate the public web does not trust. A server can also send SCTs in the handshake
 instead of the CA embedding them: since v0.78 the app reads them with
 `hoplens_tls::handshake_scts`, one more hello built by hand ([versions and
 ciphers](#versions-and-ciphers)) — TLS 1.2 with the
 signed_certificate_timestamp extension, whose ServerHello comes in plain
 text. TLS 1.3 sends them encrypted, with the certificate, out of reach of
 a hello read without a key; a server of TLS 1.3 only shows none.
+`hoplens tls` (since v0.83) sends that hello when the certificate carries
+no SCTs, and with `--chain`: one more connection.
 
-**SCTs, checked** (since v0.80, the app): `hoplens_tls::transparency`
+**SCTs, checked** (since v0.80 the app, since v0.83 `hoplens tls`, for
+every check): `hoplens_tls::transparency`
 (`core/tls/src/transparency.rs`) checks each SCT's signature with the log's
 key from **Chromium's log list**, the list Chrome itself goes by, carried
 in the core (`core/tls/src/ct_logs.rs`, made by
@@ -214,8 +220,9 @@ the verdict to **revoked** (a failure in the doctor). Since v0.80 the app
 checks its signature (`hoplens_tls::stapled_signed`, with the certificates
 and the stapled answer `check_addr_chain` returns): by the issuer or a
 responder it certified, and about this certificate — "signed by its CA",
-or "its signature does not check". `hoplens tls` and the doctor do not: a
-server gains little by stapling a forged "good" over stapling none. Not
+or "its signature does not check". `hoplens tls` too since v0.83 (`signed`
+in the JSON's `ocsp`); the doctor does not: a server gains little by
+stapling a forged "good" over stapling none. Not
 stapled is normal and not shown: many CAs, Let's Encrypt among them, no
 longer run OCSP and publish revocations in CRLs only.
 
@@ -253,6 +260,30 @@ redirects followed twice.
 
 The CA learns which certificate was asked about and from which address,
 as with the phone's own check ([privacy.md](privacy.md)).
+
+`hoplens tls --revocation` (since v0.83) asks the same after the
+handshake, while anything else asked runs: a **Revocation** line, what
+was tried when nothing answered, and `revocation` in `--json` as the app
+writes it (`source`, `url`, `status`, `revoked`, `this_update`,
+`next_update`, `signed`, `reason`, `tried`, `delta`, `text`). A signed
+*revoked* makes the verdict "the certificate is revoked" and the exit
+status 1. A lab run, a private CA whose CRL revokes the server's
+certificate ([the lab](#versions-and-ciphers)):
+
+```text
+$ hoplens tls 127.0.0.1:8444 --sni lab.test --revocation
+TLS to 127.0.0.1:8444 (127.0.0.1)
+  SNI          lab.test
+  Times        TCP 0 ms · TLS 4 ms
+  Connection   TLS 1.3 · TLS13_AES_256_GCM_SHA384 · secp384r1
+  Certificate  lab.test
+               valid 2026-12-23 → 2027-01-22, 29 days left · RSA 2048-bit
+               issued by HopLens Lab CA
+  Trust        public web (Mozilla roots): no, unknown issuer · this system: no, unknown issuer
+  Transparency no SCTs (browsers ask them only of certificates from public CAs)
+  Revocation   revoked on 2026-12-23, says its CA's revocation list (CRL)
+Verdict (attention): the certificate is revoked on 2026-12-23, says its CA's revocation list (CRL).
+```
 
 ## Versions and ciphers
 
@@ -323,8 +354,40 @@ x25519 and secp256r1", Post-quantum or Classic beside it. TLS 1.2's
 curves are not asked (their choice comes in the ServerKeyExchange, after
 the certificate).
 
-The app asks on request (below); `hoplens tls` does not yet (the backlog).
-The app's JSON adds it to `hoplens-tls/1` as `accepts`:
+`hoplens tls --versions` (since v0.83) and the app (below) ask on request.
+The CLI lists each version with what the server said and the suites it
+took, in the server's order when it keeps one, with why a suite is not
+strong, and TLS 1.3's key exchange groups ([below](#key-exchange-groups)); a **weak** grade (SSL 3.0, a weak suite) or none accepted makes
+the exit status 1, **dated** is said but not a failure. The versions are
+asked even when the handshake itself fails: a server of TLS 1.0 only
+shows up there. A run against the same server, modern settings:
+
+```text
+$ hoplens tls 127.0.0.1:8444 --sni lab.test --versions
+  …
+  Versions     dated: accepts TLS 1.2 and TLS 1.3; 6 cipher suites without forward secrecy (54 connections)
+                 TLS 1.3  yes, 3 suites
+                   TLS13_AES_128_GCM_SHA256
+                   TLS13_AES_256_GCM_SHA384
+                   TLS13_CHACHA20_POLY1305_SHA256
+                 TLS 1.2  yes, 20 suites
+                   TLS_DHE_RSA_WITH_AES_128_GCM_SHA256
+                   …
+                   TLS_DHE_RSA_WITH_AES_128_CBC_SHA — CBC
+                   …
+                   TLS_RSA_WITH_AES_256_GCM_SHA384 — RSA key exchange: no forward secrecy
+                 TLS 1.1  no: refused: protocol_version
+                 TLS 1.0  no: refused: protocol_version
+                 SSL 3.0  no: refused: handshake_failure
+  Key exchange x25519 (preferred), secp256r1, secp384r1, secp521r1, x448, ffdhe2048, ffdhe3072, ffdhe4096, ffdhe6144 and ffdhe8192: none post-quantum
+```
+
+The lab: a CA made with `openssl ca` (its CRL Distribution Point
+`http://127.0.0.1:8099/ca.crl`, the server's certificate revoked, the CRL
+served by `python3 -m http.server`) and `openssl s_server -www` with its
+defaults (OpenSSL 3.0), which offer the RSA key exchange in TLS 1.2.
+
+Both add it to `hoplens-tls/1` as `accepts`:
 
 ```json
 "accepts": {
@@ -440,8 +503,8 @@ a TLS port opens its TLS check.
 
 ## Not checked
 
-In `hoplens tls` and the doctor, revocation beyond a stapled answer and
-the signatures of SCTs and stapled OCSP answers (the app checks them); SCTs
+In the doctor, revocation beyond a stapled answer and the signatures of
+SCTs and stapled OCSP answers (the app and `hoplens tls` check them); SCTs
 in a TLS 1.3 handshake; HSTS, SSL 2.0 (its hello has another format),
 TLS 1.2's curves, and client certificates — the backlog in
 [ROADMAP.md](../ROADMAP.md).

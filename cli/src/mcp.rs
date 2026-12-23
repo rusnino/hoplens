@@ -729,7 +729,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "tls_check",
             title: "TLS check",
-            description: "Opens a TLS connection to a host and reports the protocol and cipher, the certificate chain (names, issuer, expiry), and whether the public web (Mozilla's roots) and this machine's trust store accept it: a certificate only this machine trusts means a company CA or HTTPS interception (antivirus, corporate proxy). Also the DNS, TCP and TLS times and, for a web server, the HTTP status and time to first byte. Mail, LDAP, FTP, XMPP, PostgreSQL and MySQL ports that upgrade with STARTTLS (25, 587, 143, 110, 389, 21, 5222, 5432, 3306) get it first, with the server's greeting, and whether the server refuses TLS or a firewall strips STARTTLS. Also the certificate's embedded Certificate Transparency timestamps and a stapled OCSP answer (revoked is a finding).",
+            description: "Opens a TLS connection to a host and reports the protocol and cipher, the certificate chain (names, issuer, expiry), and whether the public web (Mozilla's roots) and this machine's trust store accept it: a certificate only this machine trusts means a company CA or HTTPS interception (antivirus, corporate proxy). Also the DNS, TCP and TLS times and, for a web server, the HTTP status and time to first byte. Mail, LDAP, FTP, XMPP, PostgreSQL and MySQL ports that upgrade with STARTTLS (25, 587, 143, 110, 389, 21, 5222, 5432, 3306) get it first, with the server's greeting, and whether the server refuses TLS or a firewall strips STARTTLS. Also the certificate's Certificate Transparency SCTs with their signatures checked against the browsers' log list, and a stapled OCSP answer with its signature (revoked is a finding). On request, which TLS versions (SSL 3.0 to 1.3) and cipher suites the server accepts, graded (versions), and whether the certificate's CA revoked it, asking its OCSP responder or CRL (revocation).",
             schema: json!({
                 "type": "object",
                 "properties": {
@@ -737,6 +737,8 @@ pub fn tools() -> Vec<Tool> {
                     "sni": host_schema("The name to send and check the certificate against, if not the host's"),
                     "http": { "type": "boolean", "description": "Send an HTTP request after the handshake (default true on web ports: 443, 4443, 5001, 6443, 8443, 9443, and https:// URLs)" },
                     "starttls": { "type": "string", "enum": ["auto", "none", "smtp", "imap", "pop3", "ldap", "ftp", "postgres", "xmpp", "mysql"], "description": "Upgrade a plain connection first with this protocol; none for TLS from the first byte (default auto: by the port)" },
+                    "versions": { "type": "boolean", "description": "Also ask which versions and cipher suites the server accepts: 10 to 40 more connections, up to a minute (default false)" },
+                    "revocation": { "type": "boolean", "description": "Also ask the certificate's CA whether it revoked it; the CA learns which certificate was asked about (default false)" },
                     "ip_version": ip_version_schema()
                 },
                 "required": ["host"],
@@ -760,9 +762,18 @@ pub fn tools() -> Vec<Tool> {
                         return Err("starttls: auto, none, smtp, imap, pop3, ldap, ftp, postgres, xmpp or mysql".into())
                     }
                 }
+                let mut limit = 30;
+                if bool_arg(a, "versions")? == Some(true) {
+                    args.push("--versions".into());
+                    limit += 60;
+                }
+                if bool_arg(a, "revocation")? == Some(true) {
+                    args.push("--revocation".into());
+                    limit += 30;
+                }
                 args.extend(ip_version(a)?);
                 args.extend(["--".into(), host_arg(a, "host")?]);
-                Ok(Invocation { args, limit: secs(30) })
+                Ok(Invocation { args, limit: secs(limit) })
             },
         },
         Tool {
@@ -1155,6 +1166,17 @@ mod tests {
         );
         assert_eq!(
             argv(call(
+                "tls_check",
+                json!({ "host": "h", "versions": true, "revocation": true })
+            )),
+            ["tls", "--versions", "--revocation", "--", "h"]
+        );
+        assert_eq!(
+            argv(call("tls_check", json!({ "host": "h", "versions": false }))),
+            ["tls", "--", "h"]
+        );
+        assert_eq!(
+            argv(call(
                 "service_check",
                 json!({ "profile": "/etc/hoplens/office.json" })
             )),
@@ -1202,6 +1224,7 @@ mod tests {
             ("tls_check", json!({ "host": "h", "sni": "--chain" })),
             ("tls_check", json!({})),
             ("tls_check", json!({ "host": "h", "starttls": "smtps" })),
+            ("tls_check", json!({ "host": "h", "versions": "yes" })),
             ("service_check", json!({ "profile": "-" })),
             ("doctor", json!({ "baseline": "" })),
             ("doctor", json!({ "baseline": 7 })),
