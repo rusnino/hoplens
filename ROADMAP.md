@@ -97,6 +97,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.81 | TLS check: the **key exchange groups** a server accepts in TLS 1.3 — post-quantum X25519MLKEM768 and the other ML-KEM hybrids, the curves, FFDHE — and the one it prefers, each asked with a hello without a key share (the HelloRetryRequest names it), in Versions and ciphers — [docs/tls.md](docs/tls.md#key-exchange-groups) |
 | v0.82 | A **map of a trace**: each hop in the country its address is registered in (DB-IP Lite, CC BY 4.0) on a Natural Earth world map, lines in hop order, zoomed to the path, a sentence for screen readers; offline, shipped with the app; `country` per hop in the JSON — [docs/trace-map.md](docs/trace-map.md) |
 | v0.83 | `hoplens tls` catches up with the app: **`--versions`** (versions and cipher suites accepted, graded, and TLS 1.3's key exchange groups, post-quantum included; weak ones exit 1), **`--revocation`** (the CA's OCSP or CRL, signed *revoked* exits 1), the SCTs' and the stapled OCSP answer's **signatures checked** on every run (a TLS 1.2 hello for the handshake's SCTs when the certificate has none, and with `--chain`); the app's `accepts`, `revocation`, `transparency` in `--json`; MCP `tls_check` with `versions` and `revocation` — [docs/tls.md](docs/tls.md#versions-and-ciphers) |
+| v0.84 | **LAN tools in the CLI**: `hoplens lan` (the app's LAN scan — ping, TCP on silent addresses, service ports, names, NetBIOS, the router — then the IPv6 neighbours; `hoplens-lan/1`, MCP `lan_scan`), `hoplens wake` (Wake-on-LAN, SecureOn password too), and `hoplens ports` asks open web and TLS ports what they are (`http`, `tls` in the JSON) — [docs/scanning.md](docs/scanning.md#in-the-cli) |
 
 ## Backlog
 
@@ -227,8 +228,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       as Wake-on-LAN), and link-local addresses with their interface zone
       (`%wlan0`) through the tools, so a link-local-only neighbour opens as
       a target — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
-- [ ] `hoplens lan`: the IPv6 neighbours too (`hoplens_scan::ipv6_neighbours`,
-      in the core since v0.74) — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
 
 **Ideas from other apps** — what they have and HopLens does not yet:
 [docs/competitors.md](docs/competitors.md#ideas)
@@ -281,12 +280,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       post-quantum key exchange in hoplens' own handshake once rustls'
       ring provider has it (the server's groups are asked since v0.81); service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
-- [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
-      Wake-on-LAN since v0.68), with `--to` and `--port` —
-      [docs/scanning.md](docs/scanning.md#wake-on-lan)
-- [ ] CLI: `hoplens ports` asks open web and TLS ports what they are, as
-      the app does (`hoplens_scan::web_answers`) —
-      [docs/tls.md](docs/tls.md#in-the-app)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
       traces, LAN scan and bandwidth commands; an AUR package and an APT
       repository for the `.deb` —

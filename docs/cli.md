@@ -107,7 +107,9 @@ hoplens whois <query>    WHOIS for a domain, an IP address or AS13335, following
 hoplens asn <ip>         Origin AS, prefix, country and registry (Team Cymru)
 hoplens myip             Public IPv4 and IPv6 address with their AS (-4 / -6 for one)
 hoplens netinfo          Interfaces, addresses and their scope (private, carrier NAT, …)
-hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"
+hoplens ports <host>     TCP connect scan: -p common (default), "22,80,443" or "1-1024"; open web and TLS ports say what they are
+hoplens lan [network]    The devices on the local network (ping, TCP, services, names, router), then its IPv6 neighbours; -i interface, --wide
+hoplens wake <mac>       Wake-on-LAN: the magic packet to the broadcast addresses here (--to one address, -p port, --password SecureOn)
 hoplens sockets [addr]   This computer's TCP and UDP sockets and the process holding each; -l listening, -p port
 hoplens tls <host>       TLS: protocol, certificate chain, trust (HTTPS interception), CT and stapled OCSP with signatures checked, times; host:port or URL (https, smtp, ldaps…); STARTTLS on mail, LDAP, FTP, XMPP, database ports; --versions: versions and ciphers accepted; --revocation: ask the CA
 hoplens doctor [host]    Why doesn't it work: every layer in order, the first that breaks named; -r report; --save / --compare a run from when it worked
@@ -240,7 +242,10 @@ Each has a `format` key:
 | `check` | `hoplens-check/1` — `services` (name, host, status, summary, details, advice, addresses, `ports` with status, open, connect_ms and `tls`), `clock` (skew_s, host, source: ldap / http), `verdict` ([profiles.md](profiles.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
 | `sockets` | `hoplens-sockets/1` — `filters` (address, addresses, ports, listen, protocol, ip_version, process), `count`, `listening`, `unnamed` (sockets matching the other filters whose process this user may not see), `unreadable_processes` (macOS: processes whose sockets are missing), `note`, `sockets` (protocol, ip_version, local_address, local_port, remote_address, remote_port, state: LISTEN / SYN_SENT / SYN_RECV / ESTABLISHED / FIN_WAIT1 / FIN_WAIT2 / CLOSE_WAIT / CLOSING / LAST_ACK / TIME_WAIT / CLOSED or null for UDP, listening, `processes` with pid, name, path, owner_hidden, uid, user) |
-| `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
+| `ports` | `hoplens-ports/1` — counts, `device_hint`, `ports` (port, state, service, rtt_ms, banner; for an open web port `http` with status, server, location; for a TLS port `tls` with verdict, version, subject, names, issuer, not_after, days_left, text) |
+| `lan` | `hoplens-lan/1` — `network`, `interface`, `router`, `hosts` (address, name, netbios, hint, this_device, ping_ms, tcp_ms, open_ports), `ipv6_neighbours` (interface, `neighbours` with addresses, name, ipv4, mac, ping_ms) or `ipv6_note` — the app's LAN scan fields ([scanning.md](scanning.md#lan-scan)) |
+| `wake` | `hoplens-wake/1` — `mac`, `port`, `sent_to` |
+| `dns`, `whois`, `asn`, `myip`, `netinfo` | `hoplens-dns/1`, `hoplens-whois/1`, … |
 
 Latencies are in milliseconds, sizes in bytes (IP header included).
 
@@ -268,6 +273,9 @@ datagram ("ping") sockets and ports through plain `connect()`
   from Terminal or over SSH; if another app starts `hoplens` (an IDE, a
   launch agent), probes to local devices need that app to have Local
   Network access (System Settings › Privacy & Security › Local Network).
+- `lan` sweeps with the same ping sockets, and asks the IPv6 neighbours
+  with one (`ff02::1`): not on Windows, which has no ping socket for
+  multicast. `wake` sends UDP broadcasts, which every system allows.
 - `sockets` sees what the system shows an ordinary user (other users'
   processes unnamed on Linux, their sockets missing on macOS) and says so;
   `sudo hoplens sockets` shows everything ([sockets](#sockets)).
