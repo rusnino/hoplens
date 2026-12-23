@@ -96,6 +96,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.80 | TLS check: **signatures checked** — each SCT by its log's key from Chromium's CT log list, with Chrome's policy (two or three valid, two operators), and the stapled OCSP answer by its CA; **delta and partitioned CRLs** in the revocation check — [docs/tls.md](docs/tls.md#transparency-and-ocsp) |
 | v0.81 | TLS check: the **key exchange groups** a server accepts in TLS 1.3 — post-quantum X25519MLKEM768 and the other ML-KEM hybrids, the curves, FFDHE — and the one it prefers, each asked with a hello without a key share (the HelloRetryRequest names it), in Versions and ciphers — [docs/tls.md](docs/tls.md#key-exchange-groups) |
 | v0.82 | A **map of a trace**: each hop in the country its address is registered in (DB-IP Lite, CC BY 4.0) on a Natural Earth world map, lines in hop order, zoomed to the path, a sentence for screen readers; offline, shipped with the app; `country` per hop in the JSON — [docs/trace-map.md](docs/trace-map.md) |
+| v0.85 | `hoplens sockets`, next: **other users' sockets on macOS without sudo** — the kernel's socket lists that `netstat` reads (`net.inet.tcp.pcblist_n`, `net.inet.udp.pcblist_n`) give every socket with its user and the process that last used it, merged with libproc's exact holders; TIME_WAIT counted as on the other systems; **the services behind `svchost.exe`** on Windows — `svchost.exe (Dnscache)`, for any process that runs services, from the Service Control Manager without administrator rights; `services` in the JSON, `-P` matches a service — [docs/cli.md](docs/cli.md#sockets) |
 
 ## Backlog
 
@@ -311,11 +312,11 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       webhook, Telegram) — [docs/desktop.md](docs/desktop.md)
 - [ ] HelpDesk, the rest: which proxy a PAC file picks —
       [docs/doctor.md](docs/doctor.md), [docs/desktop.md](docs/desktop.md)
-- [ ] `hoplens sockets`, next: on macOS the sockets of other users'
-      processes without sudo (the kernel's PCB list that netstat reads,
-      `net.inet.tcp.pcblist_n`, with each socket's last PID); the Windows
-      service behind a `svchost.exe` socket (`GetOwnerModuleFromTcpEntry`)
-      — [docs/cli.md](docs/cli.md#sockets)
+- [ ] `hoplens sockets`, next: on macOS the app a system daemon's socket
+      works for (`so_e_pid`, netstat -v's `epid`); on Windows, in an
+      `svchost.exe` that runs several services, the one that opened the
+      socket (`GetOwnerModuleFromTcpEntry`, as an administrator) —
+      [docs/cli.md](docs/cli.md#sockets)
 - [ ] Service profiles, next: plain `http://` pages, the proxy or PAC file
       for each service, a Kerberos ticket for a service, a profile fetched
       from a URL, a Markdown report for a ticket, profiles in the app (MDM

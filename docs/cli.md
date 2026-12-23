@@ -172,8 +172,9 @@ system resolver returns and what public DNS says, and which of them decides.
 `hoplens sockets` answers "who holds port 443 here?", "is anything listening
 on 5432?" and "which program talks to 10.0.0.5?": this computer's TCP and
 UDP sockets with the local and remote address, the TCP state and the process
-that holds each (PID and name; `-v` adds the executable's path and, on
-Linux, the user). Filters combine:
+that holds each (PID and name, on Windows with the services running in it;
+`-v` adds the executable's path and, on Linux and macOS, the user). Filters
+combine:
 
 | Option | Keeps |
 |---|---|
@@ -182,7 +183,7 @@ Linux, the user). Filters combine:
 | `-l` | listening sockets: TCP in LISTEN, UDP sockets not connected to one peer |
 | `-t` / `-u` | TCP / UDP only |
 | `-4` / `-6` | IPv4 / IPv6 sockets (`tcp6`, `udp6`; an IPv6 socket carrying IPv4 counts as IPv6) |
-| `-P nginx` or `-P 812` | sockets of processes with this PID or a name that contains it (case ignored) |
+| `-P nginx` or `-P 812` | sockets of processes with this PID or a name that contains it (case ignored); on Windows also a service in the process (`-P dnscache`) |
 
 Listening sockets come first, by port, then connections by their remote
 end. TIME_WAIT sockets — closed connections the system keeps a minute or
@@ -207,7 +208,19 @@ Proto  Local               Remote         State          PID  Process
 tcp    192.168.1.20:50340  10.0.0.5:22    ESTABLISHED  51007  ssh
 tcp    192.168.1.20:50112  10.0.0.5:5432  ESTABLISHED  48211  DBeaver
 2 sockets, 0 listening
+
+> hoplens sockets -l -p 135,5353      # Windows
+Proto  Local         Remote  State    PID  Process
+tcp    0.0.0.0:135   *       LISTEN  1044  svchost.exe (RpcEptMapper, RpcSs)
+tcp6   [::]:135      *       LISTEN  1044  svchost.exe (RpcEptMapper, RpcSs)
+udp    0.0.0.0:5353  *       -       2316  svchost.exe (Dnscache)
+udp6   [::]:5353     *       -       2316  svchost.exe (Dnscache)
+4 sockets, 4 listening
 ```
+
+A process that runs services shows them after its name — what an
+`svchost.exe` hosts, but also `lsass.exe` or `spoolsv.exe` — three at most
+(`and 2 more`), all with `-v`.
 
 It needs no root and never elevates itself; what the system hides from an
 ordinary user is said under the table, with `sudo` as the way to the full
@@ -216,14 +229,21 @@ picture:
 | System | Sockets | Processes |
 |---|---|---|
 | Linux | all of this network namespace (`/proc/net/tcp`, `tcp6`, `udp`, `udp6`), each with its owner's user | named from `/proc/<pid>/fd` and `comm`/`exe`: only this user's processes without root; others' sockets show their user (`owner_hidden` in JSON) |
-| macOS | the sockets of this user's processes (libproc: `proc_pidinfo` and `proc_pidfdinfo`, as `lsof`); other users' processes refuse (EPERM) and are counted | named with `proc_name` and `proc_pidpath` |
-| Windows | all (`GetExtendedTcpTable`, `GetExtendedUdpTable`) with the owner's PID | every process named (a Toolhelp snapshot); the path where the process may be opened (`QueryFullProcessImageNameW`). PID 4, `System`, is the kernel: HTTP.sys (IIS, WinRM, `netsh http show servicestate`) and SMB on 445 |
+| macOS | all, other users' too: the kernel's lists that `netstat` reads (sysctl `net.inet.tcp.pcblist_n`, `net.inet.udp.pcblist_n`), each socket with its owner's user and the process that last used it | this user's processes exactly, from libproc as `lsof` (`proc_pidinfo`, `proc_pidfdinfo`: every process sharing a socket); another user's socket shows the process that last used it (netstat -v's `pid`), unnamed (`owner_hidden`) if that process has exited. Every process named — `proc_name` for this user's, the executable's file name (`proc_pidpath`) for another user's — with its path; PID 0, `kernel_task`, holds the kernel's own sockets (SMB and NFS mounts) |
+| Windows | all (`GetExtendedTcpTable`, `GetExtendedUdpTable`) with the owner's PID | every process named (a Toolhelp snapshot); the path where the process may be opened (`QueryFullProcessImageNameW`); the services running in each from the Service Control Manager (`EnumServicesStatusExW`, which any user may call). PID 4, `System`, is the kernel: HTTP.sys (IIS, WinRM, `netsh http show servicestate`) and SMB on 445 |
+
+On macOS without root, a socket another user's processes share (a forked
+server and its workers) shows one of them, the last to use it; `sudo` shows
+every one. A system daemon's socket names the daemon, not the app it works
+for (netstat -v's `epid`: `nsurlsessiond` downloading for an app). Should the kernel's lists not be readable or have a layout
+`hoplens` does not know, it falls back to libproc alone: other users'
+processes are then counted (`unreadable_processes`) and their sockets
+missing. On Windows the services are those of the process: a socket of a
+`svchost.exe` that runs several services names them all, not the one that
+opened it (`netstat -b` knows that one, as an administrator).
 
 UDP sockets on Windows have no remote end in the table, so all of them count
-as listening. Raw and Unix-domain sockets are not listed. Not yet (backlog in
-[ROADMAP.md](../ROADMAP.md)): on macOS the sockets of other users' processes
-without sudo (the kernel's PCB list that netstat reads has each socket's last
-PID), and the Windows service behind a socket of `svchost.exe`.
+as listening. Raw and Unix-domain sockets are not listed.
 
 ### JSON
 
@@ -239,7 +259,7 @@ Each has a `format` key:
 | `doctor` | `hoplens-doctor/1` — `steps` (layer, status, summary, details, advice, elapsed_ms), `facts` and `verdict`; with `--compare` also `baseline` (file, time) and `changes` (what, before, after) ([doctor.md](doctor.md)) |
 | `check` | `hoplens-check/1` — `services` (name, host, status, summary, details, advice, addresses, `ports` with status, open, connect_ms and `tls`), `clock` (skew_s, host, source: ldap / http), `verdict` ([profiles.md](profiles.md)) |
 | `hosts` | `hoplens-hosts/1` — `entries` (line, address, names, kind: default / block / override, public `dns`), `problems`, `conflicts`, `names` |
-| `sockets` | `hoplens-sockets/1` — `filters` (address, addresses, ports, listen, protocol, ip_version, process), `count`, `listening`, `unnamed` (sockets matching the other filters whose process this user may not see), `unreadable_processes` (macOS: processes whose sockets are missing), `note`, `sockets` (protocol, ip_version, local_address, local_port, remote_address, remote_port, state: LISTEN / SYN_SENT / SYN_RECV / ESTABLISHED / FIN_WAIT1 / FIN_WAIT2 / CLOSE_WAIT / CLOSING / LAST_ACK / TIME_WAIT / CLOSED or null for UDP, listening, `processes` with pid, name, path, owner_hidden, uid, user) |
+| `sockets` | `hoplens-sockets/1` — `filters` (address, addresses, ports, listen, protocol, ip_version, process), `count`, `listening`, `unnamed` (sockets matching the other filters whose process this user may not see), `unreadable_processes` (macOS without the kernel's socket lists: processes whose sockets are missing), `note`, `sockets` (protocol, ip_version, local_address, local_port, remote_address, remote_port, state: LISTEN / SYN_SENT / SYN_RECV / ESTABLISHED / FIN_WAIT1 / FIN_WAIT2 / CLOSE_WAIT / CLOSING / LAST_ACK / TIME_WAIT / CLOSED or null for UDP, listening, `processes` with pid, name, path, services (Windows: the services running in it; empty elsewhere), owner_hidden, uid and user (Linux, macOS)) |
 | `dns`, `whois`, `asn`, `myip`, `netinfo`, `ports` | `hoplens-dns/1`, `hoplens-whois/1`, … |
 
 Latencies are in milliseconds, sizes in bytes (IP header included).
@@ -268,8 +288,9 @@ datagram ("ping") sockets and ports through plain `connect()`
   launch agent), probes to local devices need that app to have Local
   Network access (System Settings › Privacy & Security › Local Network).
 - `sockets` sees what the system shows an ordinary user (other users'
-  processes unnamed on Linux, their sockets missing on macOS) and says so;
-  `sudo hoplens sockets` shows everything ([sockets](#sockets)).
+  processes unnamed on Linux; on macOS only the last of several sharing a
+  socket) and says so; `sudo hoplens sockets` shows everything
+  ([sockets](#sockets)).
 
 What raw sockets would add (TCP SYN traceroute, LLDP/CDP) is not in the CLI
 yet; it would be a desktop-only option on top of the core, which stays free

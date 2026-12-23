@@ -1,16 +1,30 @@
-//! macOS: libproc, as lsof does — every process's descriptors
-//! (PROC_PIDLISTFDS), and for each socket its addresses and TCP state
-//! (PROC_PIDFDSOCKETINFO). Another user's process answers EPERM without
-//! root: its sockets are not listed but counted.
+//! macOS: two sources, neither needs root.
+//!
+//! - The kernel's lists of TCP and UDP sockets (sysctl
+//!   `net.inet.tcp.pcblist_n`, `net.inet.udp.pcblist_n`, what `netstat`
+//!   reads): every socket of the machine with its addresses, TCP state,
+//!   owner uid and the PID of the process that last used it — other users'
+//!   included (parsed in xnu.rs).
+//! - libproc, as lsof does: every process's descriptors (PROC_PIDLISTFDS)
+//!   and for each socket its addresses and TCP state
+//!   (PROC_PIDFDSOCKETINFO). It says exactly which processes hold a socket
+//!   (all of a forked server's), but another user's process answers EPERM
+//!   without root.
+//!
+//! A socket in both (the same kernel handle) takes libproc's processes;
+//! one only in the lists, its last user's. Should the lists not be
+//! readable or have a layout xnu.rs does not know, libproc alone: other
+//! users' processes are then counted, their sockets missing.
 
 use std::collections::HashMap;
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_int, c_void, CStr};
 use std::io;
 use std::mem::{size_of, zeroed};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::SocketAddr;
 
 use anyhow::Context;
 
+use super::xnu::{self, address, tcp_state};
 use super::{Entry, ProcInfo, Protocol, Snapshot};
 
 // sys/proc_info.h
@@ -18,8 +32,6 @@ const PROC_ALL_PIDS: u32 = 1;
 const PROC_PIDFDSOCKETINFO: c_int = 3;
 const SOCKINFO_IN: c_int = 1;
 const SOCKINFO_TCP: c_int = 2;
-const INI_IPV4: u8 = 0x1;
-const INI_IPV6: u8 = 0x2;
 const TSI_S_LISTEN: c_int = 1;
 
 #[allow(dead_code)] // the kernel's layout: every field, read or not
@@ -176,7 +188,96 @@ fn clear_errno() {
 }
 
 pub fn snapshot() -> anyhow::Result<Snapshot> {
-    let mut entries: Vec<Entry> = Vec::new();
+    // The lists first: a socket opened while libproc walks the processes
+    // is then still found, with its exact owner.
+    let pcb = pcb_sockets();
+    let (fds, unreadable) = libproc_sockets()?;
+    if let Some(entries) = pcb.and_then(|pcb| xnu::merge(&fds, pcb, alive)) {
+        return Ok(Snapshot {
+            entries,
+            unreadable: 0,
+        });
+    }
+    Ok(Snapshot {
+        entries: fds.into_iter().map(|(_, e)| e).collect(),
+        unreadable,
+    })
+}
+
+/// Every socket of the kernel's TCP and UDP lists; None when a list cannot
+/// be read or has a layout xnu.rs does not know.
+pub fn pcb_sockets() -> Option<Vec<xnu::PcbSocket>> {
+    let mut all = Vec::new();
+    for (name, protocol) in [
+        (c"net.inet.tcp.pcblist_n", Protocol::Tcp),
+        (c"net.inet.udp.pcblist_n", Protocol::Udp),
+    ] {
+        let buf = sysctl(name).ok()?;
+        all.extend(xnu::parse(&buf, protocol).ok()?);
+    }
+    Some(all)
+}
+
+/// A sysctl's value, asked for again while it grows between the calls.
+fn sysctl(name: &CStr) -> io::Result<Vec<u8>> {
+    for _ in 0..8 {
+        let mut len: libc::size_t = 0;
+        // SAFETY: a null buffer asks for the size.
+        let rc = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut len,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if rc != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if len > 256 << 20 {
+            return Err(io::Error::other("an implausibly large list"));
+        }
+        // Room for sockets opened meanwhile.
+        let mut buf = vec![0u8; len + len / 4 + 4096];
+        let mut got = buf.len();
+        // SAFETY: the buffer holds `got` bytes; the kernel sets how many it
+        // wrote.
+        let rc = unsafe {
+            libc::sysctlbyname(
+                name.as_ptr(),
+                buf.as_mut_ptr().cast(),
+                &mut got,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if rc == 0 {
+            buf.truncate(got);
+            return Ok(buf);
+        }
+        let e = io::Error::last_os_error();
+        if e.raw_os_error() != Some(libc::ENOMEM) {
+            return Err(e);
+        }
+    }
+    Err(io::Error::other("the list kept growing"))
+}
+
+/// The process still runs (another user's answers EPERM).
+fn alive(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 sends nothing, it only checks; pid > 0 here (0
+    // would mean this process group).
+    pid > 0 && (unsafe { libc::kill(pid, 0) } == 0 || errno() == libc::EPERM)
+}
+
+/// The sockets of every process this user may read, each with the kernel's
+/// handle for it, and how many processes refused (EPERM).
+fn libproc_sockets() -> anyhow::Result<(Vec<(u64, Entry)>, usize)> {
+    let mut entries: Vec<(u64, Entry)> = Vec::new();
     // A socket shared by several processes (a forked server) is one entry.
     let mut seen: HashMap<u64, usize> = HashMap::new();
     let mut unreadable = 0;
@@ -200,24 +301,21 @@ pub fn snapshot() -> anyhow::Result<Snapshot> {
             let pid = pid as u32;
             if handle != 0 {
                 if let Some(&i) = seen.get(&handle) {
-                    if !entries[i].pids.contains(&pid) {
-                        entries[i].pids.push(pid);
+                    if !entries[i].1.pids.contains(&pid) {
+                        entries[i].1.pids.push(pid);
                     }
                     continue;
                 }
                 seen.insert(handle, entries.len());
             }
             entry.pids.push(pid);
-            entries.push(entry);
+            entries.push((handle, entry));
         }
     }
-    for e in &mut entries {
+    for (_, e) in &mut entries {
         e.pids.sort_unstable();
     }
-    Ok(Snapshot {
-        entries,
-        unreadable,
-    })
+    Ok((entries, unreadable))
 }
 
 fn all_pids() -> io::Result<Vec<c_int>> {
@@ -348,40 +446,11 @@ fn port(p: c_int) -> u16 {
     u16::from_be(p as u16)
 }
 
-/// An IPv6 socket that carries IPv4 (a dual-stack server's IPv4 client)
-/// keeps IPv4 in the last four bytes: shown IPv4-mapped, as on Linux.
-fn address(raw: &[u8; 16], vflag: u8, v6_socket: bool) -> IpAddr {
-    if vflag & INI_IPV4 != 0 && (vflag & INI_IPV6 == 0 || !v6_socket) {
-        let v4 = Ipv4Addr::new(raw[12], raw[13], raw[14], raw[15]);
-        if v6_socket {
-            v4.to_ipv6_mapped().into()
-        } else {
-            v4.into()
-        }
-    } else {
-        Ipv6Addr::from(*raw).into()
-    }
-}
-
-/// TSI_S_* in netinet/tcp_fsm.h order.
-fn tcp_state(s: c_int) -> &'static str {
-    match s {
-        0 => "CLOSED",
-        1 => "LISTEN",
-        2 => "SYN_SENT",
-        3 => "SYN_RECV",
-        4 => "ESTABLISHED",
-        5 => "CLOSE_WAIT",
-        6 => "FIN_WAIT1",
-        7 => "CLOSING",
-        8 => "LAST_ACK",
-        9 => "FIN_WAIT2",
-        10 => "TIME_WAIT",
-        _ => "UNKNOWN",
-    }
-}
-
-/// Name (proc_name) and executable (proc_pidpath).
+/// Executable (proc_pidpath, any user's process) and name: proc_name for
+/// this user's processes (it asks PROC_PIDTBSDINFO, refused for another
+/// user's), else the executable's file name, else the short name any
+/// process tells (PROC_PIDT_SHORTBSDINFO, 15 characters); PID 0 is the
+/// kernel.
 pub fn describe(pids: &[u32]) -> HashMap<u32, ProcInfo> {
     pids.iter()
         .map(|&pid| {
@@ -396,10 +465,49 @@ pub fn describe(pids: &[u32]) -> HashMap<u32, ProcInfo> {
             let n = unsafe {
                 libc::proc_name(pid as c_int, name.as_mut_ptr().cast(), name.len() as u32)
             };
-            let name = (n > 0).then(|| String::from_utf8_lossy(&name[..n as usize]).into_owned());
-            (pid, ProcInfo { name, path })
+            let name = (n > 0)
+                .then(|| String::from_utf8_lossy(&name[..n as usize]).into_owned())
+                .or_else(|| path.as_deref().map(|p| super::file_name(p).to_owned()))
+                .filter(|n| !n.is_empty())
+                .or_else(|| short_name(pid))
+                .or_else(|| (pid == 0).then(|| "kernel_task".to_owned()));
+            (
+                pid,
+                ProcInfo {
+                    name,
+                    path,
+                    ..ProcInfo::default()
+                },
+            )
         })
         .collect()
+}
+
+/// The process's command name (p_comm), which any user may read.
+fn short_name(pid: u32) -> Option<String> {
+    // SAFETY: plain integers and a byte array: all-zero is valid.
+    let mut info: libc::proc_bsdshortinfo = unsafe { zeroed() };
+    let size = size_of::<libc::proc_bsdshortinfo>() as c_int;
+    // SAFETY: the buffer holds the size given.
+    let got = unsafe {
+        libc::proc_pidinfo(
+            pid as c_int,
+            libc::PROC_PIDT_SHORTBSDINFO,
+            0,
+            (&raw mut info).cast::<c_void>(),
+            size,
+        )
+    };
+    if got != size {
+        return None;
+    }
+    let comm: Vec<u8> = info
+        .pbsi_comm
+        .iter()
+        .map(|&c| c as u8)
+        .take_while(|&c| c != 0)
+        .collect();
+    (!comm.is_empty()).then(|| String::from_utf8_lossy(&comm).into_owned())
 }
 
 #[cfg(test)]
@@ -407,23 +515,90 @@ mod tests {
     use super::*;
 
     #[test]
-    fn addresses_and_ports() {
-        let mut raw = [0u8; 16];
-        raw[12..].copy_from_slice(&[192, 168, 1, 5]);
-        assert_eq!(
-            address(&raw, INI_IPV4, false),
-            "192.168.1.5".parse::<IpAddr>().unwrap()
-        );
-        assert_eq!(
-            address(&raw, INI_IPV4, true),
-            "::ffff:192.168.1.5".parse::<IpAddr>().unwrap()
-        );
-        let any = [0u8; 16];
-        assert_eq!(
-            address(&any, INI_IPV4 | INI_IPV6, true),
-            "::".parse::<IpAddr>().unwrap()
-        );
+    fn ports() {
         assert_eq!(port(i32::from(443u16.to_be())), 443);
-        assert_eq!(tcp_state(4), "ESTABLISHED");
+    }
+
+    /// The kernel's lists are read without root and merged with libproc's
+    /// without duplicates; other users' sockets (root's and the system's
+    /// daemons: mDNSResponder on UDP 5353 at least) now have a PID and a
+    /// name.
+    #[test]
+    fn other_users_sockets_have_their_process() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let pcb = pcb_sockets().expect("the kernel's PCB lists, read and understood");
+        assert!(
+            pcb.iter().any(|s| s.entry.local.port() == port),
+            "this test's listener among {} sockets of the lists",
+            pcb.len()
+        );
+        let snap = snapshot().unwrap();
+        assert_eq!(snap.unreadable, 0, "the lists were used");
+        let me = std::process::id();
+        // SAFETY: no arguments, no failure.
+        let uid = unsafe { libc::geteuid() };
+        let mine: Vec<&Entry> = snap
+            .entries
+            .iter()
+            .filter(|e| e.protocol == Protocol::Tcp && e.local.port() == port)
+            .collect();
+        assert_eq!(mine.len(), 1, "listed once: {mine:?}");
+        assert_eq!(
+            (mine[0].pids.as_slice(), mine[0].uid),
+            (&[me][..], Some(uid))
+        );
+
+        let others: Vec<&Entry> = snap
+            .entries
+            .iter()
+            .filter(|e| e.uid.is_some_and(|u| u != uid))
+            .collect();
+        let named: Vec<&Entry> = others
+            .iter()
+            .copied()
+            .filter(|e| !e.pids.is_empty())
+            .collect();
+        let mut pids: Vec<u32> = named.iter().flat_map(|e| e.pids.clone()).collect();
+        pids.sort_unstable();
+        pids.dedup();
+        let procs = describe(&pids);
+        eprintln!(
+            "{} sockets of other users, {} with a PID, {} unnamed; {} TIME_WAIT",
+            others.len(),
+            named.len(),
+            others.iter().filter(|e| e.hidden_owner).count(),
+            snap.entries
+                .iter()
+                .filter(|e| e.state == Some("TIME_WAIT"))
+                .count()
+        );
+        for e in named.iter().take(15) {
+            let p = &procs[&e.pids[0]];
+            eprintln!(
+                "  {:?} {} uid {:?} pid {} {:?} {:?}",
+                e.protocol, e.local, e.uid, e.pids[0], p.name, p.path
+            );
+        }
+        let mdns = named.iter().find(|e| {
+            e.protocol == Protocol::Udp
+                && e.local.port() == 5353
+                && procs[&e.pids[0]].name.as_deref() == Some("mDNSResponder")
+        });
+        eprintln!("mDNSResponder on UDP 5353: {mdns:?}");
+        assert!(
+            !named.is_empty(),
+            "no socket of another user's process has a PID: {others:?}"
+        );
+        // One may have exited since: named, not all of them.
+        assert!(
+            named.iter().any(|e| procs[&e.pids[0]].name.is_some()),
+            "other users' processes are named"
+        );
+        let other = named.iter().find(|e| e.pids[0] != 0).map(|e| e.pids[0]);
+        if let Some(pid) = other {
+            eprintln!("short name of {pid}: {:?}", short_name(pid));
+            assert!(short_name(pid).is_some(), "PROC_PIDT_SHORTBSDINFO of {pid}");
+        }
     }
 }

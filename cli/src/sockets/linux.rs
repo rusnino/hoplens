@@ -5,7 +5,6 @@
 //! the uid but not the process.
 
 use std::collections::{HashMap, HashSet};
-use std::ffi::CStr;
 use std::fs;
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -210,26 +209,16 @@ pub fn describe(pids: &[u32]) -> HashMap<u32, ProcInfo> {
             let path = fs::read_link(format!("/proc/{pid}/exe"))
                 .ok()
                 .map(|p| p.to_string_lossy().into_owned());
-            (pid, ProcInfo { name, path })
+            (
+                pid,
+                ProcInfo {
+                    name,
+                    path,
+                    ..ProcInfo::default()
+                },
+            )
         })
         .collect()
-}
-
-/// The user name of `uid` (the passwd database, through NSS where glibc has it).
-pub fn user_name(uid: u32) -> Option<String> {
-    // SAFETY: all-zero is a valid passwd (null pointers, zero ids).
-    let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
-    let mut buf = vec![0 as libc::c_char; 16 * 1024];
-    let mut found: *mut libc::passwd = std::ptr::null_mut();
-    // SAFETY: the buffers are writable and their length is given; `found`
-    // points into `pwd` on success.
-    let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut found) };
-    if rc != 0 || found.is_null() || pwd.pw_name.is_null() {
-        return None;
-    }
-    // SAFETY: getpwuid_r succeeded: pw_name is a C string inside `buf`.
-    let name = unsafe { CStr::from_ptr(pwd.pw_name) };
-    Some(name.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
@@ -383,10 +372,5 @@ mod tests {
         assert_eq!(socket_inode("pipe:[12345]"), None);
         assert_eq!(socket_inode("/dev/null"), None);
         assert_eq!(socket_inode("socket:[]"), None);
-    }
-
-    #[test]
-    fn users() {
-        assert_eq!(user_name(0).as_deref(), Some("root"));
     }
 }
