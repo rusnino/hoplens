@@ -111,9 +111,8 @@ jobs:
     # A simulator that builds the app but never starts it hangs until the
     # 6-hour default; a normal run takes about 15 minutes.
     timeout-minutes: 40
-    # The iPad is new to CI: it reports, but does not yet hold back a release
-    # (tag-release waits for this workflow).
-    continue-on-error: ${{ matrix.device == 'iPad' }}
+    # The iPad holds back a release like the iPhone (tag-release waits for
+    # this workflow): steady on the Mac since 2026-12-21.
     strategy:
       fail-fast: false
       matrix:
