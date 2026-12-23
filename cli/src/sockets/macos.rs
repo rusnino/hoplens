@@ -446,8 +446,11 @@ fn port(p: c_int) -> u16 {
     u16::from_be(p as u16)
 }
 
-/// Name (proc_name) and executable (proc_pidpath), other users' processes
-/// too; PID 0 is the kernel.
+/// Executable (proc_pidpath, any user's process) and name: proc_name for
+/// this user's processes (it asks PROC_PIDTBSDINFO, refused for another
+/// user's), else the executable's file name, else the short name any
+/// process tells (PROC_PIDT_SHORTBSDINFO, 15 characters); PID 0 is the
+/// kernel.
 pub fn describe(pids: &[u32]) -> HashMap<u32, ProcInfo> {
     pids.iter()
         .map(|&pid| {
@@ -464,6 +467,9 @@ pub fn describe(pids: &[u32]) -> HashMap<u32, ProcInfo> {
             };
             let name = (n > 0)
                 .then(|| String::from_utf8_lossy(&name[..n as usize]).into_owned())
+                .or_else(|| path.as_deref().map(|p| super::file_name(p).to_owned()))
+                .filter(|n| !n.is_empty())
+                .or_else(|| short_name(pid))
                 .or_else(|| (pid == 0).then(|| "kernel_task".to_owned()));
             (
                 pid,
@@ -475,6 +481,33 @@ pub fn describe(pids: &[u32]) -> HashMap<u32, ProcInfo> {
             )
         })
         .collect()
+}
+
+/// The process's command name (p_comm), which any user may read.
+fn short_name(pid: u32) -> Option<String> {
+    // SAFETY: plain integers and a byte array: all-zero is valid.
+    let mut info: libc::proc_bsdshortinfo = unsafe { zeroed() };
+    let size = size_of::<libc::proc_bsdshortinfo>() as c_int;
+    // SAFETY: the buffer holds the size given.
+    let got = unsafe {
+        libc::proc_pidinfo(
+            pid as c_int,
+            libc::PROC_PIDT_SHORTBSDINFO,
+            0,
+            (&raw mut info).cast::<c_void>(),
+            size,
+        )
+    };
+    if got != size {
+        return None;
+    }
+    let comm: Vec<u8> = info
+        .pbsi_comm
+        .iter()
+        .map(|&c| c as u8)
+        .take_while(|&c| c != 0)
+        .collect();
+    (!comm.is_empty()).then(|| String::from_utf8_lossy(&comm).into_owned())
 }
 
 #[cfg(test)]
@@ -557,9 +590,15 @@ mod tests {
             !named.is_empty(),
             "no socket of another user's process has a PID: {others:?}"
         );
+        // One may have exited since: named, not all of them.
         assert!(
             named.iter().any(|e| procs[&e.pids[0]].name.is_some()),
             "other users' processes are named"
         );
+        let other = named.iter().find(|e| e.pids[0] != 0).map(|e| e.pids[0]);
+        if let Some(pid) = other {
+            eprintln!("short name of {pid}: {:?}", short_name(pid));
+            assert!(short_name(pid).is_some(), "PROC_PIDT_SHORTBSDINFO of {pid}");
+        }
     }
 }
