@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2052966926;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1760327826;
 
 // Section: executor
 
@@ -1269,43 +1269,6 @@ fn wire__crate__api__tls__tls_check_impl(
         },
     )
 }
-fn wire__crate__api__tls__tls_handshake_scts_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "tls_handshake_scts",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_target = <String>::sse_decode(&mut deserializer);
-            let api_family = <crate::api::probe::IpFamily>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| {
-                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
-                    (move || {
-                        let output_ok =
-                            crate::api::tls::tls_handshake_scts(api_target, api_family)?;
-                        std::result::Result::Ok(output_ok)
-                    })(),
-                )
-            }
-        },
-    )
-}
 fn wire__crate__api__tls__tls_revocation_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1333,6 +1296,43 @@ fn wire__crate__api__tls__tls_revocation_impl(
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>(crate::api::tls::tls_revocation(api_chain))?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tls__tls_transparency_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "tls_transparency",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            let api_family = <crate::api::probe::IpFamily>::sse_decode(&mut deserializer);
+            let api_chain = <Vec<Vec<u8>>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::tls::tls_transparency(
+                        api_target, api_family, api_chain,
+                    ))?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2395,6 +2395,18 @@ impl SseDecode for Vec<crate::api::tls::TlsSct> {
     }
 }
 
+impl SseDecode for Vec<crate::api::tls::TlsSctCheck> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::tls::TlsSctCheck>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::tls::TlsSuite> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2844,17 +2856,6 @@ impl SseDecode for Option<u8> {
     }
 }
 
-impl SseDecode for Option<Vec<crate::api::tls::TlsSct>> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<Vec<crate::api::tls::TlsSct>>::sse_decode(deserializer));
-        } else {
-            return None;
-        }
-    }
-}
-
 impl SseDecode for crate::api::probe::PathMtu {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3090,12 +3091,14 @@ impl SseDecode for crate::api::tls::TlsOcsp {
         let mut var_produced = <Option<i64>>::sse_decode(deserializer);
         let mut var_thisUpdate = <Option<i64>>::sse_decode(deserializer);
         let mut var_nextUpdate = <Option<i64>>::sse_decode(deserializer);
+        let mut var_signed = <Option<bool>>::sse_decode(deserializer);
         return crate::api::tls::TlsOcsp {
             status: var_status,
             revoked: var_revoked,
             produced: var_produced,
             this_update: var_thisUpdate,
             next_update: var_nextUpdate,
+            signed: var_signed,
         };
     }
 }
@@ -3178,6 +3181,7 @@ impl SseDecode for crate::api::tls::TlsRevocation {
         let mut var_signed = <bool>::sse_decode(deserializer);
         let mut var_reason = <Option<String>>::sse_decode(deserializer);
         let mut var_tried = <Vec<String>>::sse_decode(deserializer);
+        let mut var_delta = <Option<String>>::sse_decode(deserializer);
         let mut var_summary = <String>::sse_decode(deserializer);
         return crate::api::tls::TlsRevocation {
             source: var_source,
@@ -3189,6 +3193,7 @@ impl SseDecode for crate::api::tls::TlsRevocation {
             signed: var_signed,
             reason: var_reason,
             tried: var_tried,
+            delta: var_delta,
             summary: var_summary,
         };
     }
@@ -3206,6 +3211,30 @@ impl SseDecode for crate::api::tls::TlsSct {
     }
 }
 
+impl SseDecode for crate::api::tls::TlsSctCheck {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_logId = <String>::sse_decode(deserializer);
+        let mut var_log = <Option<String>>::sse_decode(deserializer);
+        let mut var_logOperator = <Option<String>>::sse_decode(deserializer);
+        let mut var_logState = <Option<String>>::sse_decode(deserializer);
+        let mut var_logged = <i64>::sse_decode(deserializer);
+        let mut var_source = <String>::sse_decode(deserializer);
+        let mut var_status = <String>::sse_decode(deserializer);
+        let mut var_reason = <Option<String>>::sse_decode(deserializer);
+        return crate::api::tls::TlsSctCheck {
+            log_id: var_logId,
+            log: var_log,
+            log_operator: var_logOperator,
+            log_state: var_logState,
+            logged: var_logged,
+            source: var_source,
+            status: var_status,
+            reason: var_reason,
+        };
+    }
+}
+
 impl SseDecode for crate::api::tls::TlsSuite {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3218,6 +3247,26 @@ impl SseDecode for crate::api::tls::TlsSuite {
             code: var_code,
             strength: var_strength,
             note: var_note,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tls::TlsTransparency {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_scts = <Vec<crate::api::tls::TlsSctCheck>>::sse_decode(deserializer);
+        let mut var_handshakeSeen = <bool>::sse_decode(deserializer);
+        let mut var_requiredScts = <u32>::sse_decode(deserializer);
+        let mut var_policyMet = <bool>::sse_decode(deserializer);
+        let mut var_summary = <String>::sse_decode(deserializer);
+        let mut var_listTime = <String>::sse_decode(deserializer);
+        return crate::api::tls::TlsTransparency {
+            scts: var_scts,
+            handshake_seen: var_handshakeSeen,
+            required_scts: var_requiredScts,
+            policy_met: var_policyMet,
+            summary: var_summary,
+            list_time: var_listTime,
         };
     }
 }
@@ -3373,8 +3422,8 @@ fn pde_ffi_dispatcher_primary_impl(
         29 => wire__crate__api__scan__scan_ports_impl(port, ptr, rust_vec_len, data_len),
         31 => wire__crate__api__tls__tls_accepts_impl(port, ptr, rust_vec_len, data_len),
         32 => wire__crate__api__tls__tls_check_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__tls__tls_handshake_scts_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__tls__tls_revocation_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__tls__tls_revocation_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__tls__tls_transparency_impl(port, ptr, rust_vec_len, data_len),
         35 => wire__crate__api__probe__trace_hop_impl(port, ptr, rust_vec_len, data_len),
         36 => wire__crate__api__probe__trace_hop_multipath_impl(port, ptr, rust_vec_len, data_len),
         38 => wire__crate__api__wol__wake_on_lan_impl(port, ptr, rust_vec_len, data_len),
@@ -4468,6 +4517,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsOcsp {
             self.produced.into_into_dart().into_dart(),
             self.this_update.into_into_dart().into_dart(),
             self.next_update.into_into_dart().into_dart(),
+            self.signed.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4534,6 +4584,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsRevocation {
             self.signed.into_into_dart().into_dart(),
             self.reason.into_into_dart().into_dart(),
             self.tried.into_into_dart().into_dart(),
+            self.delta.into_into_dart().into_dart(),
             self.summary.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -4567,6 +4618,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::tls::TlsSct> for crate::api::
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsSctCheck {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.log_id.into_into_dart().into_dart(),
+            self.log.into_into_dart().into_dart(),
+            self.log_operator.into_into_dart().into_dart(),
+            self.log_state.into_into_dart().into_dart(),
+            self.logged.into_into_dart().into_dart(),
+            self.source.into_into_dart().into_dart(),
+            self.status.into_into_dart().into_dart(),
+            self.reason.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::tls::TlsSctCheck {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tls::TlsSctCheck>
+    for crate::api::tls::TlsSctCheck
+{
+    fn into_into_dart(self) -> crate::api::tls::TlsSctCheck {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsSuite {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -4581,6 +4656,31 @@ impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsSuite {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::tls::TlsSuite {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::tls::TlsSuite> for crate::api::tls::TlsSuite {
     fn into_into_dart(self) -> crate::api::tls::TlsSuite {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tls::TlsTransparency {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.scts.into_into_dart().into_dart(),
+            self.handshake_seen.into_into_dart().into_dart(),
+            self.required_scts.into_into_dart().into_dart(),
+            self.policy_met.into_into_dart().into_dart(),
+            self.summary.into_into_dart().into_dart(),
+            self.list_time.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tls::TlsTransparency
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tls::TlsTransparency>
+    for crate::api::tls::TlsTransparency
+{
+    fn into_into_dart(self) -> crate::api::tls::TlsTransparency {
         self
     }
 }
@@ -5350,6 +5450,16 @@ impl SseEncode for Vec<crate::api::tls::TlsSct> {
     }
 }
 
+impl SseEncode for Vec<crate::api::tls::TlsSctCheck> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::tls::TlsSctCheck>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::tls::TlsSuite> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5709,16 +5819,6 @@ impl SseEncode for Option<u8> {
     }
 }
 
-impl SseEncode for Option<Vec<crate::api::tls::TlsSct>> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <Vec<crate::api::tls::TlsSct>>::sse_encode(value, serializer);
-        }
-    }
-}
-
 impl SseEncode for crate::api::probe::PathMtu {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5871,6 +5971,7 @@ impl SseEncode for crate::api::tls::TlsOcsp {
         <Option<i64>>::sse_encode(self.produced, serializer);
         <Option<i64>>::sse_encode(self.this_update, serializer);
         <Option<i64>>::sse_encode(self.next_update, serializer);
+        <Option<bool>>::sse_encode(self.signed, serializer);
     }
 }
 
@@ -5921,6 +6022,7 @@ impl SseEncode for crate::api::tls::TlsRevocation {
         <bool>::sse_encode(self.signed, serializer);
         <Option<String>>::sse_encode(self.reason, serializer);
         <Vec<String>>::sse_encode(self.tried, serializer);
+        <Option<String>>::sse_encode(self.delta, serializer);
         <String>::sse_encode(self.summary, serializer);
     }
 }
@@ -5933,6 +6035,20 @@ impl SseEncode for crate::api::tls::TlsSct {
     }
 }
 
+impl SseEncode for crate::api::tls::TlsSctCheck {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.log_id, serializer);
+        <Option<String>>::sse_encode(self.log, serializer);
+        <Option<String>>::sse_encode(self.log_operator, serializer);
+        <Option<String>>::sse_encode(self.log_state, serializer);
+        <i64>::sse_encode(self.logged, serializer);
+        <String>::sse_encode(self.source, serializer);
+        <String>::sse_encode(self.status, serializer);
+        <Option<String>>::sse_encode(self.reason, serializer);
+    }
+}
+
 impl SseEncode for crate::api::tls::TlsSuite {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5940,6 +6056,18 @@ impl SseEncode for crate::api::tls::TlsSuite {
         <String>::sse_encode(self.code, serializer);
         <String>::sse_encode(self.strength, serializer);
         <Option<String>>::sse_encode(self.note, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tls::TlsTransparency {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::tls::TlsSctCheck>>::sse_encode(self.scts, serializer);
+        <bool>::sse_encode(self.handshake_seen, serializer);
+        <u32>::sse_encode(self.required_scts, serializer);
+        <bool>::sse_encode(self.policy_met, serializer);
+        <String>::sse_encode(self.summary, serializer);
+        <String>::sse_encode(self.list_time, serializer);
     }
 }
 

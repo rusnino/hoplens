@@ -50,6 +50,8 @@ export '../src/rust/api/tls.dart'
         TlsReport,
         TlsRevocation,
         TlsSct,
+        TlsSctCheck,
+        TlsTransparency,
         TlsSuite,
         TlsVersionAnswer;
 export '../src/rust/api/wol.dart' show WakeResult;
@@ -179,10 +181,12 @@ abstract class NetEngine {
   /// is a status of its own.
   Future<tls.TlsRevocation> tlsRevocation(List<Uint8List> chain);
 
-  /// The Certificate Transparency timestamps the server at [target] sends
-  /// in a TLS 1.2 handshake; null when it speaks TLS 1.3 only.
-  Future<List<tls.TlsSct>?> tlsHandshakeScts(
-    String target, {
+  /// The SCTs of the certificate [chain] (DER, its own first) and those
+  /// the server at [target] sends in a TLS 1.2 handshake, their signatures
+  /// checked against the browsers' log list. Never throws.
+  Future<tls.TlsTransparency> tlsTransparency(
+    String target,
+    List<Uint8List> chain, {
     probe.IpFamily family = probe.IpFamily.auto,
   });
 
@@ -443,10 +447,11 @@ class RustNetEngine implements NetEngine {
       tls.tlsRevocation(chain: chain);
 
   @override
-  Future<List<tls.TlsSct>?> tlsHandshakeScts(
-    String target, {
+  Future<tls.TlsTransparency> tlsTransparency(
+    String target,
+    List<Uint8List> chain, {
     probe.IpFamily family = probe.IpFamily.auto,
-  }) => tls.tlsHandshakeScts(target: target, family: family);
+  }) => tls.tlsTransparency(target: target, family: family, chain: chain);
 
   @override
   Future<tls.TlsAccepts> tlsAccepts(

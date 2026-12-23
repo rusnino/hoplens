@@ -37,20 +37,25 @@ use rustls::{
 
 mod accepts;
 mod cert;
+#[rustfmt::skip]
+mod ct_logs;
 mod der;
 mod ocsp;
 mod revocation;
 mod starttls;
 mod target;
+mod transparency;
 
 pub use accepts::{
-    accepts, accepts_addr, handshake_scts, Accepts, Grade, Protocol, Strength, Suite, VersionAnswer,
+    accepts, accepts_addr, handshake_sct_list, handshake_scts, Accepts, Grade, Protocol, Strength,
+    Suite, VersionAnswer,
 };
 pub use cert::{CertInfo, Sct};
 pub use ocsp::{Ocsp, OcspStatus};
-pub use revocation::{revocation, Revocation, RevocationSource, RevocationStatus};
+pub use revocation::{revocation, stapled_signed, Revocation, RevocationSource, RevocationStatus};
 pub use starttls::StartTls;
 pub use target::{Mode, Target, SCHEMES};
+pub use transparency::{transparency, CheckedSct, SctSource, SctStatus, Transparency};
 
 /// Days before expiry that count as soon (Let's Encrypt renews at 30).
 pub const EXPIRES_SOON_DAYS: i64 = 14;
@@ -546,17 +551,28 @@ pub fn check_addr(
     opts: &Options,
     trust: &Trust,
 ) -> io::Result<Report> {
-    check_addr_chain(addr, host, opts, trust).map(|(report, _)| report)
+    check_addr_chain(addr, host, opts, trust).map(|c| c.report)
 }
 
-/// [check_addr], with the certificates as the server sent them (its own
-/// first), for [revocation].
+/// [check_addr_chain]'s answer: the report and what it was made from.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    pub report: Report,
+    /// The certificates as the server sent them, its own first: for
+    /// [revocation] and [transparency].
+    pub chain: Vec<CertificateDer<'static>>,
+    /// The OCSP answer the server stapled, as sent: for [stapled_signed].
+    pub stapled_ocsp: Option<Vec<u8>>,
+}
+
+/// [check_addr], with the certificates and the stapled OCSP answer as the
+/// server sent them.
 pub fn check_addr_chain(
     addr: SocketAddr,
     host: &str,
     opts: &Options,
     trust: &Trust,
-) -> io::Result<(Report, Vec<CertificateDer<'static>>)> {
+) -> io::Result<Checked> {
     let sni = opts.sni.clone().unwrap_or_else(|| host.to_owned());
     let name = ServerName::try_from(sni.clone()).map_err(|_| {
         io::Error::new(
@@ -613,7 +629,11 @@ pub fn check_addr_chain(
                 starttls::Refusal::Stripped(s) => Verdict::StartTlsStripped(s),
                 starttls::Refusal::Failed(s) => Verdict::StartTlsFailed(s),
             };
-            return Ok((report, Vec::new()));
+            return Ok(Checked {
+                report,
+                chain: Vec::new(),
+                stapled_ocsp: None,
+            });
         }
     }
 
@@ -635,7 +655,11 @@ pub fn check_addr_chain(
     while conn.is_handshaking() {
         if let Err(e) = conn.complete_io(&mut sock) {
             report.verdict = Verdict::HandshakeFailed(handshake_error(&e));
-            return Ok((report, Vec::new()));
+            return Ok(Checked {
+                report,
+                chain: Vec::new(),
+                stapled_ocsp: None,
+            });
         }
     }
     report.timings.tls = Some(handshake.elapsed());
@@ -669,6 +693,7 @@ pub fn check_addr_chain(
     }
     let stapled = std::mem::take(&mut *recorder.ocsp.lock().unwrap_or_else(|p| p.into_inner()));
     report.ocsp = (!stapled.is_empty()).then(|| ocsp::parse(&stapled));
+    let stapled_ocsp = (!stapled.is_empty()).then_some(stapled);
     report.verdict = verdict(&report);
 
     if let Some(path) = http {
@@ -686,7 +711,11 @@ pub fn check_addr_chain(
             }
         }
     }
-    Ok((report, certs))
+    Ok(Checked {
+        report,
+        chain: certs,
+        stapled_ocsp,
+    })
 }
 
 /// ring, like the rest of the tree. rustls marks its ring provider

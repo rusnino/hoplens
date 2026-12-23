@@ -99,13 +99,17 @@ and no stored data.
    default `targetSdkVersion` to 37 (`FlutterExtension.kt`)? Then the
    Android 17 local-network permission is due
    ([scanning.md](scanning.md), Platform notes).
-5. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
+5. The Certificate Transparency log list:
+   `python3 core/tls/tool/ct_log_list.py` writes `core/tls/src/ct_logs.rs`
+   from Chromium's current list (logs are added twice a year; one missing
+   shows its SCTs as from an unknown log, [tls.md](tls.md#transparency-and-ocsp)).
+6. Crypto crates moved (rustls, ring, quinn, xfr, chacha20poly1305, hkdf,
    hmac, sha2): update [store/encryption.md](store/encryption.md). A new
    algorithm or protocol may need an updated ANSSI declaration.
-6. All checks from `CLAUDE.md` and the device tests
+7. All checks from `CLAUDE.md` and the device tests
    ([testing.md](testing.md)); for risky updates also a run on the physical
    iPhone and Android phone.
-7. For a release: patch bump in the three version files,
+8. For a release: patch bump in the three version files,
    `docs/releases/vX.Y.Z.md` with the notable updates under "Changed", push.
    `tag-release` tags the commit once CI is green.
 

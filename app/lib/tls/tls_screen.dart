@@ -69,10 +69,10 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   bool _asking = false;
   String? _askError;
 
-  /// What the certificate's CA says, and the SCTs of a TLS 1.2 handshake:
-  /// asked once the check is done.
+  /// What the certificate's CA says, and the SCTs checked (those of a TLS
+  /// 1.2 handshake too): asked once the check is done.
   TlsRevocation? _revocation;
-  List<TlsSct>? _handshakeScts;
+  TlsTransparency? _transparency;
   bool _askingCa = false;
 
   @override
@@ -106,7 +106,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
       _asking = false;
       _askError = null;
       _revocation = null;
-      _handshakeScts = null;
+      _transparency = null;
       _askingCa = false;
     });
     try {
@@ -131,7 +131,8 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
   }
 
   /// Revocation from the certificate's CA (OCSP, else its CRL) and the
-  /// SCTs a TLS 1.2 handshake carries; added to the run's history entry.
+  /// SCTs' signatures (and those a TLS 1.2 handshake carries); added to the
+  /// run's history entry.
   Future<void> _askCa(TlsReport r, int run) async {
     final chain = [for (final c in r.chain) c.der];
     if (chain.isEmpty || chain.first.isEmpty) return;
@@ -140,14 +141,14 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
         .tlsRevocation(chain)
         .then<TlsRevocation?>((r) => r, onError: (Object _) => null);
     final scts = widget.engine
-        .tlsHandshakeScts(_asked, family: _family)
-        .then<List<TlsSct>?>((s) => s, onError: (Object _) => null);
-    final (ca, sent) = await (revocation, scts).wait;
+        .tlsTransparency(_asked, chain, family: _family)
+        .then<TlsTransparency?>((t) => t, onError: (Object _) => null);
+    final (ca, checked) = await (revocation, scts).wait;
     if (!mounted || run != _run) return;
     final before = tlsVerdictWith(r, null).severity;
     setState(() {
       _revocation = ca;
-      _handshakeScts = sent;
+      _transparency = checked;
       _askingCa = false;
     });
     final now = tlsVerdictWith(r, ca).severity;
@@ -246,7 +247,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           ('Revocation (stapled OCSP)', ocspText(r.ocsp)),
           (
             'Certificate Transparency',
-            transparencyText(leaf, handshake: _handshakeScts),
+            transparencyText(leaf, checked: _transparency),
           ),
         ],
         if (accepts != null) ...[
@@ -299,7 +300,7 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
           r,
           accepts: accepts,
           revocation: _revocation,
-          handshakeScts: _handshakeScts,
+          transparency: _transparency,
         ),
       },
     );
@@ -411,11 +412,16 @@ class _TlsCheckScreenState extends State<TlsCheckScreen> with RecordsNetwork {
                   trailing: _askingCa ? const AdaptiveSpinner() : null,
                 ),
               _row(context, 'Stapled OCSP', ocspText(r.ocsp)),
-              _row(
-                context,
-                'Certificate Transparency',
-                transparencyText(leaf, handshake: _handshakeScts),
-              ),
+              _transparency == null
+                  ? _row(
+                      context,
+                      'Certificate Transparency',
+                      transparencyText(leaf),
+                    )
+                  : AdaptiveTile(
+                      title: 'Certificate Transparency',
+                      subtitle: transparencyText(leaf, checked: _transparency),
+                    ),
             ],
           ],
         ),

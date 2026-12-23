@@ -173,8 +173,14 @@ class _LicensesScreenState extends State<LicensesScreen> {
           ),
           AdaptiveSection(
             header: 'Data',
-            footer: 'The public iperf3 servers offered for bandwidth tests.',
-            children: [_PackageTile(package: _serverList)],
+            footer:
+                'The public iperf3 servers offered for bandwidth tests, and '
+                'the Certificate Transparency logs browsers trust, which the '
+                'TLS check checks SCTs against.',
+            children: [
+              _PackageTile(package: _serverList),
+              _PackageTile(package: _ctLogList),
+            ],
           ),
         ],
       );
@@ -191,6 +197,48 @@ final _serverList = LicensedPackage('Public iPerf3 Serverlist')
       id: 'MIT',
     ),
   );
+
+/// Chromium's list of Certificate Transparency logs, in the core
+/// (core/tls/src/ct_logs.rs; core/tls/LICENSE.chromium).
+final _ctLogList =
+    LicensedPackage('Certificate Transparency log list (Chromium)')
+      ..licenses.add(
+        const PackageLicense(
+          LicenseEntryWithLineBreaks([
+            'Certificate Transparency log list (Chromium)',
+          ], chromiumLicense),
+          id: 'BSD-3-Clause',
+        ),
+      );
+
+/// Chromium's licence (BSD-3-Clause), for its log list.
+const chromiumLicense = '''Copyright 2015 The Chromium Authors
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.''';
 
 class _PackageTile extends StatelessWidget {
   const _PackageTile({required this.package});

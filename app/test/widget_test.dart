@@ -536,6 +536,11 @@ void main() {
     expect(find.text('2 licenses'), findsOneWidget);
     // The bundled list of public iperf3 servers is MIT-licensed data.
     expect(find.text('Public iPerf3 Serverlist'), findsOneWidget);
+    // So is Chromium's list of Certificate Transparency logs (BSD-3-Clause).
+    expect(
+      find.text('Certificate Transparency log list (Chromium)'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('flutter'));
     await tester.pumpAndSettle();
     expect(find.text('BSD text.'), findsOneWidget);
@@ -1882,8 +1887,18 @@ void main() {
     // By the public web and by this phone's own check.
     expect(find.text('Trusted'), findsNWidgets(2));
     await scrollTo(tester, find.text('Certificate Transparency'));
-    expect(find.text('Good, as of 15 Dec 2026'), findsOneWidget);
-    expect(find.text('2 logs'), findsOneWidget);
+    expect(
+      find.text('Good, as of 15 Dec 2026, signed by its CA'),
+      findsOneWidget,
+    );
+    // The SCTs, their signatures checked against the browsers' log list.
+    expect(
+      find.textContaining(
+        '2 SCTs from 2 operators, signatures check — enough for Chrome.\n'
+        'Google Argon2026h2, 17 Dec 2026 — signature checks',
+      ),
+      findsOneWidget,
+    );
     await scrollTo(tester, find.text('nginx/1.26.2'));
     expect(find.text('nginx/1.26.2'), findsOneWidget);
 
@@ -1925,7 +1940,10 @@ void main() {
     expect(find.text('Valid certificate'), findsOneWidget);
     await scrollTo(tester, find.text('Revocation, from its CA'));
     expect(find.text('Not revoked (OCSP, 17 Dec 2026)'), findsOneWidget);
-    expect(find.text('Good, as of 15 Dec 2026'), findsOneWidget);
+    expect(
+      find.text('Good, as of 15 Dec 2026, signed by its CA'),
+      findsOneWidget,
+    );
     // Kept in the check's own entry.
     expect(HistoryStore.instance.entries, hasLength(1));
     await shareAs(tester, 'JSON file');
@@ -1934,6 +1952,13 @@ void main() {
     expect(revocation['status'], 'good');
     expect(revocation['source'], 'ocsp');
     expect((json['tls'] as Map)['handshake_scts'], isEmpty);
+    final transparency = (json['tls'] as Map)['transparency'] as Map;
+    expect(transparency['policy_met'], isTrue);
+    expect(
+      (transparency['scts'] as List).first,
+      containsPair('status', 'valid'),
+    );
+    expect(((json['tls'] as Map)['ocsp'] as Map)['signed'], isTrue);
 
     // The CA says what the server's stapled answer does not.
     await check('ca-revoked.test');
@@ -1946,8 +1971,25 @@ void main() {
     expect(find.text('Revoked on 17 Dec 2026 (CRL)'), findsOneWidget);
 
     await check('scts.test');
-    await scrollTo(tester, find.text('2 logs, 1 more in the handshake'));
-    expect(find.text('2 logs, 1 more in the handshake'), findsOneWidget);
+    const handshake =
+        'Cloudflare Nimbus2026, 17 Dec 2026, in the handshake — signature checks';
+    await scrollTo(tester, find.textContaining(handshake));
+    expect(find.textContaining(handshake), findsOneWidget);
+
+    // A forged SCT, and a stapled answer the CA did not sign.
+    await check('ct-bad.test');
+    await scrollTo(tester, find.textContaining('signature does not check'));
+    expect(
+      find.textContaining(
+        "1 SCT, 1 with a signature that does not check — below Chrome's policy",
+      ),
+      findsOneWidget,
+    );
+    await check('forged-ocsp.test');
+    await scrollTo(
+      tester,
+      find.text('Good, as of 15 Dec 2026; its signature does not check'),
+    );
 
     // A self-signed certificate has no CA to ask.
     await check('192.168.1.1');
@@ -1956,7 +1998,7 @@ void main() {
       find.text('Not known: a self-signed certificate: no CA to ask.'),
       findsOneWidget,
     );
-    expect(HistoryStore.instance.entries, hasLength(4));
+    expect(HistoryStore.instance.entries, hasLength(6));
   }, variant: both);
 
   testWidgets('TLS check: the versions and ciphers a server accepts', (
@@ -2064,8 +2106,9 @@ void main() {
 
       await check('revoked.test');
       expect(find.text('The certificate is revoked'), findsOneWidget);
-      await scrollTo(tester, find.text('Revoked on 1 Dec 2026'));
-      expect(find.text('Revoked on 1 Dec 2026'), findsOneWidget);
+      const revoked = 'Revoked on 1 Dec 2026, signed by its CA';
+      await scrollTo(tester, find.text(revoked));
+      expect(find.text(revoked), findsOneWidget);
 
       // A URL's scheme reaches the core as typed (it picks the port and
       // STARTTLS there).

@@ -93,6 +93,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.77 | TLS check: **versions and ciphers** a server accepts — SSL 3.0 to TLS 1.3 and every cipher suite, graded (strong, CBC, no forward secrecy, weak) with the server's own order, from hand-built ClientHellos in `core/tls` (no raw sockets), on a tap — [docs/tls.md](docs/tls.md#versions-and-ciphers) |
 | v0.78 | TLS check: **revocation from the CA** — its OCSP responder, else its CRL, at the addresses in the certificate, the answer's signature checked against the issuer (`hoplens_tls::revocation`); a signed *revoked* is the verdict — and the **SCTs of a TLS 1.2 handshake** (`handshake_scts`); asked once the check is done — [docs/tls.md](docs/tls.md#revocation-from-the-ca) |
 | v0.79 | iOS 26 **Liquid Glass app icon**: an Icon Composer file (`ios/Runner/AppIcon.icon`) with the lens, the path and the target hop as glass layers over the brand teal; the asset catalog's icons stay for iOS 15–18 — [docs/store/listing.md](docs/store/listing.md#graphics) |
+| v0.80 | TLS check: **signatures checked** — each SCT by its log's key from Chromium's CT log list, with Chrome's policy (two or three valid, two operators), and the stapled OCSP answer by its CA; **delta and partitioned CRLs** in the revocation check — [docs/tls.md](docs/tls.md#transparency-and-ocsp) |
 
 ## Backlog
 
@@ -146,6 +147,10 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       the default, dark, tinted and clear looks, and in Icon Composer's
       preview on the Mac; tune `AppIcon.icon` there if it reads poorly —
       [docs/store/listing.md](docs/store/listing.md#graphics)
+- [ ] On real phones (v0.80): the Certificate Transparency row for a few
+      public sites (logs named, signatures checking, Chrome's policy met)
+      and a stapled OCSP answer "signed by its CA" (a DigiCert site) —
+      [docs/tls.md](docs/tls.md#transparency-and-ocsp)
 - [ ] On the Huawei Y9s (v0.74): the LAN scan's IPv6 section on a Wi-Fi
       with IPv6 — Android's ping socket sends to ff02::1 and the neighbours
       answer — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
@@ -263,17 +268,18 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       50 Mbit/s on Windows (its pacing sleeps; the timer is coarse there —
       the test is skipped on Windows), and the computer's own RTT and
       retransmissions need `SIO_TCP_INFO` — [docs/bandwidth.md](docs/bandwidth.md)
-- [ ] TLS check, next: checking SCT signatures (the browsers' log list)
-      and stapled OCSP signatures; SCTs in a TLS 1.3 handshake (needs the
-      key); delta and partitioned CRLs; the key exchange groups a server accepts;
+- [ ] TLS check, next: SCTs in a TLS 1.3 handshake (needs the key); the
+      key exchange groups a server accepts;
       post-quantum key exchange once rustls' ring provider has it; service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
 - [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
       Wake-on-LAN since v0.68), with `--to` and `--port` —
       [docs/scanning.md](docs/scanning.md#wake-on-lan)
 - [ ] CLI: `hoplens tls --revocation` over `hoplens_tls::revocation` and
-      `check_addr_chain` (the app asks the CA since v0.78), and the
-      handshake's SCTs (`handshake_scts`) in `--chain` —
+      `check_addr_chain` (the app asks the CA since v0.78), the SCTs checked
+      by `hoplens_tls::transparency` with the handshake's
+      (`handshake_sct_list`) in `--chain`, and `stapled_signed` on the OCSP
+      line (the app since v0.80) —
       [docs/tls.md](docs/tls.md#revocation-from-the-ca)
 - [ ] CLI: `hoplens tls --versions` over `hoplens_tls::accepts` (the
       app's Versions and ciphers since v0.77), with the `accepts` object in
