@@ -99,8 +99,8 @@ outside the scanned range.
 
 ### IPv6 neighbours
 
-Since v0.74, on Android. An IPv6 /64 cannot be swept, so after the IPv4
-phases the scan pings the link's all-nodes group, `ff02::1`, on the
+Since v0.74, on Android; since v0.84 in `hoplens lan` on macOS and Linux.
+An IPv6 /64 cannot be swept, so after the IPv4 phases the scan pings the link's all-nodes group, `ff02::1`, on the
 interface of the scanned network (`hoplens_probe::all_nodes_v6`: an
 ordinary ICMPv6 ping socket with `IPV6_MULTICAST_IF`, hop limit 1, no
 loopback of its own request; two Echo Requests 300 ms apart, then 1.5 s for
@@ -135,6 +135,33 @@ On a /24 with a few devices a scan takes about 10 seconds: the ping rounds
 3 s, TCP on the silent addresses most of the rest (each costs its timeout,
 since nobody answers ARP for it).
 
+### In the CLI
+
+`hoplens lan` (since v0.84) runs the same scan on a desktop: the first
+Wi-Fi or Ethernet network of the computer (`lan_candidates`, a VPN's when
+there is no other), `-i en0` for an interface's, `--wide` for the /22 of a
+larger subnet, or a network given (`hoplens lan 10.0.4.0/23`, at most a
+/22). The router is the first hop of a TTL 1 probe toward 1.1.1.1, as the
+app finds it. Then the IPv6 neighbours on the interface of that network, as
+on Android (`--no-ipv6` skips them; not on Windows, which has no ping
+socket for a multicast ping). The phases are written on stderr while they
+run; `--json` writes the app's fields (`hoplens-lan/1`). A run in the
+sandbox the CLI is developed in (its interface has no IPv6):
+
+```text
+$ hoplens lan 192.0.2.0/24
+Scanning 192.0.2.0/24 on eth0: 254 addresses
+Router: 192.0.2.1
+Address                    Name  Looks like  Ping ms  Open ports
+192.0.2.1 (router)                               0.2
+192.0.2.2 (this computer)                        0.0
+2 devices on 192.0.2.0/24
+IPv6 neighbours: eth0 has no IPv6 address
+```
+
+The MCP tool `lan_scan` runs it for an agent ([mcp.md](mcp.md)). Not in
+the CLI: the Bonjour names and kinds the app adds on Android and iOS.
+
 ## Port scan
 
 A TCP connect scan: `connect()` per port. Accepted = **open**, reset =
@@ -148,7 +175,21 @@ during the scan. Once it is done (since v0.67), the open web and TLS ports
 are asked what they are: `GET /` on an HTTP port for the status and the
 `Server` header, a TLS check on a TLS port for the certificate and its
 verdict — [tls.md](tls.md#in-the-app). The scan's notice covers it: the
-host is one the user chose to scan.
+host is one the user chose to scan. `hoplens ports` asks them too since
+v0.84, the answer in the table's last column and as `http` and `tls` in the
+JSON (`--no-answers` skips it):
+
+```text
+$ hoplens ports 127.0.0.1 -p 22,8080,8443
+Scanning 3 TCP ports of 127.0.0.1
+ Port  State        Service                ms  Banner, answer
+ 8080  open         HTTP (alternate)      0.0  HTTP 200 · SimpleHTTP/0.6 Python/3.13.18
+ 8443  open         HTTPS (alternate)      0.0  HTTP 200 · not trusted · lab.test · HopLens Lab CA · 29 days left
+2 open, 1 closed, 0 filtered, 0 unreachable of 3 ports
+```
+
+(`python3 -m http.server 8080` and `openssl s_server -www` with a lab CA's
+certificate.)
 
 Limits, so a scan stays gentle on the target and within the app's file
 descriptors: at most 4096 ports per scan, 64 attempts in flight, 250 new
@@ -177,7 +218,19 @@ says when it answers.
 
 The MAC is read in the usual spellings (`00:1a:2b:3c:4d:5e`,
 `00-1A-2B-3C-4D-5E`, `001a.2b3c.4d5e`, `001a2b3c4d5e`); a multicast address
-(odd first byte) is refused. Saved computers (name, MAC, address, where to
+(odd first byte) is refused.
+
+`hoplens wake <mac>` (since v0.84) sends the same packets from a desktop:
+`--to` for one address instead of the broadcasts, `-p 7` for the other
+port, `--password` for an adapter's SecureOn password (six bytes, written
+like a MAC address). It does not wait for the computer: a ping afterwards
+says when it is up.
+
+```text
+$ hoplens wake 00:1a:2b:3c:4d:5e
+Magic packet for 00:1a:2b:3c:4d:5e sent 3 times to 255.255.255.255, 192.0.2.255 (UDP port 9).
+Nothing answers it: the computer wakes in a few seconds if its adapter has Wake-on-LAN on (BIOS / UEFI and the driver's power settings) and it is asleep, not off at the switch.
+``` Saved computers (name, MAC, address, where to
 send, port) stay on the phone ([privacy.md](privacy.md)).
 
 **Not on iOS.** iOS lets an app send broadcast or multicast traffic only

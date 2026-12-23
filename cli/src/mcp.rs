@@ -704,7 +704,7 @@ pub fn tools() -> Vec<Tool> {
         Tool {
             name: "port_scan",
             title: "TCP port scan",
-            description: "TCP connect scan of a host: which ports accept connections, refuse or do not answer. Only scan hosts you are allowed to.",
+            description: "TCP connect scan of a host: which ports accept connections, refuse or do not answer; open web and TLS ports are then asked what they are (the HTTP status, server and redirect; the certificate's names, issuer, expiry and verdict). Only scan hosts you are allowed to.",
             schema: json!({
                 "type": "object",
                 "properties": {
@@ -723,7 +723,41 @@ pub fn tools() -> Vec<Tool> {
                 let mut args = vec!["ports".into(), "-p".into(), ports];
                 args.extend(ip_version(a)?);
                 args.extend(["--".into(), host_arg(a, "host")?]);
-                Ok(Invocation { args, limit: secs(120) })
+                Ok(Invocation { args, limit: secs(150) })
+            },
+        },
+        Tool {
+            name: "lan_scan",
+            title: "LAN scan",
+            description: "The devices on a local network this machine is on, as the HopLens app finds them: a ping sweep, TCP on addresses that ignore ping, each device's service ports and what it probably is (router, printer, NAS, Windows PC…), names from the network's DNS and NetBIOS, the first router, then the IPv6 neighbours that answer the all-nodes ping. By default the first Wi-Fi or Ethernet network (its /24); at most a /22. Only scan networks you are allowed to.",
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "network": { "type": "string", "description": "The IPv4 network, such as 192.168.1.0/24 (at most a /22); default: this machine's first local network" },
+                    "interface": { "type": "string", "description": "Scan the network of this interface instead (en0, eth0, wlan0)" },
+                    "ipv6": { "type": "boolean", "description": "Also ask the IPv6 neighbours (default true; not on Windows)" }
+                },
+                "additionalProperties": false
+            }),
+            build: |a| {
+                let mut args = vec!["lan".into()];
+                if bool_arg(a, "ipv6")? == Some(false) {
+                    args.push("--no-ipv6".into());
+                }
+                let network = text_arg(a, "network", 20)?;
+                let interface = text_arg(a, "interface", 40)?;
+                match (network, interface) {
+                    (Some(_), Some(_)) => return Err("network or interface, not both".into()),
+                    (Some(n), None) => {
+                        if !n.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '/') {
+                            return Err("network: an IPv4 network such as 192.168.1.0/24".into());
+                        }
+                        args.extend(["--".into(), n]);
+                    }
+                    (None, Some(i)) => args.extend(["-i".into(), i]),
+                    (None, None) => {}
+                }
+                Ok(Invocation { args, limit: secs(150) })
             },
         },
         Tool {
@@ -1046,6 +1080,7 @@ mod tests {
                 "public_ip",
                 "network_interfaces",
                 "port_scan",
+                "lan_scan",
                 "tls_check",
                 "service_check",
                 "hosts_file",
@@ -1200,6 +1235,18 @@ mod tests {
             ]
         );
         assert_eq!(argv(call("local_sockets", json!({}))), ["sockets"]);
+        assert_eq!(argv(call("lan_scan", json!({}))), ["lan"]);
+        assert_eq!(
+            argv(call(
+                "lan_scan",
+                json!({ "network": "192.168.1.0/24", "ipv6": false })
+            )),
+            ["lan", "--no-ipv6", "--", "192.168.1.0/24"]
+        );
+        assert_eq!(
+            argv(call("lan_scan", json!({ "interface": "en0" }))),
+            ["lan", "-i", "en0"]
+        );
         assert_eq!(
             argv(call(
                 "local_sockets",
@@ -1222,6 +1269,12 @@ mod tests {
             ("port_scan", json!({ "host": "h", "ports": "1;rm" })),
             ("hosts_file", json!({ "names": ["-f", "/etc/shadow"] })),
             ("tls_check", json!({ "host": "h", "sni": "--chain" })),
+            ("lan_scan", json!({ "network": "10.0.0.0/24; rm" })),
+            (
+                "lan_scan",
+                json!({ "network": "10.0.0.0/24", "interface": "en0" }),
+            ),
+            ("lan_scan", json!({ "interface": "--wide" })),
             ("tls_check", json!({})),
             ("tls_check", json!({ "host": "h", "starttls": "smtps" })),
             ("tls_check", json!({ "host": "h", "versions": "yes" })),

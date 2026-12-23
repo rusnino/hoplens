@@ -14,6 +14,7 @@ mod generate;
 mod hops;
 mod hosts;
 mod interrupt;
+mod lan;
 mod lookups;
 mod mcp;
 mod mtu;
@@ -25,6 +26,7 @@ mod target;
 mod text;
 mod tls;
 mod trace;
+mod wake;
 
 #[derive(Parser)]
 #[command(
@@ -64,8 +66,14 @@ enum Command {
     Myip(lookups::MyipArgs),
     /// Local network interfaces and their addresses.
     Netinfo,
-    /// TCP connect scan of a host's ports.
+    /// TCP connect scan of a host's ports; open web and TLS ports say what
+    /// they are.
     Ports(ports::PortsArgs),
+    /// The devices on a local network: ping sweep, TCP on silent addresses,
+    /// service ports, names (DNS, NetBIOS), then the IPv6 neighbours.
+    Lan(lan::LanArgs),
+    /// Wake-on-LAN: the magic packet to a sleeping computer's MAC address.
+    Wake(wake::WakeArgs),
     /// This computer's TCP and UDP sockets and the process that holds each:
     /// who listens on a port, which program talks to an address.
     Sockets(sockets::SocketsArgs),
@@ -115,6 +123,8 @@ fn main() -> ExitCode {
         Command::Myip(a) => lookups::myip(&a, json),
         Command::Netinfo => netinfo::run(json),
         Command::Ports(a) => ports::run(&a, json),
+        Command::Lan(a) => lan::run(&a, json),
+        Command::Wake(a) => wake::run(&a, json),
         Command::Sockets(a) => sockets::run(&a, json),
         Command::Hosts(a) => hosts::run(&a, json),
         Command::Tls(a) => tls::run(&a, json),

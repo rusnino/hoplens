@@ -80,6 +80,8 @@ scoop install hoplens                                # Windows
 - `ping`, `trace` (an mtr-style report), `mtu`, `dns`, `whois`, `asn`,
   `myip`, `netinfo` and `ports`, as text or JSON —
   [docs/cli.md](docs/cli.md)
+- `hoplens lan`: the devices on the local network and its IPv6 neighbours;
+  `hoplens wake`: Wake-on-LAN — [docs/scanning.md](docs/scanning.md#in-the-cli)
 - `hoplens doctor`: why doesn't it work — interfaces, gateway, internet,
   DNS, captive portal and clock, IPv6, path MTU and a host, checked in order;
   the first layer that breaks is named, with a report for a ticket —

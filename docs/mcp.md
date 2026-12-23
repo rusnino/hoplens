@@ -41,7 +41,8 @@ allow it there.
 
 All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 (`structuredContent`, and the same as text) — the formats in
-[cli.md](cli.md#json).
+[cli.md](cli.md#json). `hoplens wake` is not a tool: it acts on the
+network instead of looking at it.
 
 | Tool | Runs | Arguments |
 |---|---|---|
@@ -54,7 +55,8 @@ All are read-only (`readOnlyHint`), unprivileged and return the CLI's JSON
 | `asn_lookup` | `hoplens asn` | `ip` |
 | `public_ip` | `hoplens myip` | `ip_version` |
 | `network_interfaces` | `hoplens netinfo` | — |
-| `port_scan` | `hoplens ports` | `host`, `ports` (`common`, `22,80,443`, `1-1024`; at most 4096) |
+| `port_scan` | `hoplens ports`: open, closed and silent ports; open web and TLS ports asked what they are | `host`, `ports` (`common`, `22,80,443`, `1-1024`; at most 4096) |
+| `lan_scan` | `hoplens lan`: the devices on a local network this machine is on, what each probably is, the router, the IPv6 neighbours ([scanning.md](scanning.md#lan-scan)) | `network` (IPv4, at most a /22) or `interface`, `ipv6` |
 | `tls_check` | `hoplens tls`: protocol, certificate chain, public and system trust (HTTPS interception), times, Certificate Transparency and a stapled OCSP answer with their signatures checked; STARTTLS on mail, LDAP, FTP, XMPP, PostgreSQL and MySQL ports; on request the versions, cipher suites and key exchange groups accepted and the CA's word on revocation ([tls.md](tls.md)) | `host` (host[:port] or a URL: `https://`, `smtp://`, `ldaps://`, `postgres://`…), `sni`, `http`, `starttls` (auto, none, smtp, imap, pop3, ldap, ftp, postgres, xmpp, mysql), `versions`, `revocation`, `ip_version` |
 | `service_check` | `hoplens check`: a company's services from a profile file — names, ports, certificates, the clock against the domain controller ([profiles.md](profiles.md)) | `profile` (the file's path) |
 | `hosts_file` | `hoplens hosts` | `names` (at most 20) |

@@ -97,6 +97,7 @@ that does to version numbers: [docs/dependencies.md](docs/dependencies.md).
 | v0.81 | TLS check: the **key exchange groups** a server accepts in TLS 1.3 — post-quantum X25519MLKEM768 and the other ML-KEM hybrids, the curves, FFDHE — and the one it prefers, each asked with a hello without a key share (the HelloRetryRequest names it), in Versions and ciphers — [docs/tls.md](docs/tls.md#key-exchange-groups) |
 | v0.82 | A **map of a trace**: each hop in the country its address is registered in (DB-IP Lite, CC BY 4.0) on a Natural Earth world map, lines in hop order, zoomed to the path, a sentence for screen readers; offline, shipped with the app; `country` per hop in the JSON — [docs/trace-map.md](docs/trace-map.md) |
 | v0.83 | `hoplens tls` catches up with the app: **`--versions`** (versions and cipher suites accepted, graded, and TLS 1.3's key exchange groups, post-quantum included; weak ones exit 1), **`--revocation`** (the CA's OCSP or CRL, signed *revoked* exits 1), the SCTs' and the stapled OCSP answer's **signatures checked** on every run (a TLS 1.2 hello for the handshake's SCTs when the certificate has none, and with `--chain`); the app's `accepts`, `revocation`, `transparency` in `--json`; MCP `tls_check` with `versions` and `revocation` — [docs/tls.md](docs/tls.md#versions-and-ciphers) |
+| v0.84 | **LAN tools in the CLI**: `hoplens lan` (the app's LAN scan — ping, TCP on silent addresses, service ports, names, NetBIOS, the router — then the IPv6 neighbours; `hoplens-lan/1`, MCP `lan_scan`), `hoplens wake` (Wake-on-LAN, SecureOn password too), and `hoplens ports` asks open web and TLS ports what they are (`http`, `tls` in the JSON) — [docs/scanning.md](docs/scanning.md#in-the-cli) |
 
 ## Backlog
 
@@ -227,8 +228,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       as Wake-on-LAN), and link-local addresses with their interface zone
       (`%wlan0`) through the tools, so a link-local-only neighbour opens as
       a target — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
-- [ ] `hoplens lan`: the IPv6 neighbours too (`hoplens_scan::ipv6_neighbours`,
-      in the core since v0.74) — [docs/scanning.md](docs/scanning.md#ipv6-neighbours)
 
 **Ideas from other apps** — what they have and HopLens does not yet:
 [docs/competitors.md](docs/competitors.md#ideas)
@@ -281,12 +280,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       post-quantum key exchange in hoplens' own handshake once rustls'
       ring provider has it (the server's groups are asked since v0.81); service
       profiles with these URL schemes — [docs/tls.md](docs/tls.md)
-- [ ] CLI: `hoplens wake <mac>` over `hoplens_scan::wake` (the app's
-      Wake-on-LAN since v0.68), with `--to` and `--port` —
-      [docs/scanning.md](docs/scanning.md#wake-on-lan)
-- [ ] CLI: `hoplens ports` asks open web and TLS ports what they are, as
-      the app does (`hoplens_scan::web_answers`) —
-      [docs/tls.md](docs/tls.md#in-the-app)
 - [ ] CLI: a live TUI for `trace` and `ping` (ratatui), UDP and all-paths
       traces, LAN scan and bandwidth commands; an AUR package and an APT
       repository for the `.deb` —
@@ -341,20 +334,6 @@ MacBook (Apple silicon), a Huawei Y9s (Android 10); the checklist:
       verification — [docs/store/compliance.md](docs/store/compliance.md)
 - [ ] Android upload key in GitHub secrets (made by Ruslan, never through
       an agent) — [docs/release.md](docs/release.md)
-- [ ] Self-hosted runner on the owner's Mac for the macOS jobs of `main`
-      and `v*` tags (pull requests stay on GitHub's runners): ready in the
-      repository — routing by the variable `MAC_RUNNER`, a root-owned guard
-      that lets a job start only for a commit `main` contains, rulesets so
-      that only the owner changes `main`, a standard user `hoplens-ci` for
-      the runner; left to do on the Mac and switch on —
-      [docs/self-hosted-runner.md](docs/self-hosted-runner.md). It frees the
-      tag too, which waits for macOS: `tag-release` needs `core` (its macOS
-      leg) and `ios` green, and v0.61.1 waited over three hours on 2026-12-17
-      — the iOS build got no runner three times, past `requeue`'s two
-      re-runs. The other way, without a Mac: tag on Linux, Windows and
-      Android and check macOS and iOS after the tag, at the price of a
-      release whose iOS build is not checked yet —
-      [docs/release.md](docs/release.md)
 - [ ] ⛔ Real-device screenshots for both platforms and a Play feature
       graphic (1024×500) — [docs/store/listing.md](docs/store/listing.md#graphics)
 - [ ] Google Play: Play Console account, internal testing, closed test
@@ -443,6 +422,14 @@ dependencies):
 - The iPad's device tests on the Mac hold back a release like the iPhone's
   (no more `continue-on-error`), after six green runs of `main` in a row —
   [docs/testing.md](docs/testing.md#device-tests)
+- Self-hosted runner on the owner's Mac (a MacBook Air, user `hoplens-ci`,
+  `MAC_RUNNER=self`) for the macOS jobs of `main` and `v*` tags since
+  2026-12-21: the root-owned guard lets a job start only for a commit
+  `main` contains, rulesets let only the owner change `main` and no one
+  move or delete a release tag, pull requests stay on GitHub's runners. A release no longer waits hours for a
+  GitHub Mac: the iOS build takes about 4 minutes there, each simulator's
+  device tests about 6, the CLI's macOS build 2 —
+  [docs/self-hosted-runner.md](docs/self-hosted-runner.md)
 - The Mac's runner guard checks that `main` contains a job's commit with
   git (main's commits only) instead of GitHub's compare API, whose 60
   requests an hour without a token ran out on 2026-12-23 and refused two
